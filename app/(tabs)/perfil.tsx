@@ -28,7 +28,7 @@ export default function Perfil() {
         : "—";
 
   return (
-    <Screen title="Perfil" subtitle="Sua conta no Entre Salas.">
+    <Screen title="Perfil">
       <View className="items-center rounded-3xl bg-surface px-6 py-8">
         <View className="h-16 w-16 items-center justify-center rounded-full bg-primary-soft">
           <MaterialSymbol name="person" size={34} filled />
@@ -146,7 +146,7 @@ function DisplayNameForm({
           )}
         />
       </View>
-      <Button size="lg" onPress={onSave} disabled={saving || !changed}>
+      <Button size="lg" className="w-full" onPress={onSave} disabled={saving || !changed}>
         {saving ? "Salvando…" : "Salvar nome"}
       </Button>
     </View>
@@ -201,6 +201,7 @@ function PasswordForm() {
     >
       <MaterialSymbol
         name={showPassword ? "visibility_off" : "visibility"}
+        style={{ color: '#fff' }}
         size={20}
       />
     </Pressable>
@@ -250,6 +251,7 @@ function PasswordForm() {
       <Button
         size="lg"
         onPress={onSave}
+        className="w-full"
         disabled={saving || !password || !confirmation}
       >
         {saving ? "Trocando…" : "Trocar senha"}

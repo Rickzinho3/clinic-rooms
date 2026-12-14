@@ -30,7 +30,7 @@ export function Screen({
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <ScrollView
-        contentContainerClassName="px-5 pb-10 pt-4"
+        contentContainerClassName="px-5 pb-10 pt-4 mt-25"
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (
@@ -43,11 +43,11 @@ export function Screen({
           ) : undefined
         }
       >
-        <Text className="text-[28px] font-bold text-foreground">{title}</Text>
+        <Text className="text-[48px] mx-auto font-bold text-foreground">{title}</Text>
         {subtitle ? (
-          <Text className="mt-1 text-sm text-muted">{subtitle}</Text>
+          <Text className="mt-1 mx-auto text-center text-sm text-muted">{subtitle}</Text>
         ) : null}
-        <View className="mt-6 gap-4">{children}</View>
+        <View className="mt-6 mb-20 gap-4">{children}</View>
       </ScrollView>
     </SafeAreaView>
   );
