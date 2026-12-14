@@ -55,7 +55,15 @@ export function isChatMigrationMissing(error: unknown): boolean {
   // PGRST204: coluna fora do schema cache. 42P01/42883/42703: tabela,
   // função ou coluna inexistente no Postgres.
   if (
-    ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"].includes(
+    [
+      "PGRST200",
+      "PGRST202",
+      "PGRST204",
+      "PGRST205",
+      "42P01",
+      "42703",
+      "42883",
+    ].includes(
       code,
     )
   )
@@ -75,10 +83,27 @@ export function isChatMigrationMissing(error: unknown): boolean {
 }
 
 export function traduzErroChat(error: unknown): string {
+  // O detalhe real do erro sempre aparece: sem ele, uma falha de
+  // permissão/cache vira um genérico impossível de diagnosticar
+  // (foi o que escondeu o envio com citação quebrado na 0.13.0).
+  const detail =
+    typeof error === "object" && error !== null
+      ? [
+          "code" in error ? String((error as { code: unknown }).code) : "",
+          "message" in error
+            ? String((error as { message: unknown }).message)
+            : "",
+        ]
+          .filter(Boolean)
+          .join(": ")
+      : error instanceof Error
+        ? error.message
+        : "";
+  const suffix = detail ? ` (${detail.slice(0, 180)})` : "";
   if (isChatMigrationMissing(error)) {
-    return "O chat ainda não foi ativado no banco (ou falta a migration das citações). Rode as migrations do chat no SQL Editor do Supabase — a última é supabase/migrations/20261214111500_chat_citacoes_apagar.sql — e tente de novo.";
+    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — supabase/migrations/20261214120000_chat_citacao_envio.sql — e tente de novo.${suffix}`;
   }
-  return traduzErroDados(error);
+  return `${traduzErroDados(error)}${suffix}`;
 }
 
 export async function fetchChatPeople(): Promise<ChatPerson[]> {
@@ -201,9 +226,19 @@ export async function fetchChatMessages(
   }
   if (error) throw error;
   const avatarPaths = await fetchAvatarPaths();
-  return ((data as MessageRow[] | null) ?? [])
+  const messages = ((data as MessageRow[] | null) ?? [])
     .map((row) => detailed(row, avatarPaths))
     .reverse();
+  // Se o embed da citada não veio (fallback sem citação), resolve o
+  // resumo a partir das mensagens já carregadas nesta página.
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  return messages.map((message) => {
+    if (message.quoted || !message.reply_to_id) return message;
+    const original = byId.get(message.reply_to_id);
+    return original
+      ? { ...message, quoted: quotedFromMessage(original) }
+      : message;
+  });
 }
 
 /** Uma mensagem pelo id (para resolver a citação que chegou ao vivo). */
@@ -240,7 +275,12 @@ export async function sendChatMessage(
       // funcionando mesmo antes da migration 0.13.0.
       ...(replyToId ? { reply_to_id: replyToId } : {}),
     })
-    .select(replyToId ? MESSAGE_SELECT : MESSAGE_SELECT_SEM_CITACAO)
+    // O retorno do insert NUNCA pede o embed autorreferente da citada:
+    // se o PostgREST não resolver essa relação no returning, o insert
+    // inteiro falha e a mensagem com citação não envia (0.13.0). Quem
+    // chama já tem a citada carregada e completa a bolha localmente;
+    // a busca do histórico continua trazendo o resumo embutido.
+    .select(MESSAGE_SELECT_SEM_CITACAO)
     .single();
   if (error) throw error;
   const avatarPaths = await fetchAvatarPaths();
