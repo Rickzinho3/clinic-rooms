@@ -173,3 +173,59 @@ export function roomStatusNow(
       : "Livre agora · sem reservas restantes hoje",
   };
 }
+
+export interface LocalConflict {
+  kind: "reserva" | "bloqueio";
+  startsAt: string;
+  endsAt: string;
+  /** Nome da profissional (reserva) ou motivo (bloqueio), se houver. */
+  label: string;
+}
+
+/**
+ * Conflito local (antes de confirmar): reservas confirmadas e bloqueios da
+ * sala que sobrepõem [startsAt, endsAt). Intervalo semiaberto, igual ao
+ * banco: encostar (terminar 10:00, começar 10:00) não é conflito.
+ * `ignoreBookingId` exclui a própria reserva ao editar. A palavra final é
+ * sempre do servidor — isto é só o aviso imediato na tela.
+ */
+export function findLocalConflicts(
+  roomId: string,
+  startsAt: Date,
+  endsAt: Date,
+  bookings: BookingDetailed[],
+  blocks: BlockDetailed[],
+  ignoreBookingId?: string,
+): LocalConflict[] {
+  const start = startsAt.getTime();
+  const end = endsAt.getTime();
+  const overlaps = (s: string, e: string) =>
+    new Date(s).getTime() < end && new Date(e).getTime() > start;
+  return [
+    ...bookings
+      .filter(
+        (b) =>
+          b.room_id === roomId &&
+          b.id !== ignoreBookingId &&
+          overlaps(b.starts_at, b.ends_at),
+      )
+      .map(
+        (b): LocalConflict => ({
+          kind: "reserva",
+          startsAt: b.starts_at,
+          endsAt: b.ends_at,
+          label: b.professionalName,
+        }),
+      ),
+    ...blocks
+      .filter((b) => b.room_id === roomId && overlaps(b.starts_at, b.ends_at))
+      .map(
+        (b): LocalConflict => ({
+          kind: "bloqueio",
+          startsAt: b.starts_at,
+          endsAt: b.ends_at,
+          label: b.reason ?? "Bloqueio da sala",
+        }),
+      ),
+  ].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}

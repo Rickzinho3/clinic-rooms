@@ -49,6 +49,10 @@ export const MATERIAL_SYMBOL_NAMES = [
   "door_open",
   "key",
   "refresh",
+  "repeat",
+  "delete",
+  "check_circle",
+  "event_repeat",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

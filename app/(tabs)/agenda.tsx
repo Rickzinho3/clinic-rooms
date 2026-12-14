@@ -1,10 +1,10 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, Text, useColorScheme, View } from "react-native";
 
 import {
   BlockDetailSheet,
   BlockRow,
-  BookingDetailSheet,
   BookingRow,
   Chip,
   ErrorCard,
@@ -12,6 +12,7 @@ import {
   RoomDot,
   SkeletonCards,
 } from "../../src/components/agenda-ui";
+import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
@@ -54,7 +55,8 @@ const ALL = "todas";
 type ViewMode = "dia" | "semana";
 
 /**
- * Agenda compartilhada (fase 3, somente leitura).
+ * Agenda compartilhada (fases 3–4): consulta, nova reserva e
+ * editar/cancelar a partir do detalhe.
  *
  * Desenho pensado para o celular: na visão do dia, cada sala é um cartão com
  * a sua linha do tempo (reservas, bloqueios e janelas livres em ordem de
@@ -66,6 +68,8 @@ type ViewMode = "dia" | "semana";
  * domingo), então trocar de dia dentro da semana não refaz a consulta.
  */
 export default function Agenda() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ dia?: string }>();
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
 
@@ -79,6 +83,17 @@ export default function Agenda() {
   const [selectedBlock, setSelectedBlock] = useState<BlockDetailed | null>(
     null,
   );
+
+  // Volta do formulário de reserva: abre direto no dia da reserva criada.
+  // (Ajuste de estado durante o render, padrão do React para prop nova.)
+  const [appliedDia, setAppliedDia] = useState<string | undefined>(undefined);
+  if (params.dia !== appliedDia) {
+    setAppliedDia(params.dia);
+    if (params.dia && /^\d{4}-\d{2}-\d{2}$/.test(params.dia)) {
+      setSelectedDay(params.dia as DayKey);
+      setView("dia");
+    }
+  }
 
   const week = useMemo(() => weekDays(selectedDay), [selectedDay]);
   const range = useMemo(
@@ -165,6 +180,18 @@ export default function Agenda() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
+      <Button
+        size="lg"
+        onPress={() =>
+          router.push({
+            pathname: "/reserva/nova",
+            params: { dia: selectedDay },
+          })
+        }
+      >
+        Nova reserva
+      </Button>
+
       {/* Alternância Dia/Semana */}
       <View className="flex-row rounded-full bg-surface-muted p-1">
         {(["dia", "semana"] as ViewMode[]).map((mode) => {
@@ -433,6 +460,7 @@ export default function Agenda() {
       <BookingDetailSheet
         booking={selectedBooking}
         onClose={() => setSelectedBooking(null)}
+        onChanged={() => void refresh()}
       />
       <BlockDetailSheet
         block={selectedBlock}

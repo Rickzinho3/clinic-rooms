@@ -9,8 +9,8 @@ import type {
 } from "./types";
 
 /**
- * Camada de dados da agenda (fase 3): consultas tipadas ao Supabase.
- * Somente leitura — criar/editar/cancelar reserva é a fase 4.
+ * Camada de dados da agenda: consultas tipadas ao Supabase (leitura).
+ * Criar/editar/cancelar reserva vive em booking-mutations.ts (fase 4).
  * Nenhum dado de paciente existe nestas consultas, por desenho.
  */
 
@@ -85,7 +85,7 @@ type BlockRow = RoomBlock & {
 };
 
 /**
- * Busca tudo que as telas da fase 3 precisam para o intervalo [start, end):
+ * Busca tudo que as telas precisam para o intervalo [start, end):
  * salas ativas + compatibilidades, modalidades ativas, profissionais ativos,
  * reservas confirmadas que sobrepõem o intervalo e bloqueios idem.
  * Sobreposição (e não só "começa dentro") para reservas que cruzam a

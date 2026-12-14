@@ -3,12 +3,13 @@ import { useState } from "react";
 import { Pressable, Text, useColorScheme, View } from "react-native";
 
 import {
-  BookingDetailSheet,
   BookingRow,
   ErrorCard,
   NoRoomsState,
   SkeletonCards,
 } from "../../src/components/agenda-ui";
+import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
+import { Button } from "../../src/components/button";
 import { Logo } from "../../src/components/Logo";
 import { MaterialSymbol, type MaterialSymbolName } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
@@ -20,7 +21,7 @@ import { APP_TAGLINE } from "../../src/lib/config";
 import { addDays, dayRangeUtc, todayKey } from "../../src/lib/dates";
 import { palette } from "../../src/lib/theme";
 
-/** Início (fase 3): ocupação de agora + próximas reservas de hoje/amanhã. */
+/** Início (fases 3–4): ocupação de agora, próximas reservas e nova reserva. */
 export default function Dashboard() {
   const { profile, session } = useAuth();
   const router = useRouter();
@@ -71,11 +72,14 @@ export default function Dashboard() {
             Agenda compartilhada no ar
           </Text>
           <Text className="mt-0.5 text-sm leading-5 text-muted">
-            Veja a ocupação das salas em tempo real. Criar uma nova reserva
-            chega na fase 4.
+            Veja a ocupação das salas em tempo real e reserve sem conflito.
           </Text>
         </View>
       </View>
+
+      <Button size="lg" onPress={() => router.push("/reserva/nova")}>
+        Nova reserva
+      </Button>
 
       {loading && !data ? (
         <SkeletonCards />
@@ -144,6 +148,7 @@ export default function Dashboard() {
       <BookingDetailSheet
         booking={selectedBooking}
         onClose={() => setSelectedBooking(null)}
+        onChanged={() => void refresh()}
       />
     </Screen>
   );

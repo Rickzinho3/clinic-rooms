@@ -18,7 +18,7 @@ import { Button } from "./button";
 import { EmptyState } from "./EmptyState";
 import { MaterialSymbol } from "./MaterialSymbol";
 
-/** Peças visuais compartilhadas por Início, Agenda e Salas (fase 3). */
+/** Peças visuais compartilhadas por Início, Agenda e Salas. O detalhe da reserva (editar/cancelar) vive em booking-detail-sheet.tsx. */
 
 export function Chip({ label, soft = true }: { label: string; soft?: boolean }) {
   return (
@@ -201,53 +201,6 @@ function DetailRow({ label, value }: { label: string; value: string }) {
         {value}
       </Text>
     </View>
-  );
-}
-
-/** Detalhe somente leitura de uma reserva (editar/cancelar: fase 4). */
-export function BookingDetailSheet({
-  booking,
-  onClose,
-}: {
-  booking: BookingDetailed | null;
-  onClose: () => void;
-}) {
-  return (
-    <BottomSheet
-      open={booking !== null}
-      onClose={onClose}
-      accessibilityLabel="Detalhes da reserva"
-      labels={{ close: "Fechar", handle: "Alça da folha" }}
-    >
-      {booking ? (
-        <>
-          <BottomSheetHeader
-            title={booking.professionalName}
-            description={`${booking.roomName} · ${booking.roomTypeName}`}
-          />
-          <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
-            <DetailRow
-              label="Data"
-              value={formatDayLong(dayKeyOf(new Date(booking.starts_at)))}
-            />
-            <DetailRow
-              label="Horário"
-              value={`${formatTime(booking.starts_at)}–${formatTime(booking.ends_at)}`}
-            />
-            <DetailRow
-              label="Duração"
-              value={formatDuration(booking.starts_at, booking.ends_at)}
-            />
-            <DetailRow label="Sala" value={booking.roomName} />
-            <DetailRow label="Modalidade" value={booking.roomTypeName} />
-            <Text className="mt-4 text-xs leading-5 text-muted">
-              Editar e cancelar reservas chega na fase 4. Por enquanto, esta
-              folha é só para consulta.
-            </Text>
-          </BottomSheetScrollView>
-        </>
-      ) : null}
-    </BottomSheet>
   );
 }
 

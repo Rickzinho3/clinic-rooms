@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AppState } from "react-native";
 
@@ -21,7 +22,12 @@ import { supabase } from "../lib/supabase";
 
 const cache = new Map<string, AgendaData>();
 
-function invalidateCache() {
+/**
+ * Invalida o cache da agenda depois de uma mutação (criar/editar/cancelar).
+ * As telas recarregam ao voltar ao foco (ver useFocusEffect abaixo) e o
+ * Realtime cobre quem já está olhando para a agenda.
+ */
+export function invalidateAgendaCache() {
   cache.clear();
 }
 
@@ -87,7 +93,7 @@ export function useAgendaData(start: Date, end: Date): UseAgendaData {
   const scheduleSilentReload = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      invalidateCache();
+      invalidateAgendaCache();
       void load("silent");
     }, 300);
   }, [load]);
@@ -108,6 +114,14 @@ export function useAgendaData(start: Date, end: Date): UseAgendaData {
       mountedRef.current = false;
     };
   }, [cacheKey, load]);
+
+  // Voltou ao foco com o cache invalidado (ex.: criou uma reserva na tela
+  // de nova reserva e voltou): recarrega em silêncio, sem piscar skeleton.
+  useFocusEffect(
+    useCallback(() => {
+      if (!cache.has(cacheKey)) void load("silent");
+    }, [cacheKey, load]),
+  );
 
   // Realtime + volta ao primeiro plano.
   useEffect(() => {
@@ -158,7 +172,7 @@ export function useAgendaData(start: Date, end: Date): UseAgendaData {
   }, [channelSuffix, scheduleSilentReload]);
 
   const refresh = useCallback(async () => {
-    invalidateCache();
+    invalidateAgendaCache();
     await load("refresh");
   }, [load]);
 
