@@ -1,4 +1,5 @@
 import { traduzErroDados } from "./agenda-data";
+import { dayKeyOf, formatDayLong, formatTimeRange } from "./dates";
 import { fetchAvatarPaths } from "./avatar";
 import { supabase } from "./supabase";
 import type { ChatMessage, Profile } from "./types";
@@ -8,8 +9,14 @@ import type { ChatMessage, Profile } from "./types";
  * com Realtime. Citações e apagar a própria mensagem desde a 0.13.0
  * (migration 20261214111500). Estrutura pronta para o futuro pedido
  * de troca pelo chat (kind 'troca' + exchange_id) — ainda não
- * implementado. Nenhum dado de paciente, como todo o app.
+ * implementado. Foto pelo botão + desde a 0.14.0 (bucket privado
+ * chat-fotos, leitura só de participantes). Nenhum dado de
+ * paciente, como todo o app.
  */
+
+export const CHAT_PHOTOS_BUCKET = "chat-fotos";
+/** Limite do bucket (migration 20261214123000): 5 MB por foto. */
+export const CHAT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 export interface ChatPerson {
   id: string;
@@ -23,9 +30,11 @@ export interface ChatQuotedMessage {
   id: string;
   sender_id: string;
   senderName: string;
-  /** null quando a citada foi apagada. */
+  /** null quando a citada foi apagada ou é só foto. */
   body: string | null;
   deleted_at: string | null;
+  /** true quando a citada tem foto (resumo mostra "Foto"). */
+  hasPhoto: boolean;
 }
 
 export interface ChatMessageDetailed extends ChatMessage {
@@ -75,6 +84,9 @@ export function isChatMigrationMissing(error: unknown): boolean {
     m.includes("delete_chat_message") ||
     m.includes("reply_to_id") ||
     m.includes("deleted_at") ||
+    m.includes("attachment_path") ||
+    m.includes("chat-fotos") ||
+    m.includes("bucket not found") ||
     (m.includes("chat_") &&
       (m.includes("does not exist") ||
         m.includes("schema cache") ||
@@ -101,7 +113,7 @@ export function traduzErroChat(error: unknown): string {
         : "";
   const suffix = detail ? ` (${detail.slice(0, 180)})` : "";
   if (isChatMigrationMissing(error)) {
-    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — supabase/migrations/20261214120000_chat_citacao_envio.sql — e tente de novo.${suffix}`;
+    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — supabase/migrations/20261214123000_chat_fotos.sql — e tente de novo.${suffix}`;
   }
   return `${traduzErroDados(error)}${suffix}`;
 }
@@ -142,6 +154,7 @@ type QuotedRow = {
   sender_id: string;
   body: string | null;
   deleted_at: string | null;
+  attachment_path?: string | null;
   sender: { display_name: string } | null;
 };
 
@@ -153,7 +166,7 @@ type MessageRow = ChatMessage & {
 const MESSAGE_SELECT =
   "*, sender:profiles!chat_messages_sender_id_fkey(display_name), " +
   "quoted:chat_messages!chat_messages_reply_to_id_fkey(" +
-  "id, sender_id, body, deleted_at, " +
+  "id, sender_id, body, deleted_at, attachment_path, " +
   "sender:profiles!chat_messages_sender_id_fkey(display_name))";
 const MESSAGE_SELECT_SEM_CITACAO =
   "*, sender:profiles!chat_messages_sender_id_fkey(display_name)";
@@ -168,6 +181,9 @@ function detailed(
     // Banco sem a migration 0.13.0 não tem as colunas; normaliza.
     reply_to_id: message.reply_to_id ?? null,
     deleted_at: message.deleted_at ?? null,
+    attachment_path: message.attachment_path ?? null,
+    attachment_width: message.attachment_width ?? null,
+    attachment_height: message.attachment_height ?? null,
     senderName: sender?.display_name ?? "Profissional",
     senderAvatarPath: avatarPaths.get(message.sender_id) ?? null,
     quoted: quoted
@@ -177,6 +193,7 @@ function detailed(
           senderName: quoted.sender?.display_name ?? "Profissional",
           body: quoted.deleted_at ? null : quoted.body,
           deleted_at: quoted.deleted_at ?? null,
+          hasPhoto: Boolean(quoted.attachment_path) && !quoted.deleted_at,
         }
       : null,
   };
@@ -192,6 +209,7 @@ export function quotedFromMessage(
     senderName: message.senderName,
     body: message.deleted_at ? null : message.body,
     deleted_at: message.deleted_at,
+    hasPhoto: Boolean(message.attachment_path) && !message.deleted_at,
   };
 }
 
@@ -257,11 +275,18 @@ export async function fetchChatMessage(
   return detailed(data as unknown as MessageRow, avatarPaths);
 }
 
+export interface ChatPhotoAttachment {
+  path: string;
+  width: number;
+  height: number;
+}
+
 export async function sendChatMessage(
   conversationId: string,
   senderId: string,
   body: string,
   replyToId?: string | null,
+  attachment?: ChatPhotoAttachment | null,
 ): Promise<ChatMessageDetailed> {
   const client = requireSupabase();
   const { data, error } = await client
@@ -270,10 +295,18 @@ export async function sendChatMessage(
       conversation_id: conversationId,
       sender_id: senderId,
       kind: "texto",
-      body: body.trim(),
-      // Só manda a coluna citando: sem citação, o envio continua
-      // funcionando mesmo antes da migration 0.13.0.
+      // Foto sem legenda: body null (a check do banco aceita quando
+      // há anexo). Só manda colunas novas quando usadas, para o
+      // texto puro seguir funcionando antes das migrations.
+      body: body.trim() ? body.trim() : null,
       ...(replyToId ? { reply_to_id: replyToId } : {}),
+      ...(attachment
+        ? {
+            attachment_path: attachment.path,
+            attachment_width: attachment.width,
+            attachment_height: attachment.height,
+          }
+        : {}),
     })
     // O retorno do insert NUNCA pede o embed autorreferente da citada:
     // se o PostgREST não resolver essa relação no returning, o insert
@@ -301,6 +334,117 @@ export async function deleteChatMessage(
   });
   if (error) throw error;
   return data as string;
+}
+
+/** Base64 -> bytes, sem depender de pacote novo. */
+function decodeBase64(base64: string): Uint8Array {
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const clean = base64.replace(/[^A-Za-z0-9+/=]/g, "");
+  const bytes: number[] = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    const a = alphabet.indexOf(clean[i]);
+    const b = alphabet.indexOf(clean[i + 1]);
+    const c = clean[i + 2] === "=" ? -1 : alphabet.indexOf(clean[i + 2]);
+    const d = clean[i + 3] === "=" ? -1 : alphabet.indexOf(clean[i + 3]);
+    bytes.push((a << 2) | (b >> 4));
+    if (c >= 0) bytes.push(((b & 15) << 4) | (c >> 2));
+    if (d >= 0) bytes.push(((c & 3) << 6) | d);
+  }
+  return new Uint8Array(bytes);
+}
+
+/**
+ * Sobe a foto para o bucket privado, na pasta da conversa e da
+ * autora (<conversa>/<uid>/arquivo) — a RLS do Storage só aceita
+ * esse formato de quem participa da conversa, e a leitura exige
+ * uma mensagem viva apontando para o caminho.
+ */
+export async function uploadChatPhoto(
+  conversationId: string,
+  senderId: string,
+  base64: string,
+  mimeType: string,
+): Promise<string> {
+  const client = requireSupabase();
+  const ext =
+    mimeType === "image/png"
+      ? "png"
+      : mimeType === "image/webp"
+        ? "webp"
+        : "jpg";
+  const path = `${conversationId}/${senderId}/${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}.${ext}`;
+  const { error } = await client.storage
+    .from(CHAT_PHOTOS_BUCKET)
+    .upload(path, decodeBase64(base64), {
+      contentType: mimeType,
+      upsert: false,
+    });
+  if (error) throw error;
+  return path;
+}
+
+/** Remove a foto do Storage (melhor esforço: apagar mensagem, falha). */
+export async function removeChatPhoto(path: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.storage.from(CHAT_PHOTOS_BUCKET).remove([path]);
+}
+
+const photoUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+/** URL assinada (1 h) da foto da mensagem, com cache por caminho. */
+export async function signedChatPhotoUrl(
+  path: string,
+): Promise<string | null> {
+  const cached = photoUrlCache.get(path);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
+  if (!supabase) return null;
+  const { data, error } = await supabase.storage
+    .from(CHAT_PHOTOS_BUCKET)
+    .createSignedUrl(path, 3600);
+  if (error || !data?.signedUrl) return null;
+  photoUrlCache.set(path, {
+    url: data.signedUrl,
+    expiresAt: Date.now() + 3600_000,
+  });
+  return data.signedUrl;
+}
+
+/**
+ * Texto da minha próxima reserva confirmada, para a ação do botão +
+ * colocar no campo (a pessoa revisa e envia). null se não houver.
+ * Só sala/modalidade/horário — nenhum dado de paciente.
+ */
+export async function fetchMyNextBookingText(
+  userId: string,
+): Promise<string | null> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("bookings")
+    .select(
+      "starts_at, ends_at, room:rooms(name), roomType:room_types(name)",
+    )
+    .eq("professional_id", userId)
+    .eq("status", "confirmada")
+    .gt("ends_at", new Date().toISOString())
+    .order("starts_at")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const row = data as unknown as {
+    starts_at: string;
+    ends_at: string;
+    room: { name: string } | null;
+    roomType: { name: string } | null;
+  };
+  const day = formatDayLong(dayKeyOf(new Date(row.starts_at)));
+  const time = formatTimeRange(row.starts_at, row.ends_at);
+  const room = row.room?.name ?? "sala";
+  const type = row.roomType?.name;
+  return `Minha próxima reserva: ${room}${type ? ` (${type})` : ""}, ${day}, ${time}.`;
 }
 
 export async function markChatRead(

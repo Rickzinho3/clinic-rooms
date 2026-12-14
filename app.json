@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.13.1",
+    "version": "0.14.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -35,7 +35,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O Entre Salas usa suas fotos para você escolher a foto de perfil."
+          "photosPermission": "O Entre Salas usa suas fotos para você escolher a foto de perfil e enviar fotos no chat da equipe.",
+          "cameraPermission": "O Entre Salas usa a câmera para você tirar uma foto e enviar no chat da equipe."
         }
       ]
     ],

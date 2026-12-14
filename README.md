@@ -90,7 +90,14 @@ O que já existe:
   (safe area) e a migration
   `supabase/migrations/20261214120000_chat_citacao_envio.sql` para
   rodar por último, reafirmando grant/policy da citação e recarregando
-  o cache do PostgREST.
+  o cache do PostgREST. Na 0.14.0: botão de enviar centrado na
+  vertical do campo e botão **+** do input ativo com ações reais —
+  foto da galeria, tirar foto (bucket privado `chat-fotos`, leitura
+  só de participantes da conversa, apagar a mensagem apaga a foto)
+  e compartilhar minha próxima reserva (texto no campo, para
+  revisar). **Requer também** a migration
+  `supabase/migrations/20261214123000_chat_fotos.sql` rodada por
+  último; não rode migrations antigas do chat depois dela.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
