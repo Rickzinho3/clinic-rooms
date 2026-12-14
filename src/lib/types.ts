@@ -152,8 +152,13 @@ export interface ChatMessage {
   conversation_id: string;
   sender_id: string;
   kind: ChatMessageKind;
+  /** null depois de apagada (soft delete limpa o corpo no banco). */
   body: string | null;
   exchange_id: string | null;
   payload: Record<string, unknown>;
+  /** Mensagem citada nesta (0.13.0), sempre da mesma conversa. */
+  reply_to_id: string | null;
+  /** Preenchido quando a autora apaga a mensagem (0.13.0). */
+  deleted_at: string | null;
   created_at: string;
 }

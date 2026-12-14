@@ -77,7 +77,14 @@ O que já existe:
   `supabase/migrations/20261214113000_chat_correcoes.sql` (nesta ordem)
   rodadas no SQL Editor do Supabase; sem elas, o chat mostra o aviso
   honesto. Auditoria 0.12.1: input fixo embaixo, troca de conversa sem
-  corrida, histórico paginado e RLS fechada por coluna.
+  corrida, histórico paginado e RLS fechada por coluna. Na 0.13.0:
+  segurar numa mensagem abre o menu flutuante do beUI (copiar, citar
+  e, nas próprias, deletar — vira "Mensagem apagada" para todas, ao
+  vivo); arrastar a bolha também cita, a citação aparece acima do
+  corpo e tocar nela rola até a original. **Requer também** a
+  migration `supabase/migrations/20261214111500_chat_citacoes_apagar.sql`
+  rodada depois das anteriores; não rode a migration antiga do chat
+  sozinha depois dela.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
