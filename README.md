@@ -138,7 +138,9 @@ O que já existe:
   `assets/splash-icon.png` sai do `.gitignore` (a regra era da
   fundação, quando os PNGs eram só gerados localmente) para poder
   ser commitado, já que o `app.json` referencia ele e a build do
-  GitHub Actions não gera os ícones.
+  GitHub Actions não gera os ícones. Na 0.20.2: o rodapé da tela de
+  abertura fica em duas linhas centralizadas — "Powered by" sozinho e,
+  abaixo, a logo da Nexus com "Nexus Connect".
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
