@@ -403,6 +403,21 @@ export default function Agenda() {
       />
     );
 
+  // Transição do período (0.16.0): só o calendário (grade/faixa) e a
+  // visualização das reservas deslizam. O título da data, as setas, o
+  // "+" e o cabeçalho da seção ficam fora da área animada, parados.
+  const periodKey = `${view}-${view === "mes" ? selectedDay.slice(0, 7) : startOfWeek(selectedDay)}`;
+  const periodEntering = reducedMotion
+    ? FadeIn.duration(120)
+    : direction === 1
+      ? FadeInRight.duration(280)
+      : FadeInLeft.duration(280);
+  const periodExiting = reducedMotion
+    ? FadeOut.duration(100)
+    : direction === 1
+      ? FadeOutLeft.duration(200)
+      : FadeOutRight.duration(200);
+
   return (
     <Screen
       title="Agenda"
@@ -410,34 +425,84 @@ export default function Agenda() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
-      <Animated.View
-        key={`${view}-${view === "mes" ? selectedDay.slice(0, 7) : startOfWeek(selectedDay)}`}
-        entering={
-          reducedMotion
-            ? FadeIn.duration(120)
-            : direction === 1
-              ? FadeInRight.duration(280)
-              : FadeInLeft.duration(280)
-        }
-        exiting={
-          reducedMotion
-            ? FadeOut.duration(100)
-            : direction === 1
-              ? FadeOutLeft.duration(200)
-              : FadeOutRight.duration(200)
-        }
-        className="gap-5"
-      >
-      {view === "mes" ? (
-        <>
-          {/* Topo da foto (esquerda): data + dia da semana, setas de mês. */}
-          <View className="flex-row items-center justify-between">
+      <View className="gap-5">
+        {view === "mes" ? (
+          <>
+        {/* Topo da foto (esquerda): data + dia da semana, setas de mês. */}
+        <View className="flex-row items-center justify-between">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Abrir a linha do tempo da semana"
+            onPress={() => changeView("semana")}
+            className="flex-1 flex-row items-center gap-1 active:opacity-70"
+          >
+            <Text className="text-[15px] text-muted" numberOfLines={1}>
+              <Text className="font-bold text-foreground">
+                {dateLabel(selectedDay)}
+              </Text>{" "}
+              {formatWeekdayLong(selectedDay)}
+              {selectedDay === today ? " · hoje" : ""}
+            </Text>
+            <MaterialSymbol
+              name="expand_more"
+              size={20}
+              color={colors.foreground}
+            />
+          </Pressable>
+          <View className="flex-row items-center">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Abrir a linha do tempo da semana"
-              onPress={() => changeView("semana")}
-              className="flex-1 flex-row items-center gap-1 active:opacity-70"
+              accessibilityLabel="Mês anterior"
+              onPress={() => movePeriod(-1)}
+              className="h-9 w-9 items-center justify-center active:opacity-60"
             >
+              <MaterialSymbol
+                name="chevron_left"
+                size={24}
+                color={colors.foreground}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Próximo mês"
+              onPress={() => movePeriod(1)}
+              className="h-9 w-9 items-center justify-center active:opacity-60"
+            >
+              <MaterialSymbol
+                name="chevron_right"
+                size={24}
+                color={colors.foreground}
+              />
+            </Pressable>
+          </View>
+        </View>
+          </>
+        ) : (
+          <>
+        {/* Topo da foto (direita): voltar, "Esta semana" + data, "+". */}
+        <View className="flex-row items-center gap-3">
+          {/* <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Voltar para o mês"
+            onPress={() => changeView("mes")}
+            className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+          >
+            <MaterialSymbol
+              name="arrow_back"
+              size={22}
+              color={colors.foreground}
+            />
+          </Pressable> */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Abrir o calendário do mês"
+            onPress={() => changeView("mes")}
+            className="flex-1 active:opacity-70"
+          >
+            <Text className="text-xs text-muted">
+              {week.includes(today) ? "Esta semana" : "Semana"}
+            </Text>
+            <View className="flex-row items-center gap-1">
               <Text className="text-[15px] text-muted" numberOfLines={1}>
                 <Text className="font-bold text-foreground">
                   {dateLabel(selectedDay)}
@@ -450,283 +515,231 @@ export default function Agenda() {
                 size={20}
                 color={colors.foreground}
               />
-            </Pressable>
-            <View className="flex-row items-center">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Mês anterior"
-                onPress={() => movePeriod(-1)}
-                className="h-9 w-9 items-center justify-center active:opacity-60"
-              >
-                <MaterialSymbol
-                  name="chevron_left"
-                  size={24}
-                  color={colors.foreground}
-                />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Próximo mês"
-                onPress={() => movePeriod(1)}
-                className="h-9 w-9 items-center justify-center active:opacity-60"
-              >
-                <MaterialSymbol
-                  name="chevron_right"
-                  size={24}
-                  color={colors.foreground}
-                />
-              </Pressable>
             </View>
-          </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Semana anterior"
+            onPress={() => movePeriod(-1)}
+            className="h-9 w-8 items-center justify-center active:opacity-60"
+          >
+            <MaterialSymbol
+              name="chevron_left"
+              size={24}
+              color={colors.foreground}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Próxima semana"
+            onPress={() => movePeriod(1)}
+            className="h-9 w-8 items-center justify-center active:opacity-60"
+          >
+            <MaterialSymbol
+              name="chevron_right"
+              size={24}
+              color={colors.foreground}
+            />
+          </Pressable>
+          {/* Nova reserva: circular igual ao botão de voltar (comentado
+              acima), no canto superior direito (0.12.0). */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Nova reserva"
+            onPress={newBooking}
+            className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+          >
+            <MaterialSymbol
+              name="add"
+              size={22}
+              color={colors.foreground}
+            />
+          </Pressable>
+        </View>
+          </>
+        )}
 
-          {/* Grade do mês: semana começa na segunda (convenção do app). */}
-          <View>
-            <View className="flex-row">
-              {week.map((day) => (
+        <Animated.View
+          key={periodKey}
+          entering={periodEntering}
+          exiting={periodExiting}
+        >
+          {view === "mes" ? (
+            <>
+        {/* Grade do mês: semana começa na segunda (convenção do app). */}
+        <View>
+          <View className="flex-row">
+            {week.map((day) => (
+              <Text
+                key={day}
+                className="flex-1 text-center text-xs font-medium capitalize text-muted"
+              >
+                {formatWeekdayShort(day)}
+              </Text>
+            ))}
+          </View>
+          <View className="mt-1">
+            {chunkWeeks(grid).map((row) => (
+              <View key={row[0]} className="flex-row">
+                {row.map((day) => {
+                  const selected = day === selectedDay;
+                  const inMonth =
+                    parseDayKey(day).month === parseDayKey(selectedDay).month;
+                  const dots = dayDots(
+                    filteredBookings,
+                    filteredBlocks,
+                    day,
+                    colors,
+                  );
+                  return (
+                    <Pressable
+                      key={day}
+                      accessibilityRole="button"
+                      accessibilityLabel={formatDayLong(day)}
+                      accessibilityState={{ selected }}
+                      onPress={() => setSelectedDay(day)}
+                      className="flex-1 items-center py-1 active:opacity-60"
+                    >
+                      <View
+                        className="h-9 w-9 items-center justify-center rounded-full"
+                        style={
+                          selected
+                            ? { backgroundColor: colors.foreground }
+                            : day === today
+                              ? {
+                                  borderWidth: 1.5,
+                                  borderColor: colors.primary,
+                                }
+                              : undefined
+                        }
+                      >
+                        <Text
+                          className="text-[15px]"
+                          style={{
+                            fontVariant: ["tabular-nums"],
+                            fontWeight:
+                              selected || day === today ? "700" : "500",
+                            color: selected
+                              ? colors.background
+                              : inMonth
+                                ? colors.foreground
+                                : colors.muted,
+                            opacity: inMonth || selected ? 1 : 0.45,
+                          }}
+                        >
+                          {Number(day.slice(8, 10))}
+                        </Text>
+                      </View>
+                      <View className="mt-0.5 h-1.5 flex-row items-center gap-[3px]">
+                        {dots.map((color, i) => (
+                          <View
+                            key={i}
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+            </>
+          ) : (
+            <>
+        {/* Faixa da semana da foto: selecionado preto e sublinhado. */}
+        <View className="flex-row">
+          {week.map((day) => {
+            const selected = day === selectedDay;
+            const dots = dayDots(
+              filteredBookings,
+              filteredBlocks,
+              day,
+              colors,
+            );
+            return (
+              <Pressable
+                key={day}
+                accessibilityRole="button"
+                accessibilityLabel={formatDayLong(day)}
+                accessibilityState={{ selected }}
+                onPress={() => setSelectedDay(day)}
+                className="flex-1 items-center active:opacity-60"
+              >
                 <Text
-                  key={day}
-                  className="flex-1 text-center text-xs font-medium capitalize text-muted"
+                  className="text-xs capitalize"
+                  style={{
+                    color: selected ? colors.foreground : colors.muted,
+                    fontWeight: selected ? "700" : "500",
+                    textDecorationLine: selected ? "underline" : "none",
+                  }}
                 >
                   {formatWeekdayShort(day)}
                 </Text>
-              ))}
-            </View>
-            <View className="mt-1">
-              {chunkWeeks(grid).map((row) => (
-                <View key={row[0]} className="flex-row">
-                  {row.map((day) => {
-                    const selected = day === selectedDay;
-                    const inMonth =
-                      parseDayKey(day).month === parseDayKey(selectedDay).month;
-                    const dots = dayDots(
-                      filteredBookings,
-                      filteredBlocks,
-                      day,
-                      colors,
-                    );
-                    return (
-                      <Pressable
-                        key={day}
-                        accessibilityRole="button"
-                        accessibilityLabel={formatDayLong(day)}
-                        accessibilityState={{ selected }}
-                        onPress={() => setSelectedDay(day)}
-                        className="flex-1 items-center py-1 active:opacity-60"
-                      >
-                        <View
-                          className="h-9 w-9 items-center justify-center rounded-full"
-                          style={
-                            selected
-                              ? { backgroundColor: colors.foreground }
-                              : day === today
-                                ? {
-                                    borderWidth: 1.5,
-                                    borderColor: colors.primary,
-                                  }
-                                : undefined
-                          }
-                        >
-                          <Text
-                            className="text-[15px]"
-                            style={{
-                              fontVariant: ["tabular-nums"],
-                              fontWeight:
-                                selected || day === today ? "700" : "500",
-                              color: selected
-                                ? colors.background
-                                : inMonth
-                                  ? colors.foreground
-                                  : colors.muted,
-                              opacity: inMonth || selected ? 1 : 0.45,
-                            }}
-                          >
-                            {Number(day.slice(8, 10))}
-                          </Text>
-                        </View>
-                        <View className="mt-0.5 h-1.5 flex-row items-center gap-[3px]">
-                          {dots.map((color, i) => (
-                            <View
-                              key={i}
-                              className="h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-          </View>
-
-          <SectionHeader
-            title={selectedDay === today ? "Reservas de hoje" : "Reservas do dia"}
-            expanded={showFilters}
-            filtersActive={filtersActive}
-            onToggle={() => setShowFilters((v) => !v)}
-            onNew={newBooking}
-          />
-          {filtersPanel}
-          {content}
-        </>
-      ) : (
-        <>
-          {/* Topo da foto (direita): voltar, "Esta semana" + data, "+". */}
-          <View className="flex-row items-center gap-3">
-            {/* <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Voltar para o mês"
-              onPress={() => changeView("mes")}
-              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
-            >
-              <MaterialSymbol
-                name="arrow_back"
-                size={22}
-                color={colors.foreground}
-              />
-            </Pressable> */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Abrir o calendário do mês"
-              onPress={() => changeView("mes")}
-              className="flex-1 active:opacity-70"
-            >
-              <Text className="text-xs text-muted">
-                {week.includes(today) ? "Esta semana" : "Semana"}
-              </Text>
-              <View className="flex-row items-center gap-1">
-                <Text className="text-[15px] text-muted" numberOfLines={1}>
-                  <Text className="font-bold text-foreground">
-                    {dateLabel(selectedDay)}
-                  </Text>{" "}
-                  {formatWeekdayLong(selectedDay)}
-                  {selectedDay === today ? " · hoje" : ""}
-                </Text>
-                <MaterialSymbol
-                  name="expand_more"
-                  size={20}
-                  color={colors.foreground}
-                />
-              </View>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Semana anterior"
-              onPress={() => movePeriod(-1)}
-              className="h-9 w-8 items-center justify-center active:opacity-60"
-            >
-              <MaterialSymbol
-                name="chevron_left"
-                size={24}
-                color={colors.foreground}
-              />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Próxima semana"
-              onPress={() => movePeriod(1)}
-              className="h-9 w-8 items-center justify-center active:opacity-60"
-            >
-              <MaterialSymbol
-                name="chevron_right"
-                size={24}
-                color={colors.foreground}
-              />
-            </Pressable>
-            {/* Nova reserva: circular igual ao botão de voltar (comentado
-                acima), no canto superior direito (0.12.0). */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Nova reserva"
-              onPress={newBooking}
-              className="absolute right-0 top-[-215] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
-            >
-              <MaterialSymbol
-                name="add"
-                size={22}
-                color={colors.foreground}
-              />
-            </Pressable>
-          </View>
-
-          {/* Faixa da semana da foto: selecionado preto e sublinhado. */}
-          <View className="flex-row">
-            {week.map((day) => {
-              const selected = day === selectedDay;
-              const dots = dayDots(
-                filteredBookings,
-                filteredBlocks,
-                day,
-                colors,
-              );
-              return (
-                <Pressable
-                  key={day}
-                  accessibilityRole="button"
-                  accessibilityLabel={formatDayLong(day)}
-                  accessibilityState={{ selected }}
-                  onPress={() => setSelectedDay(day)}
-                  className="flex-1 items-center active:opacity-60"
+                <View
+                  className="mt-1.5 h-9 w-9 items-center justify-center rounded-[10px]"
+                  style={
+                    selected
+                      ? { backgroundColor: colors.foreground }
+                      : day === today
+                        ? { borderWidth: 1.5, borderColor: colors.primary }
+                        : undefined
+                  }
                 >
                   <Text
-                    className="text-xs capitalize"
+                    className="text-[15px]"
                     style={{
-                      color: selected ? colors.foreground : colors.muted,
-                      fontWeight: selected ? "700" : "500",
-                      textDecorationLine: selected ? "underline" : "none",
+                      fontVariant: ["tabular-nums"],
+                      fontWeight: selected || day === today ? "700" : "500",
+                      color: selected
+                        ? colors.background
+                        : colors.foreground,
                     }}
                   >
-                    {formatWeekdayShort(day)}
+                    {Number(day.slice(8, 10))}
                   </Text>
-                  <View
-                    className="mt-1.5 h-9 w-9 items-center justify-center rounded-[10px]"
-                    style={
-                      selected
-                        ? { backgroundColor: colors.foreground }
-                        : day === today
-                          ? { borderWidth: 1.5, borderColor: colors.primary }
-                          : undefined
-                    }
-                  >
-                    <Text
-                      className="text-[15px]"
-                      style={{
-                        fontVariant: ["tabular-nums"],
-                        fontWeight: selected || day === today ? "700" : "500",
-                        color: selected
-                          ? colors.background
-                          : colors.foreground,
-                      }}
-                    >
-                      {Number(day.slice(8, 10))}
-                    </Text>
-                  </View>
-                  <View className="mt-1 h-1.5 flex-row items-center gap-[3px]">
-                    {dots.map((color, i) => (
-                      <View
-                        key={i}
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: color }}
-                      />
-                    ))}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+                </View>
+                <View className="mt-1 h-1.5 flex-row items-center gap-[3px]">
+                  {dots.map((color, i) => (
+                    <View
+                      key={i}
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+            </>
+          )}
+        </Animated.View>
 
-          <SectionHeader
-            title="Linha do dia"
-            expanded={showFilters}
-            filtersActive={filtersActive}
-            onToggle={() => setShowFilters((v) => !v)}
-          />
-          {filtersPanel}
+        <SectionHeader
+          title={
+            view === "semana"
+              ? "Linha do dia"
+              : selectedDay === today
+                ? "Reservas de hoje"
+                : "Reservas do dia"
+          }
+          expanded={showFilters}
+          filtersActive={filtersActive}
+          onToggle={() => setShowFilters((v) => !v)}
+          onNew={view === "mes" ? newBooking : undefined}
+        />
+        {filtersPanel}
+        <Animated.View
+          key={`reservas-${periodKey}`}
+          entering={periodEntering}
+          exiting={periodExiting}
+        >
           {content}
-        </>
-      )}
-      </Animated.View>
+        </Animated.View>
+      </View>
 
       <BookingDetailSheet
         booking={selectedBooking}

@@ -111,7 +111,12 @@ O que já existe:
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/
-  Histórico pra fora da tela.
+  Histórico pra fora da tela. Na 0.16.0: os Avisos saem da aba
+  Trocas e moram na Home, atrás do botão do canto superior direito
+  (selo de não lidos no botão e no ícone de Início da dock), com o
+  mesmo conteúdo, ações e Realtime; na Agenda, só o calendário e a
+  visualização das reservas deslizam ao passar/voltar semana/mês ou
+  trocar a view — título da data e botões ficam parados.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

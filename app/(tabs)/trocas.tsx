@@ -8,26 +8,19 @@ import {
   ExchangeConfirmSheet,
   ExchangeEmpty,
   ExchangeSection,
-  NotificationRow,
   type PendingExchangeAction,
 } from "../../src/components/exchange-ui";
 import { Loader } from "../../src/components/loader";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
-import { toast } from "../../src/components/toast";
 import { useExchangesData } from "../../src/hooks/use-exchanges-data";
 import { useAuth } from "../../src/lib/auth";
-import {
-  markAllNotificationsRead,
-  markNotificationRead,
-  traduzErroTroca,
-} from "../../src/lib/exchanges";
 import { palette } from "../../src/lib/theme";
-import type { AppNotification } from "../../src/lib/types";
 
 /**
- * Aba Trocas (fase 5): avisos, pedidos recebidos/enviados, pedidos de
- * outras profissionais (só a administração vê, pela RLS) e histórico.
+ * Aba Trocas (fase 5): pedidos recebidos/enviados, pedidos de outras
+ * profissionais (só a administração vê, pela RLS) e histórico. Os
+ * Avisos saíram daqui na 0.16.0 — moram na Home (app/avisos.tsx).
  * Pedir uma troca começa no detalhe da própria reserva, na Agenda —
  * aqui não há botão falso de novo pedido.
  */
@@ -40,7 +33,6 @@ export default function Trocas() {
     useExchangesData();
   const [pendingAction, setPendingAction] =
     useState<PendingExchangeAction | null>(null);
-  const [markingAll, setMarkingAll] = useState(false);
 
   const myId = profile?.id ?? "";
   const isAdmin = profile?.role === "admin";
@@ -63,38 +55,6 @@ export default function Trocas() {
         ),
     };
   }, [data, isAdmin, myId]);
-
-  const notifications = data?.notifications ?? [];
-  const unreadCount = notifications.filter((n) => n.read_at === null).length;
-
-  async function handleNotificationPress(notification: AppNotification) {
-    if (notification.read_at !== null) return;
-    try {
-      await markNotificationRead(notification.id);
-      await reload();
-    } catch (err) {
-      toast("Não foi possível marcar como lido", {
-        status: "error",
-        description: traduzErroTroca(err),
-      });
-    }
-  }
-
-  async function handleMarkAllRead() {
-    if (!profile || markingAll) return;
-    setMarkingAll(true);
-    try {
-      await markAllNotificationsRead(profile.id);
-      await reload();
-    } catch (err) {
-      toast("Não foi possível marcar os avisos como lidos", {
-        status: "error",
-        description: traduzErroTroca(err),
-      });
-    } finally {
-      setMarkingAll(false);
-    }
-  }
 
   return (
     <Screen
@@ -143,8 +103,8 @@ export default function Trocas() {
 
       {loading && !data ? (
         <View className="items-center gap-3 rounded-[28px] border border-border bg-surface px-6 py-10">
-          <Loader variant="spinner" size={36} color={colors.primary} label="Carregando trocas e avisos" />
-          <Text className="text-sm text-muted">Carregando trocas e avisos…</Text>
+          <Loader variant="spinner" size={36} color={colors.primary} label="Carregando trocas" />
+          <Text className="text-sm text-muted">Carregando trocas…</Text>
         </View>
       ) : error && !data ? (
         <View className="gap-3 rounded-[28px] border border-border bg-surface p-5">
@@ -160,40 +120,6 @@ export default function Trocas() {
         </View>
       ) : data ? (
         <>
-          <ExchangeSection
-            title="Avisos"
-            description={
-              unreadCount > 0
-                ? `${unreadCount} ${unreadCount === 1 ? "aviso não lido" : "avisos não lidos"}.`
-                : undefined
-            }
-          >
-            {notifications.length === 0 ? (
-              <ExchangeEmpty text="Nenhum aviso por aqui." />
-            ) : (
-              <>
-                {notifications.map((notification) => (
-                  <NotificationRow
-                    key={notification.id}
-                    notification={notification}
-                    onPress={(n) => void handleNotificationPress(n)}
-                  />
-                ))}
-                {unreadCount > 0 ? (
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className="w-full"
-                    disabled={markingAll}
-                    onPress={() => void handleMarkAllRead()}
-                  >
-                    {markingAll ? "Marcando…" : "Marcar todas como lidas"}
-                  </Button>
-                ) : null}
-              </>
-            )}
-          </ExchangeSection>
-
           <ExchangeSection title="Recebidas">
             {sections.received.length === 0 ? (
               <ExchangeEmpty text="Nada esperando sua decisão." />

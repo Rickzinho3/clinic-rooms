@@ -14,13 +14,18 @@ import { GroupedCard, SectionLabel } from "../../src/components/grouped";
 import { MaterialSymbol, type MaterialSymbolName } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
+import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
 import type { BookingDetailed } from "../../src/lib/agenda-data";
 import { bookingsOnDay, roomStatusNow } from "../../src/lib/availability";
 import { useAuth } from "../../src/lib/auth";
 import { addDays, dayRangeUtc, formatDayLong, todayKey } from "../../src/lib/dates";
 import { palette } from "../../src/lib/theme";
 
-/** Início (fases 3–4): ocupação de agora, próximas reservas e nova reserva. */
+/**
+ * Início (fases 3–4): ocupação de agora, próximas reservas e nova
+ * reserva. Os Avisos moram aqui desde a 0.16.0, atrás do botão do
+ * canto superior direito (com selo de não lidos).
+ */
 export default function Dashboard() {
   const { profile, session } = useAuth();
   const router = useRouter();
@@ -38,6 +43,7 @@ export default function Dashboard() {
     range.end,
   );
 
+  const unreadCount = useUnreadNotifications();
   const nome = profile?.display_name ?? session?.user.email ?? "";
 
   const now = new Date();
@@ -63,10 +69,42 @@ export default function Dashboard() {
       subtitle={formatDayLong(today).replace(/^./, (c) => c.toUpperCase())}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
+      topRightAction={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            unreadCount > 0
+              ? `Avisos, ${unreadCount} ${unreadCount === 1 ? "não lido" : "não lidos"}`
+              : "Avisos"
+          }
+          onPress={() => router.push("/avisos")}
+          className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+        >
+          <MaterialSymbol
+            name="notifications"
+            size={22}
+            color={colors.foreground}
+            filled={unreadCount > 0}
+          />
+          {unreadCount > 0 ? (
+            <View
+              className="absolute -right-1 -top-1 min-w-[18px] items-center justify-center rounded-full px-1"
+              style={{ height: 18, backgroundColor: colors.accent }}
+            >
+              <Text
+                className="text-[11px] font-bold"
+                style={{ color: colors.onPrimary }}
+              >
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </Text>
+            </View>
+          ) : null}
+        </Pressable>
+      }
     >
-      {/* <Button size="lg" className="w-full" onPress={() => router.push("/reserva/nova")}>
+      <Button size="lg" className="w-full" onPress={() => router.push("/reserva/nova")}>
         Nova reserva
-      </Button> */}
+      </Button>
 
       {loading && !data ? (
         <SkeletonCards />

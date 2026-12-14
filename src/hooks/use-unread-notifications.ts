@@ -7,8 +7,7 @@ import { countUnreadNotifications } from "../lib/exchanges";
 import { supabase } from "../lib/supabase";
 
 /**
- * Contagem de avisos não lidos de quem está logado, para o selo da aba
- * Trocas. Realtime em notifications filtrado pelo próprio usuário,
+ * Contagem de avisos não lidos de quem está logado, para o selo da Home/Início. Realtime em notifications filtrado pelo próprio usuário,
  * refetch ao focar e ao voltar ao primeiro plano. Sem sessão/perfil: 0.
  * Erro de contagem nunca quebra a navegação — mantém o último valor.
  */
