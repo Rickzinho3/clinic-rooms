@@ -160,5 +160,9 @@ export interface ChatMessage {
   reply_to_id: string | null;
   /** Preenchido quando a autora apaga a mensagem (0.13.0). */
   deleted_at: string | null;
+  /** Foto anexada (0.14.0): caminho no bucket privado chat-fotos. */
+  attachment_path: string | null;
+  attachment_width: number | null;
+  attachment_height: number | null;
   created_at: string;
 }

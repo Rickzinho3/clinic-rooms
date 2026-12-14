@@ -560,12 +560,17 @@ const styles = StyleSheet.create({
   surface: { overflow: "hidden", padding: SURFACE_PADDING },
   pill: { borderRadius: 28 },
   card: { borderRadius: 24 },
-  row: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
+  // Botões (+/enviar) centrados na vertical do campo, também em uma
+  // linha: com flex-end o enviar ficava deslocado do texto (0.14.0).
+  row: { flexDirection: "row", alignItems: "center", gap: 2 },
   field: {
     lineHeight: LINE_HEIGHT,
     paddingTop: FIELD_PADDING,
     paddingBottom: FIELD_PADDING,
     textAlignVertical: "top",
+    // Sem o respiro extra da fonte no Android, o texto de uma linha
+    // fica no centro vertical do campo, alinhado aos botões.
+    includeFontPadding: false,
   },
   fieldInline: { flex: 1, paddingHorizontal: INLINE_INSET },
   fieldWide: { paddingHorizontal: WIDE_INSET },
@@ -594,5 +599,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  layer: { position: "absolute" },
+  // Ícone do botão de enviar sempre no centro exato do círculo.
+  layer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

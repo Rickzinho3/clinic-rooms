@@ -67,6 +67,9 @@ export const MATERIAL_SYMBOL_NAMES = [
   "event_note",
   "content_copy",
   "reply",
+  "photo_library",
+  "photo_camera",
+  "image",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

@@ -1,8 +1,11 @@
 import * as Clipboard from "expo-clipboard";
+import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -27,23 +30,31 @@ import {
   MessageHeader,
 } from "../src/components/message";
 import { Menu, MenuContent, MenuItem } from "../src/components/menu";
-import { MessageBubble } from "../src/components/message-bubble";
+import {
+  MessageBubble,
+  MessageBubbleText,
+} from "../src/components/message-bubble";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { PromptInput } from "../src/components/prompt-input";
 import { toast } from "../src/components/toast";
 import { useAuth } from "../src/lib/auth";
 import {
+  CHAT_PHOTO_MAX_BYTES,
   deleteChatMessage,
   ensureDirectChat,
   ensureTeamChat,
   fetchChatMessage,
   fetchChatMessages,
   fetchChatPeople,
+  fetchMyNextBookingText,
   markChatRead,
   quotedFromMessage,
+  removeChatPhoto,
   sendChatMessage,
+  signedChatPhotoUrl,
   subscribeChatMessages,
   traduzErroChat,
+  uploadChatPhoto,
   type ChatMessageDetailed,
   type ChatPerson,
 } from "../src/lib/chat";
@@ -58,9 +69,19 @@ import { palette } from "../src/lib/theme";
  * Segurar numa mensagem abre o menu flutuante do beUI (copiar, citar
  * e, nas próprias, deletar); arrastar a bolha também cita (onReply
  * do message-bubble). Apagar é soft delete: vira "Mensagem apagada"
- * para todas, ao vivo. Preparado para o futuro pedido de troca pelo
- * chat (kind 'troca') — ainda não implementado, nenhuma ação falsa.
+ * para todas, ao vivo. Botão + do prompt-input (0.14.0): foto da
+ * galeria, tirar foto e compartilhar minha próxima reserva (texto
+ * real no campo, para revisar). Preparado para o futuro pedido de
+ * troca pelo chat (kind 'troca') — ainda não implementado.
  */
+
+interface PendingPhoto {
+  uri: string;
+  base64: string;
+  mimeType: string;
+  width: number;
+  height: number;
+}
 type Target = { kind: "equipe" } | { kind: "direta"; person: ChatPerson };
 
 export default function Chat() {
@@ -92,6 +113,10 @@ export default function Chat() {
     null,
   );
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(
+    null,
+  );
+  const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const rowY = useRef(new Map<string, number>());
   const groupY = useRef(0);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,6 +133,7 @@ export default function Chat() {
       setHasOlder(false);
       setReplyingTo(null);
       setHighlightedId(null);
+      setPendingPhoto(null);
       rowY.current.clear();
       nearBottom.current = true;
       try {
@@ -171,6 +197,9 @@ export default function Chat() {
             ...message,
             reply_to_id: message.reply_to_id ?? null,
             deleted_at: message.deleted_at ?? null,
+            attachment_path: message.attachment_path ?? null,
+            attachment_width: message.attachment_width ?? null,
+            attachment_height: message.attachment_height ?? null,
             senderName:
               person?.display_name ??
               (message.sender_id === myId
@@ -240,6 +269,9 @@ export default function Chat() {
                 ...next,
                 body: updated.deleted_at ? null : updated.body,
                 deleted_at: updated.deleted_at ?? null,
+                attachment_path: updated.deleted_at
+                  ? null
+                  : (updated.attachment_path ?? next.attachment_path),
               };
             }
             if (m.quoted?.id === updated.id && updated.deleted_at) {
@@ -249,6 +281,7 @@ export default function Chat() {
                   ...m.quoted,
                   body: null,
                   deleted_at: updated.deleted_at,
+                  hasPhoto: false,
                 },
               };
             }
@@ -279,15 +312,32 @@ export default function Chat() {
   if (!session) return <Redirect href="/(auth)/login" />;
 
   async function onSend(text: string) {
-    if (!conversationId || !myId || sending || !text.trim()) return;
+    if (!conversationId || !myId || sending) return;
+    if (!text.trim() && !pendingPhoto) return;
     const quoting = replyingTo;
+    const photo = pendingPhoto;
     setSending(true);
+    let uploadedPath: string | null = null;
     try {
+      // Foto sobe primeiro; se o insert falhar, ela é removida.
+      const attachment = photo
+        ? {
+            path: (uploadedPath = await uploadChatPhoto(
+              conversationId,
+              myId,
+              photo.base64,
+              photo.mimeType,
+            )),
+            width: photo.width,
+            height: photo.height,
+          }
+        : null;
       const sent = await sendChatMessage(
         conversationId,
         myId,
         text,
         quoting?.id ?? null,
+        attachment,
       );
       const complete =
         sent.quoted || !quoting
@@ -304,7 +354,9 @@ export default function Chat() {
       );
       // Só limpa se ela não digitou outra coisa enquanto enviava.
       setDraft((current) => (current.trim() === text.trim() ? "" : current));
+      setPendingPhoto((current) => (current === photo ? null : current));
     } catch (e) {
+      if (uploadedPath) void removeChatPhoto(uploadedPath);
       setDraft((current) => (current.trim() ? current : text));
       toast(traduzErroChat(e), { status: "error" });
     } finally {
@@ -330,16 +382,31 @@ export default function Chat() {
   async function deleteMessage(message: ChatMessageDetailed) {
     try {
       const deletedAt = await deleteChatMessage(message.id);
+      // A foto sai do Storage também (a leitura já cai com o soft
+      // delete, porque a policy exige mensagem viva apontando pra ela).
+      if (message.attachment_path) {
+        void removeChatPhoto(message.attachment_path);
+      }
       setMessages((current) =>
         current.map((m) => {
           let next = m;
           if (m.id === message.id) {
-            next = { ...next, body: null, deleted_at: deletedAt };
+            next = {
+              ...next,
+              body: null,
+              deleted_at: deletedAt,
+              attachment_path: null,
+            };
           }
           if (m.quoted?.id === message.id) {
             next = {
               ...next,
-              quoted: { ...m.quoted, body: null, deleted_at: deletedAt },
+              quoted: {
+                ...m.quoted,
+                body: null,
+                deleted_at: deletedAt,
+                hasPhoto: false,
+              },
             };
           }
           return next;
@@ -352,6 +419,90 @@ export default function Chat() {
     } catch (e) {
       toast(traduzErroChat(e), { status: "error" });
     }
+  }
+
+  async function pickPhoto(source: "galeria" | "camera") {
+    const permission =
+      source === "camera"
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      toast(
+        source === "camera" ? "Sem acesso à câmera" : "Sem acesso às fotos",
+        {
+          description:
+            source === "camera"
+              ? "Libere a câmera nas configurações do aparelho para tirar uma foto no chat."
+              : "Libere o acesso à galeria nas configurações do aparelho para enviar uma foto no chat.",
+          status: "error",
+        },
+      );
+      return;
+    }
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ["images"],
+      quality: 0.8,
+      base64: true,
+    };
+    const result =
+      source === "camera"
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    const mimeType = asset.mimeType ?? "image/jpeg";
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+      toast("Formato de foto não aceito", {
+        description: "Escolha uma foto JPG, PNG ou WebP.",
+        status: "error",
+      });
+      return;
+    }
+    if (!asset.base64) {
+      toast("Não foi possível ler a foto", { status: "error" });
+      return;
+    }
+    const approxBytes = Math.floor((asset.base64.length * 3) / 4);
+    if ((asset.fileSize ?? approxBytes) > CHAT_PHOTO_MAX_BYTES) {
+      toast("Foto muito grande", {
+        description: "O limite é 5 MB por foto no chat.",
+        status: "error",
+      });
+      return;
+    }
+    setPendingPhoto({
+      uri: asset.uri,
+      base64: asset.base64,
+      mimeType,
+      width: asset.width,
+      height: asset.height,
+    });
+  }
+
+  async function shareMyNextBooking() {
+    if (!myId) return;
+    try {
+      const text = await fetchMyNextBookingText(myId);
+      if (!text) {
+        toast("Nenhuma reserva futura", {
+          description: "Você não tem reserva confirmada daqui pra frente.",
+          status: "info",
+        });
+        return;
+      }
+      // Vai pro campo, para revisar/editar antes de enviar.
+      setDraft((current) =>
+        current.trim() ? `${current.trim()} ${text}` : text,
+      );
+    } catch (e) {
+      toast(traduzErroChat(e), { status: "error" });
+    }
+  }
+
+  function onPromptAction(action: string) {
+    if (action === "foto-galeria") void pickPhoto("galeria");
+    else if (action === "foto-camera") void pickPhoto("camera");
+    else if (action === "minha-reserva") void shareMyNextBooking();
   }
 
   function goToQuoted(quotedId: string) {
@@ -562,6 +713,7 @@ export default function Chat() {
                     onReply={() => startReply(message)}
                     onDelete={() => void deleteMessage(message)}
                     onQuotePress={goToQuoted}
+                    onPhotoPress={setViewingPhoto}
                   />
                 ))}
               </MessageGroup>
@@ -595,7 +747,8 @@ export default function Chat() {
                     : firstName(replyingTo.senderName)}
                 </Text>
                 <Text className="text-[13px] text-muted" numberOfLines={1}>
-                  {replyingTo.body ?? ""}
+                  {replyingTo.body ??
+                    (replyingTo.attachment_path ? "Foto" : "")}
                 </Text>
               </View>
               <Pressable
@@ -626,9 +779,108 @@ export default function Chat() {
             loading={sending}
             maxLength={2000}
             multiline
+            actions={[
+              {
+                value: "foto-galeria",
+                label: "Foto da galeria",
+                description: "Enviar uma foto nesta conversa",
+                icon: (
+                  <MaterialSymbol
+                    name="photo_library"
+                    size={20}
+                    color={colors.primary}
+                  />
+                ),
+              },
+              {
+                value: "foto-camera",
+                label: "Tirar foto",
+                description: "Fotografar e enviar nesta conversa",
+                icon: (
+                  <MaterialSymbol
+                    name="photo_camera"
+                    size={20}
+                    color={colors.primary}
+                  />
+                ),
+              },
+              {
+                value: "minha-reserva",
+                label: "Minha próxima reserva",
+                description: "Coloca sala e horário no campo, para revisar",
+                icon: (
+                  <MaterialSymbol
+                    name="event_available"
+                    size={20}
+                    color={colors.primary}
+                  />
+                ),
+              },
+            ]}
+            onAction={onPromptAction}
+            attachments={
+              pendingPhoto
+                ? [
+                    {
+                      id: "foto",
+                      label: "Foto pronta para enviar",
+                      icon: (
+                        <Image
+                          source={{ uri: pendingPhoto.uri }}
+                          accessibilityLabel="Foto escolhida para enviar"
+                          style={{ width: 28, height: 28, borderRadius: 8 }}
+                        />
+                      ),
+                    },
+                  ]
+                : []
+            }
+            onRemoveAttachment={() => setPendingPhoto(null)}
           />
         </View>
       </KeyboardAvoidingView>
+      <Modal
+        visible={Boolean(viewingPhoto)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewingPhoto(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.92)",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {viewingPhoto ? (
+            <Image
+              source={{ uri: viewingPhoto }}
+              accessibilityLabel="Foto da mensagem ampliada"
+              resizeMode="contain"
+              style={{ width: "100%", height: "100%" }}
+            />
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Fechar foto"
+            onPress={() => setViewingPhoto(null)}
+            style={{
+              position: "absolute",
+              top: 56,
+              right: 20,
+              height: 44,
+              width: 44,
+              borderRadius: 22,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(255,255,255,0.16)",
+            }}
+          >
+            <MaterialSymbol name="close" size={24} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -648,6 +900,7 @@ function ChatMessageRow({
   onReply,
   onDelete,
   onQuotePress,
+  onPhotoPress,
 }: {
   message: ChatMessageDetailed;
   mine: boolean;
@@ -658,6 +911,7 @@ function ChatMessageRow({
   onReply: () => void;
   onDelete: () => void;
   onQuotePress: (quotedId: string) => void;
+  onPhotoPress: (url: string) => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
@@ -762,7 +1016,7 @@ function ChatMessageRow({
                     >
                       {quoted.deleted_at
                         ? "Mensagem apagada"
-                        : (quoted.body ?? "")}
+                        : (quoted.body ?? (quoted.hasPhoto ? "Foto" : ""))}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -781,23 +1035,38 @@ function ChatMessageRow({
                     </Text>
                   </View>
                 ) : (
-                  (message.body ?? "")
+                  <>
+                    {message.attachment_path ? (
+                      <ChatPhoto
+                        path={message.attachment_path}
+                        width={message.attachment_width}
+                        height={message.attachment_height}
+                        onPress={onPhotoPress}
+                        onLongPress={() => setMenuOpen(true)}
+                      />
+                    ) : null}
+                    {message.body ? (
+                      <MessageBubbleText>{message.body}</MessageBubbleText>
+                    ) : null}
+                  </>
                 )}
               </MessageBubble>
             </View>
             <MenuContent align={mine ? "end" : "start"} width={220}>
-              <MenuItem
-                icon={
-                  <MaterialSymbol
-                    name="content_copy"
-                    size={18}
-                    color={colors.muted}
-                  />
-                }
-                onSelect={onCopy}
-              >
-                Copiar
-              </MenuItem>
+              {message.body ? (
+                <MenuItem
+                  icon={
+                    <MaterialSymbol
+                      name="content_copy"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  }
+                  onSelect={onCopy}
+                >
+                  Copiar
+                </MenuItem>
+              ) : null}
               <MenuItem
                 icon={
                   <MaterialSymbol
@@ -840,6 +1109,80 @@ function ChatMessageRow({
         </MessageContent>
       </Message>
     </View>
+  );
+}
+
+/**
+ * Foto da mensagem: URL assinada do bucket privado, proporção real
+ * (limitada para não esticar a bolha), toque amplia e segurar abre
+ * o mesmo menu da mensagem.
+ */
+function ChatPhoto({
+  path,
+  width,
+  height,
+  onPress,
+  onLongPress,
+}: {
+  path: string;
+  width: number | null;
+  height: number | null;
+  onPress: (url: string) => void;
+  onLongPress: () => void;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void signedChatPhotoUrl(path).then((signed) => {
+      if (!active) return;
+      if (signed) setUrl(signed);
+      else setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [path]);
+  const ratio =
+    width && height ? Math.min(1.6, Math.max(0.6, width / height)) : 4 / 3;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Foto da mensagem. Toque para ampliar"
+      accessibilityHint="Segure para citar ou deletar"
+      onPress={() => {
+        if (url) onPress(url);
+      }}
+      onLongPress={onLongPress}
+      style={{
+        width: 220,
+        aspectRatio: ratio,
+        borderRadius: 14,
+        overflow: "hidden",
+        backgroundColor: colors.primarySoft,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 4,
+      }}
+    >
+      {url ? (
+        <Image
+          source={{ uri: url }}
+          accessibilityLabel="Foto enviada no chat"
+          resizeMode="cover"
+          style={{ width: "100%", height: "100%" }}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <MaterialSymbol
+          name="image"
+          size={28}
+          color={failed ? colors.destructive : colors.primary}
+        />
+      )}
+    </Pressable>
   );
 }
 
