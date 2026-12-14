@@ -14,9 +14,10 @@ a sala, a modalidade e o período.
 
 ## Estado atual (honesto)
 
-**Fases 1 a 4 e 6 do MVP — fundação, backend, agenda, reservas e administração.**
+**Fases 1 a 6 do MVP completas — fundação, backend, agenda, reservas,
+trocas e administração. É o MVP funcional completo.**
 (A fase 6 foi adiantada antes da 5 para a administração cadastrar as salas
-no app e as reservas funcionarem de ponta a ponta.)
+no app e as reservas funcionarem de ponta a ponta; a fase 5 fechou o ciclo.)
 O que já existe:
 
 - ✅ App Expo (Android/iOS, Expo Go) com identidade própria, tema
@@ -84,8 +85,26 @@ O que já existe:
     que pode atravessar dias, motivo) e remover. Bloqueio não atropela
     reserva confirmada — o banco barra e o erro volta traduzido. O
     bloqueio aparece na agenda de todas na hora.
-- ⏳ Ainda não faz: trocas (fase 5). A aba Trocas mostra estado vazio
-  indicando a fase. Nada é fingido.
+- ✅ **Trocas e avisos (fase 5)**: pedir troca a partir do detalhe da
+  própria reserva futura na Agenda (**Pedir troca de sala** — só a dona
+  pede, nem a administração pede por outra pessoa; ela edita a reserva
+  diretamente). A tela de pedir lista as reservas futuras de outras
+  profissionais com busca, e desabilita com o motivo o que não dá para
+  trocar: modalidade que não cabe na sala da outra (nos dois sentidos),
+  mesma sala ou pedido pendente já existente entre o par. Mensagem
+  opcional acompanha o pedido. Na aba **Trocas**: avisos (não lidos
+  destacados, tocar marca como lido, selo na aba com a contagem),
+  recebidas, enviadas, pedidos de outras profissionais (só a
+  administração vê e pode decidir por elas) e histórico. Aceitar troca
+  as salas na hora, de forma transacional no banco — horários e
+  modalidades não mudam; recusar/cancelar mantém tudo. Pedido pendente
+  vencido (reserva cancelada ou que já passou) ou incompatível agora
+  aparece com o aviso e o aceitar desabilitado, mas dá para
+  recusar/cancelar para limpar. Tudo atualiza em tempo real (Realtime).
+  Avisos são só dentro do app — sem push por enquanto.
+- ⏳ Ainda não faz: notificação push com o app fechado, convite por
+  e-mail/deep link para definir senha, APK assinado para loja e a
+  validação com uso real (fase 7). Nada é fingido.
 
 Convenções da agenda: a **semana começa na segunda-feira**; as janelas
 livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horário
@@ -93,7 +112,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.5.0**.
+Versão atual: **0.7.0**.
 
 ## Stack
 
@@ -106,7 +125,7 @@ Versão atual: **0.5.0**.
 | Material Symbols Rounded | Ícones (pacote npm, fonte não commitada) |
 | Supabase Auth | Login individual, só por convite |
 | Supabase PostgreSQL | Dados, RLS, anti-conflito, transações |
-| Supabase Realtime | Agenda, início e salas atualizados em tempo real |
+| Supabase Realtime | Agenda, início, salas, trocas e avisos em tempo real |
 
 ## Como rodar
 
@@ -197,6 +216,38 @@ Administração) e na aba **Salas** (**Gerenciar salas**).
    no painel do Supabase — a tela explica o passo a passo, sem fingir
    convite pelo app.
 
+## Como testar as trocas (fase 5)
+
+Pré-requisitos: **duas contas** (ex.: a administração e uma profissional
+criada no painel do Supabase), pelo menos **duas salas** com modalidades
+compatíveis entre si e **uma reserva futura de cada conta**, em salas
+diferentes.
+
+1. Com a conta A, abra a **Agenda**, toque na sua reserva futura e em
+   **Pedir troca de sala**. Escolha a reserva da conta B (use a busca se
+   precisar), confira o resumo, escreva uma mensagem se quiser e toque
+   em **Enviar pedido de troca**. Você cai na aba **Trocas**, com o
+   pedido em **Enviadas**.
+2. Com a conta B (outro aparelho ou saindo e entrando), a aba **Trocas**
+   mostra o selo de aviso não lido; em **Avisos** está o pedido e em
+   **Recebidas** o cartão com as duas reservas. Toque em **Aceitar
+   troca** e confirme: as salas invertem na hora — confira na **Agenda**
+   das duas contas. O histórico das duas mostra o pedido como aceito.
+3. Repita o pedido e, desta vez, **recuse** com a conta B: nada muda nas
+   reservas e a conta A recebe o aviso. Depois peça de novo e
+   **cancele** o pedido com a conta A, em **Enviadas**.
+4. Tente pedir troca para uma reserva cuja modalidade não cabe na sua
+   sala (ou na mesma sala da sua): a candidata aparece desabilitada com
+   o motivo, sem deixar enviar. Com um pedido pendente aberto, a mesma
+   reserva também fica desabilitada (já existe pedido entre o par).
+5. Com a conta da administração, confira que reserva de outra pessoa
+   **não** oferece **Pedir troca de sala** (só a dona pede; a
+   administração edita direto) e que pedidos entre duas profissionais
+   aparecem em **De outras profissionais**, onde a administração pode
+   aceitar/recusar/cancelar por elas.
+6. Toque num aviso não lido para marcar como lido (o selo da aba some)
+   e use **Marcar todas como lidas** quando houver vários.
+
 ## Build do APK (GitHub Actions, sem EAS)
 
 O workflow está em
@@ -218,7 +269,7 @@ macOS + assinatura Apple.
 app/                  Rotas (Expo Router): login, recuperação, abas
 src/components/       BeUI Native (copiado p/ o repo) + Logo, MaterialSymbol…
 src/lib/              config, Supabase, auth, tema, tipos, datas, dados da agenda
-src/hooks/            use-agenda-data (consulta + cache + Realtime)
+src/hooks/            use-agenda-data, use-exchanges-data, use-unread-notifications
 src/styles/theme.css  Tokens da identidade (claro/escuro)
 assets/logo.svg       Marca (PNGs são gerados localmente, não commitados)
 supabase/migrations/  Schema, RLS, RPCs e seed das modalidades
@@ -249,7 +300,7 @@ scripts/              gerar-icones.mjs (SVG → PNG local)
    no projeto; admin criada — ver docs/backend.md)
 3. **Agenda** — dashboard, calendário, filtros, disponibilidade. ✅
 4. **Reservas** — criar/editar/cancelar, conflitos, recorrências. ✅
-5. **Trocas** — solicitação, aprovação, operação transacional.
+5. **Trocas** — solicitação, aprovação, operação transacional, avisos. ✅
 6. **Administração** — profissionais, salas, modalidades, bloqueios. ✅ (adiantada antes da 5)
 7. **Validação** — múltiplas contas, permissões, concorrência, uso real.
 

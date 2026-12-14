@@ -27,9 +27,11 @@ import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 import { toast } from "./toast";
 
 /**
- * Detalhe da reserva (fase 4): consulta para todas; editar/cancelar só
- * para a dona ou a administração, e só em reserva futura. Reserva de outra
- * profissional continua somente leitura, sem ações visíveis.
+ * Detalhe da reserva (fases 4–5): consulta para todas; editar/cancelar só
+ * para a dona ou a administração, e só em reserva futura. Pedir troca de
+ * sala é só da dona (a RLS barra até a administração pedir por outra
+ * pessoa; ela edita a reserva diretamente). Reserva de outra
+ * profissional continua somente leitura para quem não é administração.
  *
  * Cancelar ocorrência de série tem três alcances, ligados à semântica real
  * da RPC cancel_booking_series (cancela de `p_from` em diante e marca a
@@ -227,6 +229,26 @@ export function BookingDetailSheet({
                     >
                       Editar reserva
                     </Button>
+                    {isOwner && booking.status === "confirmada" ? (
+                      <Button
+                        variant="secondary"
+                        className="w-full"
+                        size="lg"
+                        onPress={() => {
+                          const id = booking.id;
+                          onClose();
+                          router.push(`/troca/${id}`);
+                        }}
+                      >
+                        Pedir troca de sala
+                      </Button>
+                    ) : !isOwner ? (
+                      <Text className="text-xs leading-5 text-muted">
+                        Pedido de troca só a dona da reserva faz. Como
+                        administração, você pode editar esta reserva
+                        diretamente para mudar a sala.
+                      </Text>
+                    ) : null}
                     <Button
                       variant="outline"
                       className="w-full"

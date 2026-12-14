@@ -3,6 +3,7 @@ import { useColorScheme, type ColorValue } from "react-native";
 
 import { BootScreen } from "../../src/components/BootScreen";
 import { MaterialSymbol, type MaterialSymbolName } from "../../src/components/MaterialSymbol";
+import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
 import { palette } from "../../src/lib/theme";
@@ -13,6 +14,7 @@ function TabIcon({ name, color, focused }: { name: MaterialSymbolName; color: Co
 
 export default function TabsLayout() {
   const { loading, session } = useAuth();
+  const unreadCount = useUnreadNotifications();
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
 
@@ -64,6 +66,11 @@ export default function TabsLayout() {
         name="trocas"
         options={{
           title: "Trocas",
+          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.accent,
+            color: colors.onPrimary,
+          },
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="swap_horiz" color={color} focused={focused} />
           ),
