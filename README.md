@@ -14,7 +14,9 @@ a sala, a modalidade e o período.
 
 ## Estado atual (honesto)
 
-**Fases 1 a 4 do MVP — fundação, backend, agenda e reservas.**
+**Fases 1 a 4 e 6 do MVP — fundação, backend, agenda, reservas e administração.**
+(A fase 6 foi adiantada antes da 5 para a administração cadastrar as salas
+no app e as reservas funcionarem de ponta a ponta.)
 O que já existe:
 
 - ✅ App Expo (Android/iOS, Expo Go) com identidade própria, tema
@@ -28,8 +30,8 @@ O que já existe:
   Security, trava anti-conflito **no banco** (exclusion constraint),
   compatibilidade sala×modalidade validada no servidor, RPC transacional de
   troca, série recorrente, seed das 4 modalidades e Realtime. Cadastro
-  público desligado e conta da administração já criada; as salas ainda
-  serão cadastradas pela administração (a tabela começa vazia, de
+  público desligado e conta da administração já criada; as salas são
+  cadastradas pela administração no app (a tabela começa vazia, de
   propósito).
 - ✅ **Início**: salas livres/ocupadas/bloqueadas agora, próximas reservas
   de hoje e amanhã, botão **Nova reserva** e atalhos para Agenda e Salas.
@@ -53,14 +55,37 @@ O que já existe:
   de cancelar a série vazia). Cancelar nunca apaga: status vira cancelada e
   o horário é liberado; em série, dá para cancelar só esta ocorrência, esta
   e as futuras ou encerrar a série inteira. Reservas passadas/em andamento
-  são só consulta. Sem salas cadastradas, o formulário mostra o estado
-  vazio honesto (cadastro é da administração, fase 6).
+  são só consulta. Sem salas ativas cadastradas, o formulário mostra o
+  estado vazio honesto (e, para a administração, o atalho de cadastro).
 - ✅ **Salas**: lista real com modalidades compatíveis, disponibilidade
-  agora e detalhe do dia (reservas e bloqueios de hoje).
+  agora e detalhe do dia (reservas e bloqueios de hoje). Para a
+  administração, botão **Gerenciar salas**.
 - ✅ **Perfil**: editar nome de exibição e trocar a senha.
-- ⏳ Ainda não faz: trocas (fase 5) e administração de salas,
-  profissionais e bloqueios dentro do app (fase 6). A aba Trocas mostra
-  estado vazio indicando a fase. Nada é fingido.
+- ✅ **Administração (fase 6, só admin ativa)** — entrada no Perfil e na
+  aba Salas; profissional não vê a entrada e a RLS barra qualquer escrita:
+  - **Salas**: listar ativas/inativas, criar e editar (nome, descrição,
+    capacidade, cor na agenda, ativa/inativa) e ligar as modalidades
+    compatíveis em checkboxes. Sem modalidade ligada a sala não aparece
+    para reserva (aviso na tela). Excluir só sala sem nenhuma reserva ou
+    série no histórico; com histórico, o caminho é desativar (some da
+    agenda, para de aceitar reservas e nada é cancelado sozinho).
+  - **Modalidades**: as 4 semeadas e novas, criar/editar nome e descrição,
+    ativar/desativar, excluir só sem uso (senão desativar).
+  - **Profissionais**: listar perfis (nome, e-mail, papel, status), editar
+    nome de exibição, papel (administração/profissional) e status
+    (ativa/inativa), com proteções — ninguém se rebaixa nem se desativa, e
+    nunca falta administração ativa. Inativar não cancela reservas futuras
+    (a tela avisa quantas são). **Conta nova não nasce no app**: com o
+    cadastro público desligado, criar acesso exige a chave secreta do
+    servidor, que nunca entra no celular — a conta é criada no painel do
+    Supabase (Authentication → Users → Add user, Auto Confirm) e o perfil
+    nasce automático. Sem botão falso de convite.
+  - **Bloqueios**: listar atuais/futuros por sala, criar (sala, período
+    que pode atravessar dias, motivo) e remover. Bloqueio não atropela
+    reserva confirmada — o banco barra e o erro volta traduzido. O
+    bloqueio aparece na agenda de todas na hora.
+- ⏳ Ainda não faz: trocas (fase 5). A aba Trocas mostra estado vazio
+  indicando a fase. Nada é fingido.
 
 Convenções da agenda: a **semana começa na segunda-feira**; as janelas
 livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horário
@@ -68,7 +93,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.3.0**.
+Versão atual: **0.5.0**.
 
 ## Stack
 
@@ -125,11 +150,9 @@ npx expo-doctor     # diagnóstico de dependências/config
 
 ## Como testar as reservas (fase 4)
 
-Pré-requisito: **salas cadastradas**. Sem salas, o botão Nova reserva abre
-o estado vazio honesto — é o comportamento certo, não um erro. Para testar
-de verdade antes da fase 6, cadastre salas de teste no painel do Supabase
-(Table Editor → `rooms` + `room_type_compatibility`, passo a passo em
-[docs/backend.md](docs/backend.md)).
+Pré-requisito: **salas cadastradas** (administração, abaixo). Sem salas
+ativas, o botão Nova reserva abre o estado vazio honesto — é o
+comportamento certo, não um erro.
 
 1. **Início** ou **Agenda** → **Nova reserva** (na Agenda, abre no dia
    selecionado).
@@ -146,6 +169,33 @@ de verdade antes da fase 6, cadastre salas de teste no painel do Supabase
    pergunta o alcance: só esta, esta e as futuras ou a série inteira.
    Reserva de outra profissional não mostra ações; reserva passada é só
    consulta.
+
+## Como testar a administração (fase 6)
+
+Entre com a conta da administração. A entrada fica no **Perfil** (seção
+Administração) e na aba **Salas** (**Gerenciar salas**).
+
+1. **Perfil → Administração → Salas → Nova sala**: nome, descrição,
+   capacidade e cor; ligue as modalidades que ela atende e cadastre.
+   Repita para as outras salas. Sem modalidade ligada, a sala não aparece
+   para reserva — a tela avisa.
+2. Volte à **Agenda** e faça uma **Nova reserva** na sala criada
+   (modalidade → sala compatível → dia → horário → deslizar). É o teste de
+   ponta a ponta da fase 4.
+3. **Administração → Bloqueios → Novo bloqueio**: escolha a sala e um
+   período livre, com motivo. Confira na Agenda; tente reservar dentro do
+   bloqueio (o formulário avisa) e tente bloquear por cima da reserva do
+   passo 2 (o banco barra com a explicação). Remova o bloqueio e confira
+   que a sala volta a aceitar reserva.
+4. **Salas → tocar na sala**: edite nome/modalidades e desative a sala —
+   ela some da Agenda e das reservas, sem cancelar o que já existe.
+   Reative. Sala que já teve reserva não oferece excluir, só desativar.
+5. **Modalidades**: confira as 4 semeadas, crie uma de teste, ligue numa
+   sala, desative e exclua (sem uso, exclui; com reserva, só desativa).
+6. **Profissionais**: confira seu perfil de administração; tente tirar o
+   próprio papel/status (a proteção barra). Conta nova continua nascendo
+   no painel do Supabase — a tela explica o passo a passo, sem fingir
+   convite pelo app.
 
 ## Build do APK (GitHub Actions, sem EAS)
 
@@ -200,7 +250,7 @@ scripts/              gerar-icones.mjs (SVG → PNG local)
 3. **Agenda** — dashboard, calendário, filtros, disponibilidade. ✅
 4. **Reservas** — criar/editar/cancelar, conflitos, recorrências. ✅
 5. **Trocas** — solicitação, aprovação, operação transacional.
-6. **Administração** — profissionais, salas, modalidades, bloqueios.
+6. **Administração** — profissionais, salas, modalidades, bloqueios. ✅ (adiantada antes da 5)
 7. **Validação** — múltiplas contas, permissões, concorrência, uso real.
 
 ## Documentos

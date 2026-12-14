@@ -1,17 +1,23 @@
+import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useColorScheme, View } from "react-native";
 
+import { isAdminProfile } from "../../src/components/admin/admin-ui";
 import { Button } from "../../src/components/button";
 import { Input } from "../../src/components/input";
-import { MaterialSymbol } from "../../src/components/MaterialSymbol";
+import {
+  MaterialSymbol,
+  type MaterialSymbolName,
+} from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
 import { traduzErroDados } from "../../src/lib/agenda-data";
 import { useAuth } from "../../src/lib/auth";
 import { APP_NAME, APP_VERSION, CLINIC_TIME_ZONE } from "../../src/lib/config";
 import { supabase } from "../../src/lib/supabase";
+import { palette } from "../../src/lib/theme";
 
-/** Perfil (fase 3): nome de exibição, troca de senha e informações da conta. */
+/** Perfil: nome de exibição, troca de senha, administração (admin) e conta. */
 export default function Perfil() {
   const { profile, profileError, session, signOut, refreshProfile } = useAuth();
 
@@ -59,6 +65,8 @@ export default function Perfil() {
       ) : null}
 
       <PasswordForm />
+
+      {isAdminProfile(profile) ? <AdminSection /> : null}
 
       <View className="rounded-3xl bg-surface p-5">
         <Text className="text-sm text-muted">Fuso da clínica</Text>
@@ -280,4 +288,80 @@ function traduzErroSenha(message: string): string {
     return "Muitas tentativas. Aguarde um pouco e tente de novo.";
   }
   return "Não foi possível trocar a senha agora. Tente de novo em instantes.";
+}
+
+/** Entrada da administração (fase 6) — só aparece para a admin ativa. */
+function AdminSection() {
+  const router = useRouter();
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const items: { href: Href; icon: MaterialSymbolName; label: string; hint: string }[] = [
+    {
+      href: "/admin/salas",
+      icon: "meeting_room",
+      label: "Salas",
+      hint: "Cadastrar e ligar modalidades",
+    },
+    {
+      href: "/admin/modalidades",
+      icon: "category",
+      label: "Modalidades",
+      hint: "Tipos de atendimento",
+    },
+    {
+      href: "/admin/profissionais",
+      icon: "group",
+      label: "Profissionais",
+      hint: "Papel e status de acesso",
+    },
+    {
+      href: "/admin/bloqueios",
+      icon: "block",
+      label: "Bloqueios",
+      hint: "Sala fora da agenda por um período",
+    },
+  ];
+  return (
+    <View className="rounded-3xl bg-surface p-5">
+      <View className="flex-row items-center gap-2.5">
+        <MaterialSymbol name="admin_panel_settings" size={24} color={colors.primary} />
+        <Text className="flex-1 text-base font-semibold text-foreground">
+          Administração
+        </Text>
+      </View>
+      <Text className="mt-1 text-sm leading-5 text-muted">
+        Só você, como administração, vê esta seção.
+      </Text>
+      <View className="mt-4 gap-2">
+        {items.map((item) => (
+          <Pressable
+            key={item.label}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.label}. ${item.hint}`}
+            onPress={() => router.push(item.href)}
+            className="flex-row items-center gap-3 rounded-2xl bg-surface-muted px-4 py-3 active:opacity-70"
+          >
+            <MaterialSymbol name={item.icon} size={22} color={colors.primary} />
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-foreground">
+                {item.label}
+              </Text>
+              <Text className="mt-0.5 text-xs text-muted">{item.hint}</Text>
+            </View>
+            <MaterialSymbol name="chevron_right" size={20} color={colors.muted} />
+          </Pressable>
+        ))}
+      </View>
+      <View className="mt-4">
+        <Button
+          variant="outline"
+          size="lg"
+          className="w-full"
+          onPress={() => router.push("/admin")}
+        >
+          Abrir administração
+        </Button>
+      </View>
+    </View>
+  );
 }

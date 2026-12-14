@@ -86,13 +86,23 @@ Ninguém deve conseguir criar conta sozinho — só entra quem a admin convidar.
 
 Com isso, a tela de login do app só serve para quem já foi convidado.
 
-## Convidar a admin e os profissionais
+## Criar a conta da admin e das profissionais
 
-1. Dashboard → **Authentication** → **Users** → **Invite user**
-   (ou **Add user → Send invitation**).
-2. Convide primeiro a admin: `biancavianarodrigues10@gmail.com`.
-3. Depois convide cada profissional pelo e-mail dela/dele.
-4. A pessoa recebe o e-mail, clica no link, define a senha e entra no app.
+Conta nova nasce neste painel — o app não cria acesso (exigiria a chave
+secreta no celular) e o cadastro público fica desligado:
+
+1. Dashboard → **Authentication** → **Users** → **Add user** → **Create
+   new user**.
+2. E-mail da pessoa + senha inicial combinada com ela, com **Auto Confirm
+   User** ligado.
+3. A pessoa entra no app com essa senha e troca a senha no **Perfil** logo
+   no primeiro acesso. Nome, papel e status a admin ajusta depois no app
+   (Perfil → Administração → Profissionais).
+
+> Convite por e-mail (**Invite user**) só vale quando existir a tela de
+> definir senha pelo link (deep link) — ainda não construída. Até lá, o
+> caminho é Add user com Auto Confirm, como acima. A conta da admin
+> (`biancavianarodrigues10@gmail.com`) já foi criada assim.
 
 **O que acontece no primeiro login:** ao criar a conta, um trigger no banco
 cria o perfil automaticamente em `profiles`:
@@ -110,10 +120,17 @@ cria o perfil automaticamente em `profiles`:
 Se algum convite foi enviado **antes** de aplicar a migration, não tem
 problema: o script cria os perfis que estiverem faltando, com a mesma regra.
 
-## A admin cria as salas (por enquanto, no Table Editor)
+## A admin cria as salas (no app, fase 6)
 
-A tela de administração dentro do app é a fase 6. Até lá, o cadastro inicial
-é manual, uma vez só:
+O caminho normal é o app: **Perfil → Administração → Salas → Nova sala**,
+ligando as modalidades que cada sala atende (grava `rooms` +
+`room_type_compatibility` com a RLS de admin). Modalidades, papéis/status
+de profissionais e bloqueios também são gerenciados lá. Conta nova de
+profissional continua nascendo neste painel (Authentication → Users → Add
+user, Auto Confirm) — criar acesso pelo app exigiria a chave secreta, que
+nunca entra no celular; o perfil nasce automático pelo trigger.
+
+O cadastro manual pelo Table Editor continua possível, como alternativa:
 
 1. **Table Editor → `rooms` → Insert row** para cada sala: `name`
    (ex.: "Sala 1"), `description` e `capacity`/`color` se quiser.
@@ -268,8 +285,15 @@ Outros testes rápidos que valem a pena:
 
 ## Limitações honestas desta fase
 
-- **Sem tela de administração no app** (fase 6): salas, compatibilidade,
-  bloqueios e papéis são gerenciados pelo Table Editor do dashboard.
+- **Proteção de última admin é da interface**: o app barra a admin se
+  rebaixar/desativar e ficar sem administração ativa, mas a policy
+  `profiles_update_admin` só exige ser admin ativa — chamada direta à API
+  poderia furar a proteção (recuperação só pelo dashboard/SQL). Fechar de
+  vez pede trigger/RPC de guarda numa migration futura.
+- **Conta nova só pelo painel**: a administração do app (fase 6) gerencia
+  salas, modalidades, bloqueios e papel/status de perfis existentes, mas
+  criar a conta de uma profissional continua no dashboard (Authentication
+  → Users), porque o app não pode carregar a chave secreta.
 - **Notificações são só dentro do app** (`notifications` + Realtime). Push no
   celular é fase futura; com o app fechado, ninguém é avisado.
 - **Sem lembretes automáticos** de reserva próxima, sem e-mail além dos do

@@ -181,14 +181,14 @@ export function ErrorCard({
   );
 }
 
-/** Vazio honesto: ainda não há salas cadastradas (administração, fase 6). */
+/** Vazio honesto: ainda não há salas ativas cadastradas. */
 export function NoRoomsState() {
   return (
     <EmptyState
       icon="door_open"
-      title="Nenhuma sala cadastrada ainda"
-      description="A administração cadastra as salas e liga cada uma às modalidades que ela atende. Assim que existirem salas, a agenda aparece aqui."
-      phase="Cadastro pela administração · fase 6"
+      title="Nenhuma sala ativa no momento"
+      description="A administração cadastra as salas, liga cada uma às modalidades que ela atende e pode reativar salas desativadas. Assim que houver sala ativa, a agenda aparece aqui."
+      phase="Cadastro pela administração"
     />
   );
 }
@@ -238,7 +238,7 @@ export function BlockDetailSheet({
               <DetailRow label="Motivo" value={block.reason} />
             ) : null}
             <Text className="mt-4 text-xs leading-5 text-muted">
-              Bloqueios são criados pela administração (fase 6).
+              Bloqueios são criados e removidos pela administração, em Perfil → Administração → Bloqueios.
             </Text>
           </BottomSheetScrollView>
         </>

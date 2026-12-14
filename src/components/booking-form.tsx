@@ -82,18 +82,18 @@ import { WheelPicker } from "./wheel-picker";
 const STEP_MINUTES = 10;
 const LAST_MINUTE = 23 * 60 + 50;
 
-function minutesToLabel(minutes: number): string {
+export function minutesToLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function labelToMinutes(label: string): number {
+export function labelToMinutes(label: string): number {
   const [h, m] = label.split(":").map(Number);
   return h * 60 + m;
 }
 
-function timeOptions(extraMinutes: number[]): string[] {
+export function timeOptions(extraMinutes: number[]): string[] {
   const set = new Set<number>();
   for (let m = 0; m <= LAST_MINUTE; m += STEP_MINUTES) set.add(m);
   for (const m of extraMinutes) if (m >= 0 && m <= LAST_MINUTE) set.add(m);
@@ -433,22 +433,45 @@ export function BookingForm({
             <>
               <NoRoomsState />
               <Text className="px-1 text-sm leading-5 text-muted">
-                Sem salas cadastradas não há o que reservar. A administração
-                cadastra as salas e liga cada uma às modalidades que ela
-                atende (fase 6); assim que existirem salas, este formulário
-                libera.
+                Sem salas ativas cadastradas não há o que reservar. A
+                administração cadastra as salas e liga cada uma às
+                modalidades que ela atende; assim que existirem salas, este
+                formulário libera.
               </Text>
+              {isAdmin ? (
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onPress={() => router.push("/admin/salas")}
+                >
+                  Cadastrar ou reativar sala
+                </Button>
+              ) : null}
               <Button variant="outline" size="lg" onPress={() => router.back()}>
                 Voltar
               </Button>
             </>
           ) : effective.roomTypes.length === 0 ? (
-            <EmptyState
-              icon="event_busy"
-              title="Nenhuma modalidade cadastrada"
-              description="A administração cadastra as modalidades de atendimento. Sem modalidade, não é possível reservar."
-              phase="Cadastro pela administração · fase 6"
-            />
+            <>
+              <EmptyState
+                icon="event_busy"
+                title="Nenhuma modalidade ativa"
+                description="A administração cadastra e ativa as modalidades de atendimento. Sem modalidade ativa, não é possível reservar."
+                phase="Cadastro pela administração"
+              />
+              {isAdmin ? (
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onPress={() => router.push("/admin/modalidades")}
+                >
+                  Gerenciar modalidades
+                </Button>
+              ) : null}
+              <Button variant="outline" size="lg" onPress={() => router.back()}>
+                Voltar
+              </Button>
+            </>
           ) : (
             <>
               {isEdit && booking?.series_id ? (
@@ -515,7 +538,7 @@ export function BookingForm({
                     </Text>
                     <Text className="mt-1 text-sm leading-5 text-muted">
                       A administração liga cada sala às modalidades que ela
-                      atende (fase 6). Escolha outra modalidade ou fale com a
+                      atende. Escolha outra modalidade ou fale com a
                       administração.
                     </Text>
                   </View>
@@ -945,8 +968,8 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Faixa dos 7 dias da semana (segunda a domingo), igual à da agenda. */
-function DayStrip({
+/** Faixa dos 7 dias da semana (segunda a domingo), igual à da agenda. Reusada nos bloqueios (fase 6). */
+export function DayStrip({
   value,
   onChange,
   minDay,

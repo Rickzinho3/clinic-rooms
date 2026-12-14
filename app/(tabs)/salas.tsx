@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, Text, useColorScheme, View } from "react-native";
 
@@ -15,9 +16,12 @@ import {
   BottomSheetHeader,
   BottomSheetScrollView,
 } from "../../src/components/bottom-sheet";
+import { isAdminProfile } from "../../src/components/admin/admin-ui";
+import { Button } from "../../src/components/button";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
+import { useAuth } from "../../src/lib/auth";
 import type { RoomWithTypes } from "../../src/lib/agenda-data";
 import {
   blocksOnDay,
@@ -28,8 +32,11 @@ import {
 import { addDays, dayRangeUtc, todayKey } from "../../src/lib/dates";
 import { palette } from "../../src/lib/theme";
 
-/** Salas (fase 3): lista real com disponibilidade de agora e detalhe do dia. */
+/** Salas: lista real com disponibilidade de agora, detalhe do dia e atalho de administração. */
 export default function Salas() {
+  const router = useRouter();
+  const { profile } = useAuth();
+  const isAdmin = isAdminProfile(profile);
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const [selectedRoom, setSelectedRoom] = useState<RoomWithTypes | null>(null);
@@ -65,12 +72,33 @@ export default function Salas() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
+      {isAdmin ? (
+        <Button
+          variant="outline"
+          size="lg"
+          className="w-full"
+          onPress={() => router.push("/admin/salas")}
+        >
+          Gerenciar salas
+        </Button>
+      ) : null}
       {loading && !data ? (
         <SkeletonCards />
       ) : error && !data ? (
         <ErrorCard message={error} onRetry={() => void retry()} />
       ) : !data || data.rooms.length === 0 ? (
-        <NoRoomsState />
+        <>
+          <NoRoomsState />
+          {isAdmin ? (
+            <Button
+              size="lg"
+              className="w-full"
+              onPress={() => router.push("/admin/salas")}
+            >
+              Cadastrar ou reativar sala
+            </Button>
+          ) : null}
+        </>
       ) : (
         data.rooms.map((room) => {
           const status = roomStatusNow(room.id, data.bookings, data.blocks, now);

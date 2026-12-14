@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
@@ -9,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { palette } from "../lib/theme";
+import { MaterialSymbol } from "./MaterialSymbol";
 
 /** Moldura comum das abas: título, subtítulo e rolagem com respiro. */
 export function Screen({
@@ -16,6 +18,7 @@ export function Screen({
   subtitle,
   refreshing,
   onRefresh,
+  onBack,
   children,
 }: {
   title: string;
@@ -23,6 +26,8 @@ export function Screen({
   /** Pull-to-refresh (opcional): passe junto com `onRefresh`. */
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Botão de voltar (opcional), para telas fora das abas — ex.: administração. */
+  onBack?: () => void;
   children: ReactNode;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
@@ -43,7 +48,28 @@ export function Screen({
           ) : undefined
         }
       >
-        <Text className="text-[48px] mx-auto font-bold text-foreground">{title}</Text>
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+            onPress={onBack}
+            className="mb-2 h-10 w-10 items-center justify-center rounded-full bg-surface active:opacity-70"
+          >
+            <MaterialSymbol
+              name="arrow_back"
+              size={22}
+              color={colors.foreground}
+            />
+          </Pressable>
+        ) : null}
+        <Text
+          className="text-[48px] mx-auto font-bold text-foreground"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+        >
+          {title}
+        </Text>
         {subtitle ? (
           <Text className="mt-1 mx-auto text-center text-sm text-muted">{subtitle}</Text>
         ) : null}

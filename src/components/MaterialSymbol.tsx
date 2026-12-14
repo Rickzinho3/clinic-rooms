@@ -53,6 +53,9 @@ export const MATERIAL_SYMBOL_NAMES = [
   "delete",
   "check_circle",
   "event_repeat",
+  "category",
+  "palette",
+  "person_add",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];
