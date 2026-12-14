@@ -6,6 +6,6 @@ interface DividerProps {
 
 export function Divider({ orientation = 'horizontal' }: DividerProps) {
     return (
-        <View className={`rounded-full ${orientation === 'horizontal' ? 'w-full h-[0.5px] border border-border' : 'h-full w-[0.5px] border border-border'}`}/>
+        <View className={`rounded-full border-t border-border ${orientation === 'horizontal' ? 'w-full my-2' : 'h-full mx-2'}`}/>
     )
 }

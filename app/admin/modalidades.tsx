@@ -21,7 +21,6 @@ function AdminModalidadesContent() {
   return (
     <Screen
       title="Modalidades"
-      subtitle="Os atendimentos que as salas recebem."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       onBack={() => router.back()}

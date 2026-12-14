@@ -89,7 +89,7 @@ function AdminBloqueiosContent() {
   return (
     <Screen
       title="Bloqueios"
-      subtitle="Sala fora da agenda por um período."
+      // subtitle="Sala fora da agenda por um período."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       onBack={() => router.back()}

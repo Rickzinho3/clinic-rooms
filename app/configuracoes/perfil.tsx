@@ -37,7 +37,6 @@ export default function EditarPerfil() {
   return (
     <Screen
       title="Editar perfil"
-      subtitle="Sua foto e seu nome na agenda e no chat."
       onBack={() => router.back()}
     >
       {profile ? (
@@ -250,7 +249,7 @@ function ProfileForm({
         </Text>
       </View>
 
-      <View className="rounded-[28px] border border-border bg-surface p-5">
+      <View className="rounded-[28px] border border-border bg-surface p-5 pb-0">
         <Input
           label="Nome de exibição"
           value={name}
@@ -267,9 +266,6 @@ function ProfileForm({
           onSubmitEditing={() => void onSave()}
           returnKeyType="done"
         />
-        <Text className="text-xs leading-4 text-muted">
-          É assim que você aparece na agenda compartilhada.
-        </Text>
       </View>
 
       <GroupedSection label="Conta">

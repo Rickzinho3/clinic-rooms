@@ -13,6 +13,7 @@ import {
   CLINIC_TIME_ZONE,
   isSupabaseConfigured,
 } from "../../src/lib/config";
+import { Image } from "react-native";
 
 /** Configurações → Sobre: só o real — nome, versão e fuso da clínica. */
 export default function Sobre() {
@@ -26,14 +27,15 @@ export default function Sobre() {
   return (
     <Screen
       title="Sobre"
-      subtitle="O Entre Salas desta clínica."
       onBack={() => router.back()}
     >
-      <View className="items-center rounded-[28px] border border-border bg-surface px-6 py-8">
-        <Logo size={72} />
+      {/* <View className="items-center rounded-[28px] border border-border bg-surface px-6 py-8">
+        <View className="bg-white p-2 rounded-2xl">
+          <Image className="size-20" source={require("../../assets/logo-light.png")} />
+        </View>
         <Text className="mt-4 text-xl font-bold text-foreground">{APP_NAME}</Text>
         <Text className="mt-1 text-center text-sm text-muted">{APP_TAGLINE}</Text>
-      </View>
+      </View> */}
 
       <GroupedSection label="Aplicativo">
         <GroupedRow icon="android" label="Versão" value={APP_VERSION} />

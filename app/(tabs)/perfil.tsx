@@ -97,8 +97,8 @@ export default function Configuracoes() {
       <GroupedSection label="Sobre">
         <GroupedRow
           icon="info"
-          label="Sobre o Entre Salas"
-          value={APP_VERSION}
+          label="Sobre o App"
+          // value={APP_VERSION}
           chevron
           onPress={() => router.push("/configuracoes/sobre")}
         />

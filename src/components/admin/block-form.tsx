@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { Color, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 
@@ -33,6 +33,7 @@ import {
 import { toast } from "../toast";
 import { WheelPicker } from "../wheel-picker";
 import { FormError, FormSection, InfoCard, useFocusedRef } from "./admin-ui";
+import { Divider } from "../divider/Divider";
 
 /**
  * Novo bloqueio (fase 6): sala, período (dia inicial/final + rodas de
@@ -127,7 +128,7 @@ export function BlockForm({
   return (
     <Screen
       title="Novo bloqueio"
-      subtitle="A sala sai da agenda no período."
+      // subtitle="A sala sai da agenda no período."
       onBack={saving ? undefined : () => router.back()}
     >
       {rooms.length === 0 ? (
@@ -172,77 +173,87 @@ export function BlockForm({
 
           <FormSection
             title="Período"
-            hint="Pode atravessar dias. Horário de 10 em 10 minutos."
+            // hint="Pode atravessar dias. Horário de 10 em 10 minutos."
           >
-            <Text className="mb-1.5 text-xs font-medium text-muted">
+            <Text className="mb-1.5 text-md font-medium text-muted">
               Dia inicial
             </Text>
-            <DayStrip
-              value={startDay}
-              minDay={today}
-              onChange={(day) => {
-                setStartDay(day);
-                if (endDay < day) setEndDay(day);
-              }}
-            />
-            <Text className="mt-2 text-sm capitalize text-muted">
-              {formatDayLong(startDay)}
-              {startDay === today ? " · hoje" : ""}
-            </Text>
+            <View className="border border-border border-dashed p-2 rounded-2xl">
+              <DayStrip
+                value={startDay}
+                minDay={today}
+                onChange={(day) => {
+                  setStartDay(day);
+                  if (endDay < day) setEndDay(day);
+                }}
+              />
+              <Text className="mt-4 text-md mx-auto capitalize text-white border border-border rounded-full px-2 py-0.5">
+                {formatDayLong(startDay)}
+                {startDay === today ? " · hoje" : ""}
+              </Text>
+            </View>
 
-            <Text className="mb-1.5 mt-5 text-xs font-medium text-muted">
+            <Text className="mb-1.5 mt-5 text-md font-medium text-muted">
               Dia final
             </Text>
-            <DayStrip
-              value={endDay}
-              minDay={startDay}
-              onChange={(day) => setEndDay(day < startDay ? startDay : day)}
-            />
-            <Text className="mt-2 text-sm capitalize text-muted">
-              {formatDayLong(endDay)}
-            </Text>
-
-            <View className="mt-5 flex-row gap-3">
-              <View className="flex-1">
-                <Text className="mb-1 text-center text-xs font-medium text-muted">
-                  Início
-                </Text>
-                <WheelPicker
-                  accessibilityLabel="Horário de início do bloqueio"
-                  options={options}
-                  value={minutesToLabel(startMin)}
-                  visibleCount={5}
-                  itemHeight={36}
-                  onValueChange={(value) => setStartMin(labelToMinutes(value))}
-                />
-              </View>
-              <View className="flex-1">
-                <Text className="mb-1 text-center text-xs font-medium text-muted">
-                  Fim
-                </Text>
-                <WheelPicker
-                  accessibilityLabel="Horário de fim do bloqueio"
-                  options={options}
-                  value={minutesToLabel(endMin)}
-                  visibleCount={5}
-                  itemHeight={36}
-                  onValueChange={(value) => setEndMin(labelToMinutes(value))}
-                />
-              </View>
+            <View className="border border-border border-dashed p-2 rounded-2xl">
+              <DayStrip
+                value={endDay}
+                minDay={startDay}
+                onChange={(day) => setEndDay(day < startDay ? startDay : day)}
+              />
+              <Text className="mt-4 text-md mx-auto capitalize text-white border border-border rounded-full px-2 py-0.5">
+                {formatDayLong(endDay)}
+              </Text>
             </View>
+
+            <View className="mt-5 flex-column gap-3 border border-border border-dashed p-2 rounded-2xl">
+              <View className="flex-row gap-1">
+                <View className="flex-1">
+                  <Text className="mb-1 text-center text-xs font-medium text-muted">
+                    Início
+                  </Text>
+                  <WheelPicker
+                    accessibilityLabel="Horário de início do bloqueio"
+                    options={options}
+                    value={minutesToLabel(startMin)}
+                    visibleCount={5}
+                    itemHeight={36}
+                    onValueChange={(value) => setStartMin(labelToMinutes(value))}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text className="mb-1 text-center text-xs font-medium text-muted">
+                    Fim
+                  </Text>
+                  <WheelPicker
+                    accessibilityLabel="Horário de fim do bloqueio"
+                    options={options}
+                    value={minutesToLabel(endMin)}
+                    visibleCount={5}
+                    itemHeight={36}
+                    onValueChange={(value) => setEndMin(labelToMinutes(value))}
+                  />
+                </View>
+              </View>
             <Text
-              className="mt-1 text-center text-sm font-medium text-foreground"
+              className="mt-4 text-center text-sm font-medium text-white border border-border rounded-full px-2 py-0.5"
               style={{ fontVariant: ["tabular-nums"] }}
             >
               {formatDayMonth(startDay)} {minutesToLabel(startMin)} até{" "}
               {formatDayMonth(endDay)} {minutesToLabel(endMin)}
             </Text>
+            </View>
             {startDay === today && startsAt.getTime() < nowMs ? (
-              <Text className="mt-2 text-center text-xs leading-4 text-muted">
-                O início já passou hoje — o bloqueio vale a partir de agora
-                até o fim escolhido.
-              </Text>
+              <View className="flex-row items-center gap-2 my-4 text-center border border-destructive border-dashed rounded-2xl p-2">
+                <MaterialSymbol name="info" color='#F28B82'/>
+                <Text className="text-xs leading-4 text-destructive">
+                  Se o início for hoje, o bloqueio vale a partir de agora
+                  até o fim escolhido.
+                </Text>
+              </View>
             ) : null}
+            <Divider />
             <View className="mt-4 flex-row gap-2">
               <View className="flex-1">
                 <Button
@@ -262,13 +273,13 @@ export function BlockForm({
                 <Button
                   variant="outline"
                   size="lg"
-                  className="w-full"
+                  className="w-full border-dashed"
                   onPress={() => {
                     setStartMin(8 * 60);
                     setEndMin(18 * 60);
                   }}
                 >
-                  08:00–18:00
+                  08:00 – 18:00
                 </Button>
               </View>
             </View>

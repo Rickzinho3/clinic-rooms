@@ -21,7 +21,6 @@ function AdminSalasContent() {
   return (
     <Screen
       title="Salas"
-      subtitle="Cadastro e modalidades de cada sala."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       onBack={() => router.back()}

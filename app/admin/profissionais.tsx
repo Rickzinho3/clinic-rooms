@@ -11,6 +11,8 @@ import { Screen } from "../../src/components/Screen";
 import { useAdminData } from "../../src/hooks/use-admin-data";
 import type { Profile } from "../../src/lib/types";
 
+const DEV_EMAIL = 'henriqueferreiraaf56@gmail.com';
+
 /**
  * Administração → Profissionais: perfis existentes, com papel e status
  * editáveis, e cadastro de nova profissional pelo app (Edge Function
@@ -31,7 +33,6 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
   return (
     <Screen
       title="Profissionais"
-      subtitle="Quem tem acesso à agenda."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       onBack={() => router.back()}
@@ -61,7 +62,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
                 profile.email,
                 profile.futureBookings > 0
                   ? `${profile.futureBookings} ${profile.futureBookings === 1 ? "reserva futura" : "reservas futuras"}`
-                  : null,
+                  : null,                 
               ]
                 .filter(Boolean)
                 .join("\n");
@@ -77,7 +78,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
                   }
                   label={`${profile.display_name}${isSelf ? " (você)" : ""}`}
                   detail={detail}
-                  value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
+                  // value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
                   chevron
                   accessibilityLabel={`${profile.display_name}, ${papel.toLowerCase()}, ${profile.status}. Editar`}
                   onPress={() =>
@@ -100,12 +101,12 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
       >
         Nova profissional
       </Button>
-      <InfoCard icon="person_add">
+      {/* <InfoCard icon="person_add">
         O cadastro cria a conta e o perfil de uma vez, pelo servidor do
         Supabase — a chave secreta nunca entra no celular. Combine a senha
         inicial com a profissional e peça para ela trocar em Configurações
         no primeiro acesso.
-      </InfoCard>
+      </InfoCard> */}
     </Screen>
   );
 }

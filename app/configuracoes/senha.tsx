@@ -25,7 +25,6 @@ export default function Senha() {
   return (
     <Screen
       title="Senha"
-      subtitle="Pelo menos 6 caracteres."
       onBack={() => router.back()}
     >
       <PasswordForm />
@@ -125,9 +124,9 @@ function PasswordForm() {
           onSubmitEditing={() => void onSave()}
           returnKeyType="go"
         />
-        <Text className="text-xs leading-4 text-muted">
+        {/* <Text className="text-xs leading-4 text-muted">
           Você continua conectada neste aparelho.
-        </Text>
+        </Text> */}
       </View>
       <Button
         size="lg"

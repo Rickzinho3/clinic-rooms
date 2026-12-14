@@ -89,7 +89,6 @@ export function NewProfessionalForm() {
   return (
     <Screen
       title="Nova profissional"
-      subtitle="Cria o acesso e o perfil de uma vez."
       onBack={saving ? undefined : () => router.back()}
     >
       <FormSection title="Dados do acesso">

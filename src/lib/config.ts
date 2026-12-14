@@ -32,7 +32,7 @@ export const CLINIC_TIME_ZONE = "America/Sao_Paulo";
 /** Duração padrão de uma sessão, em minutos (ajustável por reserva). */
 export const DEFAULT_SESSION_MINUTES = 50;
 
-export const APP_NAME = "Entre Salas";
-export const APP_TAGLINE = "A agenda das salas, sem conflito.";
-export const APP_VERSION = "0.21.0";
+export const APP_NAME = "Superar";
+export const APP_TAGLINE = "Espaço terapêutico";
+export const APP_VERSION = "0.22.0";
 

@@ -16,7 +16,7 @@ function NovaSalaContent() {
 
   if (!data) {
     return (
-      <Screen title="Nova sala" subtitle="Cadastre a sala e ligue as modalidades." onBack={() => router.back()}>
+      <Screen title="Nova sala" onBack={() => router.back()}>
         {loading ? (
           <SkeletonCards />
         ) : (
