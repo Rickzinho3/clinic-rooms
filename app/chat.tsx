@@ -1311,7 +1311,7 @@ function BookingCardView({
         gap: 8,
       }}
     >
-      <View className="flex-row items-center gap-2.5">
+      <View className="flex-row w-70 items-center gap-2.5">
         <View
           style={{
             height: 38,

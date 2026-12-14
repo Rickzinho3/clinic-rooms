@@ -76,7 +76,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
                   }
                   label={`${profile.display_name}${isSelf ? " (você)" : ""}`}
                   detail={detail}
-                  value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
+                  // value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
                   chevron
                   accessibilityLabel={`${profile.display_name}, ${papel.toLowerCase()}, ${profile.status}. Editar`}
                   onPress={() =>
