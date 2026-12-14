@@ -11,7 +11,7 @@ import { APP_NAME } from "../src/lib/config";
 export default function Configuracao() {
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-4 mt-25">
+      <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]">
         <View className="items-center">
           <Logo size={72} />
           <Text className="mt-4 text-2xl font-bold text-foreground">{APP_NAME}</Text>

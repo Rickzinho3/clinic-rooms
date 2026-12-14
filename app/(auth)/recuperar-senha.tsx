@@ -31,7 +31,7 @@ export default function RecuperarSenha() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-4 mt-25">
+      <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]">
         <Text
           className="text-center text-[48px] font-bold text-foreground"
           numberOfLines={1}

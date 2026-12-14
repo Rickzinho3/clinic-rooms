@@ -43,13 +43,15 @@ export function Screen({
   const colors = palette[scheme];
   const insets = useSafeAreaInsets();
   // Dock flutuante: 64 de altura + distância da borda (safe area ou 12).
-  // O respiro final soma isso a uma margem para o último item rolar até
-  // ficar totalmente visível acima da dock, sem corte.
-  const bottomPadding = 64 + Math.max(insets.bottom, 12) + 40;
+  // O respiro final soma isso a uma margem generosa para o último item
+  // rolar até ficar bem acima da dock. O espaçamento superior vai como
+  // padding (pt-[116px]), nunca margem: margem no contentContainer não
+  // entra na área rolável e come o fim da rolagem (bug da 0.8.2).
+  const bottomPadding = 64 + Math.max(insets.bottom, 12) + 56;
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <ScrollView
-        contentContainerClassName="px-5 pt-4 mt-25"
+        contentContainerClassName="px-5 pt-[116px]"
         contentContainerStyle={{ paddingBottom: bottomPadding }}
         keyboardShouldPersistTaps="handled"
         refreshControl={

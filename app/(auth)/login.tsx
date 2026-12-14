@@ -58,7 +58,7 @@ export default function Login() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerClassName="flex-grow px-6 pb-10 pt-4 mt-25"
+          contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]"
           keyboardShouldPersistTaps="handled"
         >
           <View className="items-center">
