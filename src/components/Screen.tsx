@@ -28,6 +28,7 @@ export function Screen({
   refreshing,
   onRefresh,
   onBack,
+  topRightAction,
   children,
 }: {
   title: string;
@@ -37,6 +38,8 @@ export function Screen({
   onRefresh?: () => void;
   /** Botão de voltar (opcional), para telas fora das abas. */
   onBack?: () => void;
+  /** Ação flutuante no canto superior direito (ex.: avisos na Home). */
+  topRightAction?: ReactNode;
   children: ReactNode;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
@@ -80,9 +83,14 @@ export function Screen({
               />
             </Pressable>
           ) : null}
+          {topRightAction ? (
+            <View className="absolute right-0 top-[-100] z-10">
+              {topRightAction}
+            </View>
+          ) : null}
           <Text
             className={`text-center text-[48px] font-bold text-foreground ${
-              onBack ? "px-12" : ""
+              onBack || topRightAction ? "px-12" : ""
             }`}
             numberOfLines={1}
             adjustsFontSizeToFit

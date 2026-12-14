@@ -41,7 +41,7 @@ import { palette } from "../../src/lib/theme";
  * expandido é medido, a altura da superfície segue com spring
  * (SPRING_MORPH dele) e o conteúdo é recortado (overflow hidden)
  * enquanto aparece. O "+" gira para "×" com o mesmo progresso.
- * O selo de avisos não lidos segue no ícone de Trocas.
+ * O selo de avisos não lidos fica no ícone de Início (avisos na Home, 0.16.0).
  */
 const DOCK_HEIGHT = 64;
 /** Mesmo spring de morph do morphing-modal do BeUI Native. */
@@ -146,7 +146,7 @@ function Dock({
     { key: "index", icon: "home", label: "Início", detail: "Resumo do dia", tab: "index" },
     { key: "agenda", icon: "calendar_month", label: "Agenda", detail: "Semana e mês", tab: "agenda" },
     { key: "salas", icon: "meeting_room", label: "Salas", detail: "Salas e disponibilidade", tab: "salas" },
-    { key: "trocas", icon: "swap_horiz", label: "Trocas", detail: "Pedidos e avisos", tab: "trocas" },
+    { key: "trocas", icon: "swap_horiz", label: "Trocas", detail: "Pedidos de troca", tab: "trocas" },
     ...(isAdmin
       ? [
           {
@@ -338,7 +338,7 @@ function Dock({
                 const meta = TAB_META[route.name];
                 if (!meta) return null;
                 const focused = activeIndex === index;
-                const showBadge = route.name === "trocas" && unreadCount > 0;
+                const showBadge = route.name === "index" && unreadCount > 0;
                 return (
                   <Pressable
                     key={route.key}
