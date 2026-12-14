@@ -75,7 +75,6 @@ export default function Salas() {
   return (
     <Screen
       title="Salas"
-      subtitle="Quem atende onde, e o que está livre agora."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >

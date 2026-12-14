@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Image, type ImageSourcePropType } from "react-native";
 
 import { palette } from "../lib/theme";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -65,6 +66,7 @@ export function GroupedSection({
 export interface GroupedRowProps {
   /** Ícone Material à esquerda (omitir quando usar `leading`). */
   icon?: MaterialSymbolName;
+  img?: ImageSourcePropType;
   /** Conteúdo à esquerda no lugar do ícone (ex.: bolinha da sala, avatar). */
   leading?: ReactNode;
   label: string;
@@ -86,6 +88,7 @@ export interface GroupedRowProps {
 /** Linha de um card agrupado. Sem `onPress`, é só leitura. */
 export function GroupedRow({
   icon,
+  img,
   leading,
   label,
   detail,
@@ -110,7 +113,7 @@ export function GroupedRow({
       {leading ??
         (icon ? (
           <MaterialSymbol name={icon} size={24} color={iconColor} />
-        ) : null)}
+        ) : img ? <Image source={img} resizeMode="contain" style={{ width: 24, height: 24 }} /> : null)}
       <View className="flex-1">
         <Text
           className={`text-base ${destructive ? "font-medium text-destructive" : "text-foreground"}`}

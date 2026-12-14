@@ -39,7 +39,6 @@ export default function Configuracoes() {
   return (
     <Screen
       title="Configurações"
-      subtitle="Sua conta e a clínica, num lugar só."
     >
       <UserCard
         name={profile?.display_name ?? session?.user.email ?? ""}

@@ -35,22 +35,29 @@ export function BootScreen() {
           bottom: 40,
           left: 0,
           right: 0,
-          flexDirection: "row",
           alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
+          gap: 4,
         }}
       >
         <Text style={{ fontSize: 13, color: "#5f6368" }}>Powered by</Text>
-        <Image
-          source={require("../../assets/nexus_connect_logo.png")}
-          style={{ width: 20, height: 20 }}
-          resizeMode="contain"
-          accessibilityLabel="Nexus Connect"
-        />
-        <Text style={{ fontSize: 13, fontWeight: "600", color: "#1c1c1e" }}>
-          Nexus Connect
-        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          <Image
+            source={require("../../assets/nexus_connect_logo.png")}
+            style={{ width: 20, height: 20 }}
+            resizeMode="contain"
+            accessibilityLabel="Nexus Connect"
+          />
+          <Text style={{ fontSize: 13, fontWeight: "600", color: "#1c1c1e" }}>
+            Nexus Connect
+          </Text>
+        </View>
       </View>
     </View>
   );

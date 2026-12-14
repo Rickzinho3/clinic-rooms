@@ -36,7 +36,8 @@ export default function Sobre() {
       </View>
 
       <GroupedSection label="Aplicativo">
-        <GroupedRow icon="info" label="Versão" value={APP_VERSION} />
+        <GroupedRow icon="android" label="Versão" value={APP_VERSION} />
+        <GroupedRow icon="engineering" label="Desenvolvedor" value="Nexus Connect" />
         <GroupedRow
           icon="schedule"
           label="Fuso da clínica"

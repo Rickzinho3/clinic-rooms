@@ -59,7 +59,6 @@ export default function Trocas() {
   return (
     <Screen
       title="Trocas"
-      subtitle="Trocar de sala, com a aprovação da outra."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >

@@ -21,8 +21,9 @@ ios/
 .vscode/
 .idea/
 
-# ícones PNG gerados localmente a partir de assets/logo.svg
-# assets/icon.png
-# assets/adaptive-icon.png
-# assets/splash-icon.png
-# assets/favicon.png
+# ícones PNG gerados localmente a partir de assets/logo-black.svg
+# (o splash-icon.png é commitado: o app.json referencia ele e a build
+# do GitHub Actions não gera os ícones)
+assets/icon.png
+assets/adaptive-icon.png
+assets/favicon.png

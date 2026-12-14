@@ -102,9 +102,9 @@ export default function Dashboard() {
         </Pressable>
       }
     >
-      <Button size="lg" className="w-full" onPress={() => router.push("/reserva/nova")}>
+      {/* <Button size="lg" className="w-full" onPress={() => router.push("/reserva/nova")}>
         Nova reserva
-      </Button>
+      </Button> */}
 
       {loading && !data ? (
         <SkeletonCards />

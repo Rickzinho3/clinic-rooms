@@ -1,6 +1,7 @@
 /**
  * Gera os PNGs de ícone/splash a partir de assets/logo-black.svg.
- * Os PNGs são gerados localmente e NÃO são commitados (repo só com texto).
+ * Os PNGs são gerados localmente; só o splash-icon.png é commitado
+ * (o app.json referencia ele e a build não gera os ícones).
  *
  * Uso:
  *   npm install --no-save sharp
@@ -36,3 +37,4 @@ for (const [nome, tamanho] of saidas) {
     .toFile(new URL(`../assets/${nome}`, import.meta.url).pathname);
   console.log(`assets/${nome} (${tamanho}x${tamanho})`);
 }
+

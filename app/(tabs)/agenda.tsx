@@ -421,7 +421,6 @@ export default function Agenda() {
   return (
     <Screen
       title="Agenda"
-      subtitle="Quem está em cada sala, hora a hora."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
