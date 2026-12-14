@@ -1,12 +1,11 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BookingForm } from "../../src/components/booking-form";
 import { BootScreen } from "../../src/components/BootScreen";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
+import { Screen } from "../../src/components/Screen";
 import { useAuth } from "../../src/lib/auth";
 import { fetchBooking, traduzErroReserva } from "../../src/lib/booking-mutations";
 import { isSupabaseConfigured } from "../../src/lib/config";
@@ -63,21 +62,21 @@ export default function EditarReserva() {
       return {
         title: "Reserva já cancelada",
         description:
-          "Esta reserva foi cancelada e o horário está livre. Para reservar de novo, crie uma nova reserva.",
+          "O horário está livre. Crie uma nova reserva se precisar.",
       };
     }
     if (booking.professional_id !== profile.id && profile.role !== "admin") {
       return {
         title: "Reserva de outra profissional",
         description:
-          "Você pode ver a agenda de todas, mas só a dona da reserva (ou a administração) pode editá-la.",
+          "Só a dona (ou a administração) pode editá-la.",
       };
     }
     if (new Date(booking.starts_at).getTime() <= nowMs) {
       return {
         title: "Reserva já começou ou passou",
         description:
-          "Reservas passadas ou em andamento não são editadas, para o histórico da agenda não mudar.",
+          "Passada ou em andamento não se edita — o histórico fica.",
       };
     }
     return null;
@@ -85,25 +84,25 @@ export default function EditarReserva() {
 
   if (blocked || !booking || !profile) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-1 justify-center gap-4 px-5">
-          <EmptyState
-            icon="event_busy"
-            title={blocked?.title ?? "Carregando a reserva…"}
-            description={
-              blocked?.description ?? "Um instante, buscando os dados da reserva."
-            }
-          />
-          <Button variant="outline" size="lg" onPress={() => router.back()}>
-            Voltar
+      <Screen
+        title="Editar reserva"
+        subtitle="Ajuste e deslize para salvar."
+        onBack={() => router.back()}
+      >
+        <EmptyState
+          icon="event_busy"
+          title={blocked?.title ?? "Carregando a reserva…"}
+          description={blocked?.description ?? "Um instante."}
+        />
+        {booking?.status === "cancelada" ? (
+          <Button size="lg" className="w-full" onPress={() => router.replace("/reserva/nova")}>
+            Criar nova reserva
           </Button>
-          {booking?.status === "cancelada" ? (
-            <Button size="lg" onPress={() => router.replace("/reserva/nova")}>
-              Criar nova reserva
-            </Button>
-          ) : null}
-        </View>
-      </SafeAreaView>
+        ) : null}
+        <Button variant="outline" size="lg" className="w-full" onPress={() => router.back()}>
+          Voltar
+        </Button>
+      </Screen>
     );
   }
 

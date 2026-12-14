@@ -10,15 +10,14 @@ import {
 } from "../../src/components/agenda-ui";
 import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
 import { Button } from "../../src/components/button";
-import { Logo } from "../../src/components/Logo";
+import { GroupedCard, SectionLabel } from "../../src/components/grouped";
 import { MaterialSymbol, type MaterialSymbolName } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
 import type { BookingDetailed } from "../../src/lib/agenda-data";
 import { bookingsOnDay, roomStatusNow } from "../../src/lib/availability";
 import { useAuth } from "../../src/lib/auth";
-import { APP_TAGLINE } from "../../src/lib/config";
-import { addDays, dayRangeUtc, todayKey } from "../../src/lib/dates";
+import { addDays, dayRangeUtc, formatDayLong, todayKey } from "../../src/lib/dates";
 import { palette } from "../../src/lib/theme";
 
 /** Início (fases 3–4): ocupação de agora, próximas reservas e nova reserva. */
@@ -61,23 +60,11 @@ export default function Dashboard() {
   return (
     <Screen
       title={nome ? `Olá, ${nome.split(" ")[0]}` : "Olá"}
-      subtitle={APP_TAGLINE}
+      subtitle={formatDayLong(today).replace(/^./, (c) => c.toUpperCase())}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
-      <View className="flex-row items-center gap-4 rounded-3xl bg-surface p-5">
-        <Logo size={52} />
-        <View className="flex-1">
-          <Text className="text-base font-semibold text-foreground">
-            Agenda compartilhada no ar
-          </Text>
-          <Text className="mt-0.5 text-sm leading-5 text-muted">
-            Veja a ocupação das salas em tempo real e reserve sem conflito.
-          </Text>
-        </View>
-      </View>
-
-      <Button size="lg" onPress={() => router.push("/reserva/nova")}>
+      <Button size="lg" className="w-full" onPress={() => router.push("/reserva/nova")}>
         Nova reserva
       </Button>
 
@@ -90,9 +77,7 @@ export default function Dashboard() {
       ) : (
         <>
           <View>
-            <Text className="mb-2 px-1 text-sm font-semibold text-foreground">
-              Salas agora
-            </Text>
+            <SectionLabel>Salas agora</SectionLabel>
             <View className="flex-row gap-3">
               <StatusCount
                 icon="door_open"
@@ -116,15 +101,15 @@ export default function Dashboard() {
           </View>
 
           <UpcomingSection
-            title="Próximas reservas de hoje"
+            title="Ainda hoje"
             bookings={upcomingToday.slice(0, 5)}
-            emptyText="Nenhuma reserva restante hoje."
+            emptyText="Nada mais hoje."
             onBookingPress={setSelectedBooking}
           />
           <UpcomingSection
             title="Amanhã"
             bookings={upcomingTomorrow.slice(0, 5)}
-            emptyText="Nenhuma reserva amanhã por enquanto."
+            emptyText="Nada amanhã, por enquanto."
             onBookingPress={setSelectedBooking}
           />
         </>
@@ -133,14 +118,14 @@ export default function Dashboard() {
       <View className="flex-row gap-3">
         <Shortcut
           icon="calendar_month"
-          title="Ver agenda"
-          description="Dia e semana, com filtros"
+          title="Agenda"
+          description="Dia e semana"
           onPress={() => router.push("/agenda")}
         />
         <Shortcut
           icon="meeting_room"
-          title="Ver salas"
-          description="Disponibilidade de cada sala"
+          title="Salas"
+          description="Quem está onde"
           onPress={() => router.push("/salas")}
         />
       </View>
@@ -166,7 +151,7 @@ function StatusCount({
   color: string;
 }) {
   return (
-    <View className="flex-1 items-center rounded-3xl bg-surface px-2 py-4">
+    <View className="flex-1 items-center rounded-[24px] border border-border bg-surface px-2 py-4">
       <MaterialSymbol name={icon} size={24} color={color} />
       <Text className="mt-1.5 text-2xl font-bold text-foreground">{value}</Text>
       <Text className="mt-0.5 text-center text-xs text-muted">{label}</Text>
@@ -187,23 +172,22 @@ function UpcomingSection({
 }) {
   return (
     <View>
-      <Text className="mb-2 px-1 text-sm font-semibold text-foreground">
-        {title}
-      </Text>
+      <SectionLabel>{title}</SectionLabel>
       {bookings.length === 0 ? (
-        <View className="rounded-3xl bg-surface px-5 py-4">
+        <View className="rounded-[24px] border border-border bg-surface px-5 py-4">
           <Text className="text-sm text-muted">{emptyText}</Text>
         </View>
       ) : (
-        <View className="gap-2">
+        <GroupedCard>
           {bookings.map((booking) => (
             <BookingRow
               key={booking.id}
               booking={booking}
+              grouped
               onPress={() => onBookingPress(booking)}
             />
           ))}
-        </View>
+        </GroupedCard>
       )}
     </View>
   );
@@ -227,7 +211,7 @@ function Shortcut({
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
-      className="flex-1 rounded-3xl bg-surface p-4 active:opacity-70"
+      className="flex-1 rounded-[24px] border border-border bg-surface p-4 active:opacity-70"
     >
       <MaterialSymbol name={icon} size={26} color={colors.primary} />
       <Text className="mt-2 text-base font-semibold text-foreground">{title}</Text>

@@ -252,7 +252,7 @@ export default function PedirTroca() {
   return (
     <Screen
       title="Pedir troca"
-      subtitle="Troque de sala com outra profissional, com aprovação dela."
+      subtitle="Só vale com a aprovação dela."
       onBack={() => router.back()}
     >
       {session && !profile && profileError ? (
@@ -260,14 +260,14 @@ export default function PedirTroca() {
           <EmptyState
             icon="warning"
             title="Perfil não carregado"
-            description="Não foi possível carregar o seu perfil, então não dá para pedir a troca agora. Saia e entre de novo; se continuar, fale com a administração."
+            description="Saia e entre de novo; se continuar, fale com a administração."
           />
           <Button size="lg" className="w-full" onPress={() => router.back()}>
             Voltar
           </Button>
         </View>
       ) : loading || (session && !profile) || (profile && loadingData) ? (
-        <View className="items-center gap-3 rounded-3xl bg-surface px-6 py-10">
+        <View className="items-center gap-3 rounded-[28px] border border-border bg-surface px-6 py-10">
           <Loader
             variant="spinner"
             size={36}
@@ -279,7 +279,7 @@ export default function PedirTroca() {
           </Text>
         </View>
       ) : loadError && !data ? (
-        <View className="gap-3 rounded-3xl bg-surface p-5">
+        <View className="gap-3 rounded-[28px] border border-border bg-surface p-5">
           <View className="flex-row items-start gap-2.5">
             <MaterialSymbol name="warning" size={20} color={colors.destructive} />
             <Text className="flex-1 text-sm leading-5 text-foreground">
@@ -329,7 +329,7 @@ export default function PedirTroca() {
 
           <ExchangeSection
             title="Trocar com qual reserva?"
-            description="Reservas futuras de outras profissionais. Só as salas invertem — dias, horários e modalidades ficam como estão."
+            description="Só as salas invertem; horários e modalidades ficam."
           >
             <Input
               label="Buscar"
@@ -345,11 +345,11 @@ export default function PedirTroca() {
             {candidates.length === 0 ? (
               <EmptyState
                 icon="swap_horiz"
-                title="Ninguém tem reserva futura para trocar"
-                description="Quando outra profissional tiver uma reserva futura confirmada, ela aparece aqui para você pedir a troca de sala."
+                title="Ninguém para trocar agora"
+                description="Reservas futuras de outras profissionais aparecem aqui."
               />
             ) : visibleCandidates.length === 0 ? (
-              <View className="rounded-3xl bg-surface px-5 py-5">
+              <View className="rounded-[24px] border border-border bg-surface px-5 py-4">
                 <Text className="text-sm leading-5 text-muted">
                   Nenhuma reserva futura combina com essa busca. Tente outro
                   nome, sala, modalidade ou data.
@@ -370,10 +370,10 @@ export default function PedirTroca() {
                       setSelectedId(booking.id);
                       setSendError(null);
                     }}
-                    className={`gap-2 rounded-3xl p-4 ${
+                    className={`gap-2 rounded-[24px] p-4 ${
                       isSelected
                         ? "border-2 border-primary bg-primary-soft"
-                        : "border-2 border-transparent bg-surface"
+                        : "border border-border bg-surface"
                     } ${disabled ? "opacity-60" : "active:opacity-70"}`}
                   >
                     <View className="flex-row items-start gap-3">
@@ -416,7 +416,7 @@ export default function PedirTroca() {
 
           {selected ? (
             <ExchangeSection title="Resumo do pedido">
-              <View className="gap-3 rounded-3xl bg-surface p-4">
+              <View className="gap-3 rounded-[28px] border border-border bg-surface p-4">
                 <View className="flex-row items-stretch gap-2">
                   <BookingSummary label="Sua reserva" booking={myBooking} />
                   <View className="items-center justify-center">
@@ -432,11 +432,8 @@ export default function PedirTroca() {
                   />
                 </View>
                 <Text className="text-sm leading-5 text-foreground">
-                  Sua reserva na {myBooking.roomName} ↔ reserva de{" "}
-                  {selected.professionalName} na {selected.roomName}. Nada
-                  muda agora: a troca só acontece se{" "}
-                  {selected.professionalName} aceitar, e aí só as salas
-                  invertem — horários e modalidades continuam os mesmos.
+                  {myBooking.roomName} ↔ {selected.roomName}. Nada muda
+                  agora: só se {selected.professionalName} aceitar.
                 </Text>
                 <Input
                   label="Mensagem (opcional)"
@@ -471,8 +468,8 @@ export default function PedirTroca() {
               </View>
             </ExchangeSection>
           ) : candidates.length > 0 ? (
-            <Text className="text-sm leading-5 text-muted">
-              Escolha uma reserva acima para ver o resumo e enviar o pedido.
+            <Text className="px-1 text-center text-sm leading-5 text-muted">
+              Escolha uma reserva para enviar o pedido.
             </Text>
           ) : null}
         </>

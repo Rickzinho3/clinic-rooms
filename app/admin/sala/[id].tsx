@@ -21,7 +21,7 @@ function EditarSalaContent() {
 
   if (!data) {
     return (
-      <Screen title="Editar sala" onBack={() => router.back()}>
+      <Screen title="Editar sala" subtitle="Nome, modalidades e status." onBack={() => router.back()}>
         {loading ? (
           <SkeletonCards />
         ) : (
@@ -32,11 +32,11 @@ function EditarSalaContent() {
   }
   if (!room) {
     return (
-      <Screen title="Editar sala" onBack={() => router.back()}>
+      <Screen title="Editar sala" subtitle="Nome, modalidades e status." onBack={() => router.back()}>
         <EmptyState
           icon="meeting_room"
           title="Sala não encontrada"
-          description="Ela pode já ter sido excluída. Volte à lista de salas e confira."
+          description="Ela pode já ter sido excluída. Volte à lista e confira."
         />
         <Button size="lg" className="w-full" onPress={() => router.back()}>
           Voltar às salas

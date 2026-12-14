@@ -21,7 +21,7 @@ function EditarModalidadeContent() {
 
   if (!data) {
     return (
-      <Screen title="Editar modalidade" onBack={() => router.back()}>
+      <Screen title="Editar modalidade" subtitle="Nome, descrição e status." onBack={() => router.back()}>
         {loading ? (
           <SkeletonCards />
         ) : (
@@ -32,11 +32,11 @@ function EditarModalidadeContent() {
   }
   if (!roomType) {
     return (
-      <Screen title="Editar modalidade" onBack={() => router.back()}>
+      <Screen title="Editar modalidade" subtitle="Nome, descrição e status." onBack={() => router.back()}>
         <EmptyState
           icon="category"
           title="Modalidade não encontrada"
-          description="Ela pode já ter sido excluída. Volte à lista de modalidades e confira."
+          description="Ela pode já ter sido excluída. Volte à lista e confira."
         />
         <Button size="lg" className="w-full" onPress={() => router.back()}>
           Voltar às modalidades

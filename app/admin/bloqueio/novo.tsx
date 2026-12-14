@@ -22,7 +22,7 @@ function NovoBloqueioContent({ currentUser }: { currentUser: Profile }) {
 
   if (!data) {
     return (
-      <Screen title="Novo bloqueio" onBack={() => router.back()}>
+      <Screen title="Novo bloqueio" subtitle="A sala sai da agenda no período." onBack={() => router.back()}>
         {loading ? (
           <SkeletonCards />
         ) : (

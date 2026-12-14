@@ -26,7 +26,7 @@ function EditarProfissionalContent({ currentUser }: { currentUser: Profile }) {
 
   if (!data) {
     return (
-      <Screen title="Profissional" onBack={() => router.back()}>
+      <Screen title="Profissional" subtitle="Nome, papel e status do acesso." onBack={() => router.back()}>
         {loading ? (
           <SkeletonCards />
         ) : (
@@ -37,11 +37,11 @@ function EditarProfissionalContent({ currentUser }: { currentUser: Profile }) {
   }
   if (!profile) {
     return (
-      <Screen title="Profissional" onBack={() => router.back()}>
+      <Screen title="Profissional" subtitle="Nome, papel e status do acesso." onBack={() => router.back()}>
         <EmptyState
           icon="person"
           title="Perfil não encontrado"
-          description="Ele pode já ter sido removido. Volte à lista de profissionais e confira."
+          description="Ele pode já ter sido removido. Volte à lista e confira."
         />
         <Button size="lg" className="w-full" onPress={() => router.back()}>
           Voltar às profissionais

@@ -176,7 +176,7 @@ export default function Agenda() {
   return (
     <Screen
       title="Agenda"
-      subtitle="A ocupação de todas as salas, atualizada em tempo real."
+      subtitle="Quem está em cada sala, hora a hora."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
@@ -308,7 +308,7 @@ export default function Agenda() {
 
       {/* Filtros */}
       {data && data.rooms.length > 0 ? (
-        <View className="rounded-3xl bg-surface p-4">
+        <View className="rounded-[28px] border border-border bg-surface p-4">
           <View className="flex-row items-center gap-2">
             <MaterialSymbol name="filter_alt" size={18} color={colors.primary} />
             <Text className="flex-1 text-sm font-semibold text-foreground">
@@ -415,9 +415,8 @@ export default function Agenda() {
           </View>
           {filtersActive ? (
             <Text className="mt-3 text-xs leading-5 text-muted">
-              Filtro ativo. As janelas livres continuam considerando todas as
-              reservas da sala, para não mostrar como livre um horário ocupado
-              por outra pessoa.
+              As janelas livres consideram todas as reservas da sala, mesmo
+              com filtro — horário ocupado nunca aparece como livre.
             </Text>
           ) : null}
         </View>
@@ -504,7 +503,7 @@ function DayView({
         <EmptyState
           icon="filter_alt"
           title="Nenhuma sala com esses filtros"
-          description="Nenhuma sala atende à combinação escolhida. Ajuste os filtros ou limpe tudo para ver a agenda completa."
+          description="Ajuste os filtros ou limpe tudo para ver a agenda completa."
         />
         <Button variant="outline" size="lg" onPress={onClearFilters}>
           Limpar filtros
@@ -525,17 +524,16 @@ function DayView({
           }
           description={
             filtersActive
-              ? "Tente outro dia ou limpe os filtros. Abaixo, as janelas livres de cada sala."
-              : "Todas as salas estão livres. Abaixo, as janelas livres de cada uma."
+              ? "Tente outro dia ou limpe os filtros."
+              : "Todas as salas livres neste dia."
           }
         />
       ) : null}
 
       <Text className="px-1 text-xs leading-5 text-muted">
-        Janelas livres desenhadas entre {String(DISPLAY_START_HOUR).padStart(2, "0")}
-        :00 e {String(DISPLAY_END_HOUR).padStart(2, "0")}:00 só para exibição —
-        o horário é livre, sem expediente. Reservas fora dessa faixa aparecem
-        normalmente.
+        Janelas livres entre {String(DISPLAY_START_HOUR).padStart(2, "0")}:00 e{" "}
+        {String(DISPLAY_END_HOUR).padStart(2, "0")}:00, só para exibição — o
+        horário é livre.
       </Text>
 
       {rooms.map((room) => {
@@ -572,7 +570,7 @@ function DayView({
         ].sort((a, b) => a.at - b.at);
 
         return (
-          <View key={room.id} className="rounded-3xl bg-surface p-4">
+          <View key={room.id} className="rounded-[28px] border border-border bg-surface p-4">
             <View className="flex-row items-center gap-2.5">
               <RoomDot color={room.color} />
               <Text className="flex-1 text-base font-bold text-foreground">
@@ -672,7 +670,7 @@ function WeekView({
               ? "Nenhuma reserva com esses filtros nesta semana"
               : "Nenhuma reserva nesta semana"
           }
-          description="Toque num dia para ver as janelas livres de cada sala."
+          description="Toque num dia para ver as janelas livres."
         />
       ) : null}
       {week.map((day) => {
@@ -683,7 +681,7 @@ function WeekView({
         return (
           <View
             key={day}
-            className={`rounded-3xl bg-surface p-4 ${isToday ? "border border-primary" : ""}`}
+            className={`rounded-[28px] bg-surface p-4 ${isToday ? "border border-primary" : "border border-border"}`}
           >
             <Pressable
               accessibilityRole="button"

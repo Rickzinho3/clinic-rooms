@@ -1,6 +1,6 @@
 import { Link } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "../../src/components/button";
@@ -8,9 +8,11 @@ import { Input } from "../../src/components/input";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
+import { palette } from "../../src/lib/theme";
 
 export default function RecuperarSenha() {
   const { requestPasswordReset } = useAuth();
+  const colors = palette[useColorScheme() === "dark" ? "dark" : "light"];
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
@@ -29,18 +31,22 @@ export default function RecuperarSenha() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView contentContainerClassName="flex-grow justify-center px-6 py-10">
-        <Text className="text-2xl font-bold text-foreground">
+      <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-4 mt-25">
+        <Text
+          className="text-center text-[48px] font-bold text-foreground"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        >
           Recuperar senha
         </Text>
-        <Text className="mt-2 text-sm leading-5 text-muted">
-          Informe o e-mail da sua conta e enviaremos um link para criar uma
-          nova senha.
+        <Text className="mx-auto mt-1 max-w-[320px] text-center text-sm leading-5 text-muted">
+          Enviamos um link para o e-mail da sua conta.
         </Text>
 
         {sent ? (
-          <View className="mt-8 items-center rounded-3xl bg-surface px-6 py-8">
-            <MaterialSymbol name="mail" size={36} />
+          <View className="mt-8 items-center rounded-[28px] border border-border bg-surface px-6 py-8">
+            <MaterialSymbol name="mail" size={36} color={colors.primary} />
             <Text className="mt-3 text-center text-base font-semibold text-foreground">
               Verifique seu e-mail
             </Text>
@@ -50,7 +56,7 @@ export default function RecuperarSenha() {
             </Text>
           </View>
         ) : (
-          <View className="mt-8 gap-4">
+          <View className="mt-8 gap-4 rounded-[28px] border border-border bg-surface p-5">
             <Input
               label="E-mail"
               value={email}

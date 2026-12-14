@@ -1,7 +1,6 @@
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, type ReactNode } from "react";
 import { Text, useColorScheme, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "../../lib/auth";
 import { isSupabaseConfigured } from "../../lib/config";
@@ -15,6 +14,8 @@ import {
 } from "../bottom-sheet";
 import { Button } from "../button";
 import { EmptyState } from "../EmptyState";
+import { SectionLabel } from "../grouped";
+import { Screen } from "../Screen";
 import { MaterialSymbol, type MaterialSymbolName } from "../MaterialSymbol";
 import { Switch } from "../switch";
 
@@ -65,67 +66,59 @@ export function AdminGate({
 
   if (!profile) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-1 justify-center px-5">
-          <Text className="text-center text-base font-semibold text-foreground">
-            {profileError
-              ? "Não foi possível carregar seu perfil."
-              : "Carregando seu perfil…"}
-          </Text>
-          {profileError ? (
-            <>
-              <Text className="mt-2 text-center text-sm leading-5 text-muted">
-                Sem o perfil não dá para confirmar o acesso de administração.
-                Tente de novo ou fale com a administração.
-              </Text>
-              <View className="mt-4 gap-2">
-                <Button
-                  size="lg"
-                  className="w-full"
-                  onPress={() => void refreshProfile()}
-                >
-                  Tentar de novo
-                </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="w-full"
-                  onPress={() => router.replace("/perfil")}
-                >
-                  Voltar ao Perfil
-                </Button>
-              </View>
-            </>
-          ) : null}
-        </View>
-      </SafeAreaView>
+      <Screen
+        title="Administração"
+        subtitle="O que a clínica usa, num lugar só."
+        onBack={() => router.replace("/perfil")}
+      >
+        <EmptyState
+          icon="badge"
+          title={profileError ? "Perfil não carregado" : "Carregando seu perfil…"}
+          description={
+            profileError
+              ? "Sem o perfil não dá para confirmar o acesso de administração."
+              : "Um instante."
+          }
+        />
+        {profileError ? (
+          <>
+            <Button size="lg" className="w-full" onPress={() => void refreshProfile()}>
+              Tentar de novo
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              className="w-full"
+              onPress={() => router.replace("/perfil")}
+            >
+              Voltar às Configurações
+            </Button>
+          </>
+        ) : null}
+      </Screen>
     );
   }
 
   if (!isAdminProfile(profile)) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-1 justify-center px-5">
-          <EmptyState
-            icon="admin_panel_settings"
-            title="Área da administração"
-            description={
-              profile.status !== "ativo"
-                ? "Sua conta está inativa no momento. Fale com a administração para reativar o acesso."
-                : "Salas, modalidades, profissionais e bloqueios são gerenciados pela administração. Sua agenda e suas reservas continuam nas abas Agenda e Salas."
-            }
-          />
-          <View className="mt-4">
-            <Button
-              size="lg"
-              className="w-full"
-              onPress={() => router.replace("/perfil")}
-            >
-              Voltar ao Perfil
-            </Button>
-          </View>
-        </View>
-      </SafeAreaView>
+      <Screen
+        title="Administração"
+        subtitle="O que a clínica usa, num lugar só."
+        onBack={() => router.replace("/perfil")}
+      >
+        <EmptyState
+          icon="admin_panel_settings"
+          title="Área da administração"
+          description={
+            profile.status !== "ativo"
+              ? "Sua conta está inativa. Fale com a administração para reativar o acesso."
+              : "Salas, modalidades, profissionais e bloqueios são da administração. Sua agenda continua nas abas Agenda e Salas."
+          }
+        />
+        <Button size="lg" className="w-full" onPress={() => router.replace("/perfil")}>
+          Voltar às Configurações
+        </Button>
+      </Screen>
     );
   }
 
@@ -166,7 +159,7 @@ export function ActivePill({
   );
 }
 
-/** Seção de formulário no padrão dos cards do app. */
+/** Seção de formulário: rótulo pequeno + card agrupado (sistema 0.8.0). */
 export function FormSection({
   title,
   hint,
@@ -177,12 +170,14 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <View className="rounded-3xl bg-surface p-5">
-      <Text className="text-base font-bold text-foreground">{title}</Text>
-      {hint ? (
-        <Text className="mt-1 text-sm leading-5 text-muted">{hint}</Text>
-      ) : null}
-      <View className="mt-4">{children}</View>
+    <View>
+      <SectionLabel>{title}</SectionLabel>
+      <View className="rounded-[28px] border border-border bg-surface p-5">
+        {hint ? (
+          <Text className="mb-4 text-sm leading-5 text-muted">{hint}</Text>
+        ) : null}
+        {children}
+      </View>
     </View>
   );
 }
@@ -233,7 +228,7 @@ export function InfoCard({
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   return (
-    <View className="flex-row items-start gap-2.5 rounded-3xl bg-primary-soft p-4">
+    <View className="flex-row items-start gap-2.5 rounded-[24px] bg-primary-soft p-4">
       <MaterialSymbol name={icon} size={20} color={colors.primary} />
       <Text className="flex-1 text-sm leading-5 text-foreground">{children}</Text>
     </View>
@@ -248,7 +243,7 @@ export function FormError({ message }: { message: string | null }) {
   return (
     <View
       accessibilityRole="alert"
-      className="flex-row items-start gap-2.5 rounded-3xl bg-surface p-4"
+      className="flex-row items-start gap-2.5 rounded-[24px] border border-border bg-surface p-4"
     >
       <MaterialSymbol name="warning" size={20} color={colors.destructive} />
       <Text className="flex-1 text-sm leading-5 text-foreground">{message}</Text>
@@ -289,7 +284,7 @@ export function ConfirmSheet({
       labels={{ close: "Fechar", handle: "Alça da folha" }}
     >
       <BottomSheetHeader title={title} description={description} />
-      <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+      <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
         <View className="gap-2">
           <Button
             size="lg"

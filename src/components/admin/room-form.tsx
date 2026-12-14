@@ -176,8 +176,8 @@ export function RoomForm({
       title={isEdit ? "Editar sala" : "Nova sala"}
       subtitle={
         isEdit
-          ? "Nome, modalidades e status da sala."
-          : "Cadastre a sala e ligue as modalidades que ela atende."
+          ? "Nome, modalidades e status."
+          : "Cadastre e ligue as modalidades."
       }
       onBack={saving || deleting ? undefined : () => router.back()}
     >

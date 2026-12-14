@@ -1,7 +1,6 @@
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, Text, useColorScheme, View } from "react-native";
 
 import { useAgendaData, invalidateAgendaCache } from "../hooks/use-agenda-data";
 import type { AgendaData } from "../lib/agenda-data";
@@ -51,6 +50,8 @@ import {
 } from "./bottom-sheet";
 import { Button } from "./button";
 import { EmptyState } from "./EmptyState";
+import { GroupedRow } from "./grouped";
+import { Screen } from "./Screen";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 import {
   Select,
@@ -396,33 +397,16 @@ export function BookingForm({
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <ScrollView
-        contentContainerClassName="px-5 pb-10 pt-4"
-        keyboardShouldPersistTaps="handled"
-      >
-        <View className="flex-row items-center gap-3">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            onPress={() => router.back()}
-            className="h-10 w-10 items-center justify-center rounded-full bg-surface active:opacity-70"
-          >
-            <MaterialSymbol name="arrow_back" size={22} color={colors.foreground} />
-          </Pressable>
-          <View className="flex-1">
-            <Text className="text-[24px] font-bold text-foreground">
-              {isEdit ? "Editar reserva" : "Nova reserva"}
-            </Text>
-            <Text className="text-sm text-muted">
-              {isEdit
-                ? "Ajuste e deslize para salvar."
-                : "Modalidade, sala, dia e horário — sem conflito."}
-            </Text>
-          </View>
-        </View>
-
-        <View className="mt-6 gap-4">
+    <Screen
+      title={isEdit ? "Editar reserva" : "Nova reserva"}
+      subtitle={
+        isEdit
+          ? "Ajuste e deslize para salvar."
+          : "Modalidade, sala, dia e horário."
+      }
+      onBack={() => router.back()}
+    >
+        <View className="gap-5">
           {!effective && loading ? (
             <SkeletonCards />
           ) : !effective && error ? (
@@ -432,11 +416,8 @@ export function BookingForm({
           ) : effective.rooms.length === 0 ? (
             <>
               <NoRoomsState />
-              <Text className="px-1 text-sm leading-5 text-muted">
-                Sem salas ativas cadastradas não há o que reservar. A
-                administração cadastra as salas e liga cada uma às
-                modalidades que ela atende; assim que existirem salas, este
-                formulário libera.
+              <Text className="px-1 text-center text-sm leading-5 text-muted">
+                Com sala ativa cadastrada, este formulário libera.
               </Text>
               {isAdmin ? (
                 <Button
@@ -456,7 +437,7 @@ export function BookingForm({
               <EmptyState
                 icon="event_busy"
                 title="Nenhuma modalidade ativa"
-                description="A administração cadastra e ativa as modalidades de atendimento. Sem modalidade ativa, não é possível reservar."
+                description="Sem modalidade ativa, não dá para reservar."
                 phase="Cadastro pela administração"
               />
               {isAdmin ? (
@@ -475,12 +456,10 @@ export function BookingForm({
           ) : (
             <>
               {isEdit && booking?.series_id ? (
-                <View className="flex-row items-start gap-2.5 rounded-3xl bg-primary-soft p-4">
+                <View className="flex-row items-start gap-2.5 rounded-[24px] bg-primary-soft p-4">
                   <MaterialSymbol name="event_repeat" size={20} color={colors.primary} />
                   <Text className="flex-1 text-sm leading-5 text-foreground">
-                    Esta reserva faz parte de uma série recorrente. Você está
-                    editando só esta ocorrência — as outras datas continuam
-                    como estão.
+                    Série recorrente: você edita só esta ocorrência.
                   </Text>
                 </View>
               ) : null}
@@ -537,9 +516,7 @@ export function BookingForm({
                       Nenhuma sala atende {selectedType?.name} ainda
                     </Text>
                     <Text className="mt-1 text-sm leading-5 text-muted">
-                      A administração liga cada sala às modalidades que ela
-                      atende. Escolha outra modalidade ou fale com a
-                      administração.
+                      Escolha outra modalidade ou fale com a administração.
                     </Text>
                   </View>
                 ) : (
@@ -593,7 +570,7 @@ export function BookingForm({
                 <Section
                   step={3}
                   title="Profissional responsável"
-                  hint="Como administração, você pode reservar para outra profissional."
+                  hint="Você pode reservar para outra profissional."
                 >
                   <Select value={effectiveProfessionalId} onValueChange={setProfessionalId}>
                     <SelectTrigger
@@ -630,7 +607,7 @@ export function BookingForm({
               <Section
                 step={isAdmin ? 5 : 4}
                 title="Horário"
-                hint="Horário livre, de 10 em 10 minutos. Ao girar o início, o fim vai para 50 minutos depois — ajuste se precisar."
+                hint="De 10 em 10 minutos; o fim acompanha em 50 min."
               >
                 <View className="flex-row gap-3">
                   <View className="flex-1">
@@ -873,7 +850,7 @@ export function BookingForm({
               {formError ? (
                 <View
                   accessibilityRole="alert"
-                  className="flex-row items-start gap-2.5 rounded-3xl bg-surface p-4"
+                  className="flex-row items-start gap-2.5 rounded-[24px] border border-border bg-surface p-4"
                 >
                   <MaterialSymbol name="warning" size={20} color={colors.destructive} />
                   <Text className="flex-1 text-sm leading-5 text-foreground">
@@ -912,7 +889,6 @@ export function BookingForm({
             </>
           )}
         </View>
-      </ScrollView>
 
       <SeriesResultSheet
         result={seriesResult}
@@ -925,7 +901,7 @@ export function BookingForm({
         }}
         onCancelEmpty={() => void handleCancelEmptySeries()}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -941,30 +917,29 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <View className="rounded-3xl bg-surface p-4">
-      <View className="flex-row items-center gap-2.5">
+    <View>
+      <View className="mb-2 flex-row items-center gap-2 px-1">
         {step ? (
-          <View className="h-6 w-6 items-center justify-center rounded-full bg-primary">
-            <Text className="text-xs font-bold text-on-primary">{step}</Text>
+          <View className="h-5 w-5 items-center justify-center rounded-full bg-primary">
+            <Text className="text-[11px] font-bold text-on-primary">{step}</Text>
           </View>
         ) : null}
-        <Text className="flex-1 text-base font-bold text-foreground">{title}</Text>
+        <Text className="flex-1 text-sm font-medium text-muted">{title}</Text>
       </View>
-      {hint ? (
-        <Text className="mt-1.5 text-xs leading-4 text-muted">{hint}</Text>
-      ) : null}
-      <View className="mt-3">{children}</View>
+      <View className="rounded-[28px] border border-border bg-surface p-4">
+        {hint ? (
+          <Text className="mb-3 text-xs leading-4 text-muted">{hint}</Text>
+        ) : null}
+        {children}
+      </View>
     </View>
   );
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-row items-start justify-between gap-4 py-1.5">
-      <Text className="text-sm text-muted">{label}</Text>
-      <Text className="flex-1 text-right text-sm font-medium capitalize text-foreground">
-        {value}
-      </Text>
+    <View className="-mx-4">
+      <GroupedRow label={label} value={value} />
     </View>
   );
 }
@@ -1096,7 +1071,7 @@ function SeriesResultSheet({
                 : `${result.createdCount} de ${result.createdCount + result.conflictCount} ocorrências foram reservadas. As datas abaixo ficaram de fora.`
             }
           />
-          <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+          <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
             {result.createdCount > 0 ? (
               <View className="flex-row items-start gap-2.5 rounded-2xl bg-primary-soft p-4">
                 <MaterialSymbol

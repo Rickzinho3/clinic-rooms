@@ -11,13 +11,13 @@ import { APP_NAME } from "../src/lib/config";
 export default function Configuracao() {
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView contentContainerClassName="flex-grow justify-center px-6 py-10">
+      <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-4 mt-25">
         <View className="items-center">
           <Logo size={72} />
           <Text className="mt-4 text-2xl font-bold text-foreground">{APP_NAME}</Text>
           <Text className="mt-1 text-sm text-muted">Falta configurar o Supabase</Text>
         </View>
-        <View className="mt-8 rounded-3xl bg-surface p-5">
+        <View className="mt-8 rounded-[28px] border border-border bg-surface p-5">
           <Text className="text-base font-semibold text-foreground">
             O que fazer
           </Text>

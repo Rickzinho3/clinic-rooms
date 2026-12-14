@@ -23,6 +23,7 @@ import {
   BottomSheetScrollView,
 } from "./bottom-sheet";
 import { Button } from "./button";
+import { GroupedCard, GroupedRow } from "./grouped";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 import { toast } from "./toast";
 
@@ -46,14 +47,7 @@ import { toast } from "./toast";
 type CancelScope = "esta" | "esta-e-futuras" | "serie-inteira";
 
 function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-row items-start justify-between gap-4 py-2">
-      <Text className="text-sm text-muted">{label}</Text>
-      <Text className="flex-1 text-right text-sm font-medium capitalize text-foreground">
-        {value}
-      </Text>
-    </View>
-  );
+  return <GroupedRow label={label} value={value} />;
 }
 
 export function BookingDetailSheet({
@@ -181,9 +175,10 @@ export function BookingDetailSheet({
             }
             description={`${booking.roomName} · ${booking.roomTypeName}`}
           />
-          <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+          <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
             {!confirmingCancel ? (
               <>
+                <GroupedCard>
                 <DetailRow
                   label="Data"
                   value={formatDayLong(dayKeyOf(new Date(booking.starts_at)))}
@@ -202,6 +197,7 @@ export function BookingDetailSheet({
                   label="Profissional"
                   value={`${booking.professionalName}${isOwner ? " (você)" : ""}`}
                 />
+                </GroupedCard>
                 {isSeries ? (
                   <View className="mt-3 flex-row items-start gap-2.5 rounded-2xl bg-primary-soft p-3.5">
                     <MaterialSymbol
@@ -210,8 +206,7 @@ export function BookingDetailSheet({
                       color={colors.primary}
                     />
                     <Text className="flex-1 text-xs leading-4 text-foreground">
-                      Faz parte de uma série recorrente. Editar muda só esta
-                      ocorrência; ao cancelar, você escolhe o alcance.
+                      Série recorrente: editar muda só esta ocorrência.
                     </Text>
                   </View>
                 ) : null}
@@ -244,9 +239,8 @@ export function BookingDetailSheet({
                       </Button>
                     ) : !isOwner ? (
                       <Text className="text-xs leading-5 text-muted">
-                        Pedido de troca só a dona da reserva faz. Como
-                        administração, você pode editar esta reserva
-                        diretamente para mudar a sala.
+                        Troca só a dona pede. Como administração, edite a
+                        reserva para mudar a sala.
                       </Text>
                     ) : null}
                     <Button
@@ -261,8 +255,8 @@ export function BookingDetailSheet({
                 ) : (
                   <Text className="mt-4 text-xs leading-5 text-muted">
                     {!isFuture
-                      ? "Reserva já começada ou passada: fica só para consulta, para o histórico não mudar."
-                      : "Reserva de outra profissional: somente leitura. Só a dona (ou a administração) pode editar ou cancelar."}
+                      ? "Já começou ou passou: só consulta."
+                      : "De outra profissional: só a dona (ou a administração) edita ou cancela."}
                   </Text>
                 )}
               </>
@@ -275,7 +269,7 @@ export function BookingDetailSheet({
                   {isAdmin && !isOwner
                     ? ` · reserva de ${booking.professionalName}`
                     : ""}
-                  . O horário é liberado na hora; nada é apagado do histórico.
+                  . O horário libera na hora.
                 </Text>
 
                 {isSeries ? (

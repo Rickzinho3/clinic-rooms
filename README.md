@@ -23,7 +23,9 @@ O que já existe:
 - ✅ App Expo (Android/iOS, Expo Go) com identidade própria, tema
   claro/escuro seguindo o sistema e ícones Material Symbols Rounded.
 - ✅ Login real por e-mail/senha (Supabase Auth), recuperação de senha,
-  gate de sessão e abas Início / Agenda / Salas / Trocas / Perfil.
+  gate de sessão e abas Início / Agenda / Salas / Trocas / Configurações
+  (barra inferior flutuante só com ícones + botão circular **+** de nova
+  reserva; selo de avisos não lidos no ícone de Trocas).
 - ✅ Componentes BeUI Native instalados: switch, wheel-picker, select,
   slide-button, input, checkbox, menu, button, card, bottom-sheet, loader
   (variante spinner) e toast.
@@ -61,9 +63,17 @@ O que já existe:
 - ✅ **Salas**: lista real com modalidades compatíveis, disponibilidade
   agora e detalhe do dia (reservas e bloqueios de hoje). Para a
   administração, botão **Gerenciar salas**.
-- ✅ **Perfil**: editar nome de exibição e trocar a senha.
-- ✅ **Administração (fase 6, só admin ativa)** — entrada no Perfil e na
-  aba Salas; profissional não vê a entrada e a RLS barra qualquer escrita:
+- ✅ **Configurações** (lapidação de design 0.8.0): card da usuária no
+  topo e módulos agrupados, cada um com sua página — **Conta** (nome de
+  exibição, senha), **Administração** (só admin ativa: salas,
+  modalidades, profissionais e bloqueios, direto nas páginas existentes)
+  e **Sobre** (versão e fuso da clínica). Sair da conta é linha
+  destrutiva no fim. Nenhum módulo inventado: só o que o app tem. Toda
+  tela segue o mesmo desenho — espaçamento superior, título grande e
+  subtítulo curto centralizados, informação agrupada em cards com
+  rótulo de seção.
+- ✅ **Administração (fase 6, só admin ativa)** — entrada nas
+  Configurações e na aba Salas; profissional não vê a entrada e a RLS barra qualquer escrita:
   - **Salas**: listar ativas/inativas, criar e editar (nome, descrição,
     capacidade, cor na agenda, ativa/inativa) e ligar as modalidades
     compatíveis em checkboxes. Sem modalidade ligada a sala não aparece
@@ -112,7 +122,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.7.0**.
+Versão atual: **0.8.0**.
 
 ## Stack
 
@@ -191,10 +201,11 @@ comportamento certo, não um erro.
 
 ## Como testar a administração (fase 6)
 
-Entre com a conta da administração. A entrada fica no **Perfil** (seção
-Administração) e na aba **Salas** (**Gerenciar salas**).
+Entre com a conta da administração. A entrada fica nas
+**Configurações** (seção Administração) e na aba **Salas**
+(**Gerenciar salas**).
 
-1. **Perfil → Administração → Salas → Nova sala**: nome, descrição,
+1. **Configurações → Salas → Nova sala**: nome, descrição,
    capacidade e cor; ligue as modalidades que ela atende e cadastre.
    Repita para as outras salas. Sem modalidade ligada, a sala não aparece
    para reserva — a tela avisa.
