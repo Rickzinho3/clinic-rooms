@@ -38,12 +38,15 @@ O que já existe:
   propósito).
 - ✅ **Início**: salas livres/ocupadas/bloqueadas agora, próximas reservas
   de hoje e amanhã, botão **Nova reserva** e atalhos para Agenda e Salas.
-- ✅ **Agenda**: visão do dia (linha do tempo por sala com reservas,
-  bloqueios e janelas livres) e da semana (resumo por dia), faixa dos 7
-  dias, filtros combináveis por sala/modalidade/profissional, botão
-  **Nova reserva** (abre já no dia selecionado) e detalhe da reserva em
-  folha inferior. Atualiza em tempo real (Realtime) e com
-  puxar-para-atualizar.
+- ✅ **Agenda** (desenho da foto de referência, 0.10.0): modo **mês**
+  com calendário mensal (dia selecionado em círculo preto, pontinhos
+  nas cores das salas) e lista "Reservas do dia"; tocar na data abre o
+  modo **semana** — faixa da semana com dia selecionado em quadrado
+  preto sublinhado e linha do tempo por horas com cards pastel na cor
+  da sala. Filtros combináveis por sala/modalidade/profissional e
+  janelas livres ficam atrás do chevron da seção; botão **+** cria
+  reserva já no dia selecionado e tocar numa reserva abre o detalhe.
+  Atualiza em tempo real (Realtime) e com puxar-para-atualizar.
 - ✅ **Reservas (fase 4)**: criar, editar e cancelar pela interface.
   Formulário em tela cheia em passos — modalidade → só salas compatíveis →
   dia (faixa da semana) → horário em roda de 10 em 10 min (fim = início +
@@ -122,7 +125,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.8.3**.
+Versão atual: **0.10.0**.
 
 ## Stack
 

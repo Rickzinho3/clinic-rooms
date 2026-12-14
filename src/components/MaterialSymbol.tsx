@@ -27,6 +27,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   "close",
   "check",
   "chevron_right",
+  "expand_more",
   "chevron_left",
   "arrow_back",
   "filter_alt",

@@ -4,12 +4,8 @@ import { Pressable, Text, useColorScheme, View } from "react-native";
 
 import {
   BlockDetailSheet,
-  BlockRow,
-  BookingRow,
-  Chip,
   ErrorCard,
   NoRoomsState,
-  RoomDot,
   SkeletonCards,
 } from "../../src/components/agenda-ui";
 import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
@@ -41,31 +37,46 @@ import {
   addDays,
   dayRangeUtc,
   formatDayLong,
-  formatDayMonth,
   formatTime,
+  formatTimeRange,
+  formatWeekdayLong,
   formatWeekdayShort,
+  minutesOfDay,
+  parseDayKey,
   startOfWeek,
   todayKey,
   weekDays,
   type DayKey,
 } from "../../src/lib/dates";
-import { palette } from "../../src/lib/theme";
+import { palette, type ThemeColors } from "../../src/lib/theme";
 
 const ALL = "todas";
-type ViewMode = "dia" | "semana";
+type ViewMode = "mes" | "semana";
+
+const MONTH_SHORT = [
+  "jan", "fev", "mar", "abr", "mai", "jun",
+  "jul", "ago", "set", "out", "nov", "dez",
+] as const;
 
 /**
- * Agenda compartilhada (fases 3–4): consulta, nova reserva e
- * editar/cancelar a partir do detalhe.
+ * Agenda compartilhada — desenho da foto de referência do Henrique:
  *
- * Desenho pensado para o celular: na visão do dia, cada sala é um cartão com
- * a sua linha do tempo (reservas, bloqueios e janelas livres em ordem de
- * horário) — comparar salas lado a lado numa grade de colunas ficaria
- * ilegível em ~4 salas numa tela estreita. Na visão da semana, um cartão por
- * dia com contagens e as primeiras reservas; tocar abre o dia.
+ * - Modo "mes" (tela esquerda da foto): calendário mensal no topo com
+ *   setas de mês, dia selecionado em círculo preto e pontinhos com as
+ *   cores das salas nos dias com reserva; abaixo, "Reservas do dia"
+ *   com a lista do dia (ícone circular, categoria, título, horário) e
+ *   o botão "+" de nova reserva.
+ * - Modo "semana" (tela direita da foto): voltar circular para o mês,
+ *   "Esta semana" + data, faixa da semana com o dia selecionado em
+ *   quadrado arredondado preto sublinhado e linha do tempo por horas
+ *   com cards pastel na cor da sala.
  *
- * Os dados buscados são sempre os da semana do dia selecionado (segunda a
- * domingo), então trocar de dia dentro da semana não refaz a consulta.
+ * Os dados buscados cobrem a grade do mês inteiro (semanas completas,
+ * segunda a domingo), então os pontinhos do mês e a semana estão
+ * sempre na mesma consulta; Realtime continua valendo. Filtros e
+ * janelas livres ficam atrás do chevron de "Reservas do dia" /
+ * "Linha do dia" — nada foi removido, só saiu da frente para a tela
+ * ficar igual à foto.
  */
 export default function Agenda() {
   const router = useRouter();
@@ -73,8 +84,9 @@ export default function Agenda() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
 
-  const [view, setView] = useState<ViewMode>("dia");
+  const [view, setView] = useState<ViewMode>("mes");
   const [selectedDay, setSelectedDay] = useState<DayKey>(() => todayKey());
+  const [showFilters, setShowFilters] = useState(false);
   const [roomFilter, setRoomFilter] = useState(ALL);
   const [typeFilter, setTypeFilter] = useState(ALL);
   const [professionalFilter, setProfessionalFilter] = useState(ALL);
@@ -84,21 +96,23 @@ export default function Agenda() {
     null,
   );
 
-  // Volta do formulário de reserva: abre direto no dia da reserva criada.
-  // (Ajuste de estado durante o render, padrão do React para prop nova.)
+  // Volta do formulário de reserva: abre direto no dia da reserva criada,
+  // na linha do tempo da semana. (Ajuste de estado durante o render,
+  // padrão do React para prop nova.)
   const [appliedDia, setAppliedDia] = useState<string | undefined>(undefined);
   if (params.dia !== appliedDia) {
     setAppliedDia(params.dia);
     if (params.dia && /^\d{4}-\d{2}-\d{2}$/.test(params.dia)) {
       setSelectedDay(params.dia as DayKey);
-      setView("dia");
+      setView("semana");
     }
   }
 
   const week = useMemo(() => weekDays(selectedDay), [selectedDay]);
+  const grid = useMemo(() => monthGrid(selectedDay), [selectedDay]);
   const range = useMemo(
-    () => dayRangeUtc(startOfWeek(selectedDay), addDays(startOfWeek(selectedDay), 7)),
-    [selectedDay],
+    () => dayRangeUtc(grid[0], addDays(grid[grid.length - 1], 1)),
+    [grid],
   );
   const { data, loading, refreshing, error, refresh, retry } = useAgendaData(
     range.start,
@@ -108,7 +122,6 @@ export default function Agenda() {
   const filtersActive =
     roomFilter !== ALL || typeFilter !== ALL || professionalFilter !== ALL;
 
-  // Salas visíveis: filtro de sala + compatibilidade com a modalidade.
   const visibleRooms = useMemo<RoomWithTypes[]>(() => {
     if (!data) return [];
     return data.rooms.filter((room) => {
@@ -122,7 +135,6 @@ export default function Agenda() {
     });
   }, [data, roomFilter, typeFilter]);
 
-  // Opções de sala respeitam a modalidade; opções de modalidade respeitam a sala.
   const roomOptions = useMemo(() => {
     if (!data) return [];
     return data.rooms.filter(
@@ -163,15 +175,206 @@ export default function Agenda() {
     setProfessionalFilter(ALL);
   }
 
-  function movePeriod(amount: number) {
-    setSelectedDay((day) => addDays(day, view === "dia" ? amount : amount * 7));
+  function newBooking() {
+    router.push({ pathname: "/reserva/nova", params: { dia: selectedDay } });
   }
 
   const today = todayKey();
-  const periodLabel =
-    view === "dia"
-      ? formatDayLong(selectedDay)
-      : `${formatDayMonth(week[0])} – ${formatDayMonth(week[6])}`;
+  const dayBookings = bookingsOnDay(filteredBookings, selectedDay).sort(
+    (a, b) => a.starts_at.localeCompare(b.starts_at),
+  );
+  const dayBlocks = blocksOnDay(filteredBlocks, selectedDay).sort((a, b) =>
+    a.starts_at.localeCompare(b.starts_at),
+  );
+
+  const filtersPanel =
+    showFilters && data && data.rooms.length > 0 ? (
+      <View className="rounded-[28px] border border-border bg-surface p-4">
+        <View className="flex-row items-center gap-2">
+          <MaterialSymbol name="filter_alt" size={18} color={colors.primary} />
+          <Text className="flex-1 text-sm font-semibold text-foreground">
+            Filtros
+          </Text>
+          {filtersActive ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={clearFilters}
+              className="active:opacity-70"
+            >
+              <Text className="text-sm font-semibold text-primary">
+                Limpar tudo
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View className="mt-3 flex-row gap-3">
+          <View className="flex-1">
+            <Text className="mb-1.5 text-xs font-medium text-muted">Sala</Text>
+            <Select
+              value={roomFilter}
+              onValueChange={(value) => {
+                setRoomFilter(value);
+                if (value !== ALL && typeFilter !== ALL) {
+                  const room = data.rooms.find((r) => r.id === value);
+                  if (room && !room.roomTypes.some((t) => t.id === typeFilter)) {
+                    setTypeFilter(ALL);
+                  }
+                }
+              }}
+            >
+              <SelectTrigger accessibilityLabel="Filtrar por sala" className="rounded-2xl">
+                <SelectValue placeholder="Todas as salas" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Todas as salas</SelectItem>
+                {roomOptions.map((room) => (
+                  <SelectItem key={room.id} value={room.id}>
+                    {room.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </View>
+          <View className="flex-1">
+            <Text className="mb-1.5 text-xs font-medium text-muted">
+              Modalidade
+            </Text>
+            <Select
+              value={typeFilter}
+              onValueChange={(value) => {
+                setTypeFilter(value);
+                if (value !== ALL && roomFilter !== ALL) {
+                  const room = data.rooms.find((r) => r.id === roomFilter);
+                  if (room && !room.roomTypes.some((t) => t.id === value)) {
+                    setRoomFilter(ALL);
+                  }
+                }
+              }}
+            >
+              <SelectTrigger
+                accessibilityLabel="Filtrar por modalidade"
+                className="rounded-2xl"
+              >
+                <SelectValue placeholder="Todas" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Todas</SelectItem>
+                {typeOptions.map((type) => (
+                  <SelectItem key={type.id} value={type.id}>
+                    {type.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </View>
+        </View>
+        <View className="mt-3">
+          <Text className="mb-1.5 text-xs font-medium text-muted">
+            Profissional
+          </Text>
+          <Select
+            value={professionalFilter}
+            onValueChange={setProfessionalFilter}
+          >
+            <SelectTrigger
+              accessibilityLabel="Filtrar por profissional"
+              className="rounded-2xl"
+            >
+              <SelectValue placeholder="Todas as profissionais" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todas as profissionais</SelectItem>
+              {data.professionals.map((professional) => (
+                <SelectItem key={professional.id} value={professional.id}>
+                  {professional.display_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </View>
+
+        <Text className="mt-5 text-sm font-semibold text-foreground">
+          Janelas livres neste dia
+        </Text>
+        <Text className="mt-0.5 text-xs leading-5 text-muted">
+          Entre {String(DISPLAY_START_HOUR).padStart(2, "0")}:00 e{" "}
+          {String(DISPLAY_END_HOUR).padStart(2, "0")}:00, só para exibição —
+          o horário é livre.
+          {filtersActive
+            ? " Consideram todas as reservas da sala, mesmo com filtro."
+            : ""}
+        </Text>
+        <View className="mt-3 gap-2.5">
+          {visibleRooms.map((room) => {
+            const free = freeWindowsForDay(
+              room.id,
+              selectedDay,
+              data.bookings,
+              data.blocks,
+            );
+            return (
+              <View key={room.id} className="flex-row items-start gap-2.5">
+                <View
+                  className="mt-1.5 h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: roomColor(room.color, colors) }}
+                />
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold text-foreground">
+                    {room.name}
+                  </Text>
+                  <Text
+                    className="mt-0.5 text-xs leading-5 text-muted"
+                    style={{ fontVariant: ["tabular-nums"] }}
+                  >
+                    {free.length === 0
+                      ? "Sem janela livre nesta faixa."
+                      : free
+                          .map(
+                            (w) =>
+                              `${formatTime(w.startsAt)}–${formatTime(w.endsAt)}`,
+                          )
+                          .join("  ·  ")}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+          {visibleRooms.length === 0 ? (
+            <Text className="text-xs text-muted">
+              Nenhuma sala com esses filtros.
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    ) : null;
+
+  const content =
+    loading && !data ? (
+      <SkeletonCards />
+    ) : error && !data ? (
+      <ErrorCard message={error} onRetry={() => void retry()} />
+    ) : !data || data.rooms.length === 0 ? (
+      <NoRoomsState />
+    ) : view === "mes" ? (
+      <DayList
+        bookings={dayBookings}
+        blocks={dayBlocks}
+        filtersActive={filtersActive}
+        onClearFilters={clearFilters}
+        onBookingPress={setSelectedBooking}
+        onBlockPress={setSelectedBlock}
+      />
+    ) : (
+      <DayTimeline
+        isToday={selectedDay === today}
+        bookings={dayBookings}
+        blocks={dayBlocks}
+        filtersActive={filtersActive}
+        onClearFilters={clearFilters}
+        onBookingPress={setSelectedBooking}
+        onBlockPress={setSelectedBlock}
+      />
+    );
 
   return (
     <Screen
@@ -180,280 +383,291 @@ export default function Agenda() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
-      {/* <Button
-        size="lg"
-        onPress={() =>
-          router.push({
-            pathname: "/reserva/nova",
-            params: { dia: selectedDay },
-          })
-        }
-      >
-        Nova reserva
-      </Button> */}
-
-      {/* Alternância Dia/Semana */}
-      <View className="flex-row rounded-full bg-surface-muted p-1">
-        {(["dia", "semana"] as ViewMode[]).map((mode) => {
-          const active = view === mode;
-          return (
-            <Pressable
-              key={mode}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => setView(mode)}
-              className={`flex-1 items-center rounded-full py-2 ${active ? "bg-primary" : ""}`}
-            >
-              <Text
-                className={`text-sm font-semibold ${active ? "text-on-primary" : "text-muted"}`}
-              >
-                {mode === "dia" ? "Dia" : "Semana"}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Navegação do período */}
-      <View className="flex-row items-center justify-between">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={view === "dia" ? "Dia anterior" : "Semana anterior"}
-          onPress={() => movePeriod(-1)}
-          className="h-10 w-10 items-center justify-center rounded-full bg-surface active:opacity-70"
-        >
-          <MaterialSymbol name="chevron_left" size={24} color={colors.foreground} />
-        </Pressable>
-        <View className="flex-1 items-center px-2">
-          <Text className="text-center text-base font-semibold capitalize text-foreground">
-            {periodLabel}
-          </Text>
-          {selectedDay !== today || view === "semana" ? (
+      {view === "mes" ? (
+        <>
+          {/* Topo da foto (esquerda): data + dia da semana, setas de mês. */}
+          <View className="flex-row items-center justify-between">
             <Pressable
               accessibilityRole="button"
-              onPress={() => {
-                setSelectedDay(todayKey());
-                setView("dia");
-              }}
-              className="mt-0.5 flex-row items-center gap-1 active:opacity-70"
+              accessibilityLabel="Abrir a linha do tempo da semana"
+              onPress={() => setView("semana")}
+              className="flex-1 flex-row items-center gap-1 active:opacity-70"
             >
-              <MaterialSymbol name="today" size={14} color={colors.primary} />
-              <Text className="text-xs font-semibold text-primary">
-                Voltar para hoje
+              <Text className="text-[15px] text-muted" numberOfLines={1}>
+                <Text className="font-bold text-foreground">
+                  {dateLabel(selectedDay)}
+                </Text>{" "}
+                {formatWeekdayLong(selectedDay)}
+                {selectedDay === today ? " · hoje" : ""}
               </Text>
-            </Pressable>
-          ) : (
-            <Text className="mt-0.5 text-xs text-muted">Hoje</Text>
-          )}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={view === "dia" ? "Próximo dia" : "Próxima semana"}
-          onPress={() => movePeriod(1)}
-          className="h-10 w-10 items-center justify-center rounded-full bg-surface active:opacity-70"
-        >
-          <MaterialSymbol name="chevron_right" size={24} color={colors.foreground} />
-        </Pressable>
-      </View>
-
-      {/* Faixa dos 7 dias da semana */}
-      <View className="flex-row gap-1.5">
-        {week.map((day) => {
-          const selected = day === selectedDay && view === "dia";
-          const isToday = day === today;
-          const hasBookings =
-            data !== null && bookingsOnDay(filteredBookings, day).length > 0;
-          return (
-            <Pressable
-              key={day}
-              accessibilityRole="button"
-              accessibilityLabel={formatDayLong(day)}
-              accessibilityState={{ selected }}
-              onPress={() => {
-                setSelectedDay(day);
-                setView("dia");
-              }}
-              className={`flex-1 items-center rounded-2xl py-2.5 ${
-                selected
-                  ? "bg-primary"
-                  : isToday
-                    ? "border border-primary bg-surface"
-                    : "bg-surface"
-              } active:opacity-70`}
-            >
-              <Text
-                className={`text-[11px] font-medium capitalize ${selected ? "text-on-primary" : "text-muted"}`}
-              >
-                {formatWeekdayShort(day)}
-              </Text>
-              <Text
-                className={`mt-0.5 text-base font-bold ${selected ? "text-on-primary" : "text-foreground"}`}
-                style={{ fontVariant: ["tabular-nums"] }}
-              >
-                {Number(day.slice(8, 10))}
-              </Text>
-              <View
-                className={`mt-1 h-1.5 w-1.5 rounded-full ${
-                  hasBookings
-                    ? selected
-                      ? "bg-on-primary"
-                      : "bg-primary"
-                    : "bg-transparent"
-                }`}
+              <MaterialSymbol
+                name="expand_more"
+                size={20}
+                color={colors.foreground}
               />
             </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Filtros */}
-      {data && data.rooms.length > 0 ? (
-        <View className="rounded-[28px] border border-border bg-surface p-4">
-          <View className="flex-row items-center gap-2">
-            <MaterialSymbol name="filter_alt" size={18} color={colors.primary} />
-            <Text className="flex-1 text-sm font-semibold text-foreground">
-              Filtros
-            </Text>
-            {filtersActive ? (
+            <View className="flex-row items-center">
               <Pressable
                 accessibilityRole="button"
-                onPress={clearFilters}
-                className="active:opacity-70"
+                accessibilityLabel="Mês anterior"
+                onPress={() => setSelectedDay(addMonths(selectedDay, -1))}
+                className="h-9 w-9 items-center justify-center active:opacity-60"
               >
-                <Text className="text-sm font-semibold text-primary">
-                  Limpar tudo
-                </Text>
+                <MaterialSymbol
+                  name="chevron_left"
+                  size={24}
+                  color={colors.foreground}
+                />
               </Pressable>
-            ) : null}
-          </View>
-          <View className="mt-3 flex-row gap-3">
-            <View className="flex-1">
-              <Text className="mb-1.5 text-xs font-medium text-muted">Sala</Text>
-              <Select
-                value={roomFilter}
-                onValueChange={(value) => {
-                  setRoomFilter(value);
-                  // Modalidade incompatível com a sala sai do filtro.
-                  if (value !== ALL && typeFilter !== ALL) {
-                    const room = data.rooms.find((r) => r.id === value);
-                    if (room && !room.roomTypes.some((t) => t.id === typeFilter)) {
-                      setTypeFilter(ALL);
-                    }
-                  }
-                }}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Próximo mês"
+                onPress={() => setSelectedDay(addMonths(selectedDay, 1))}
+                className="h-9 w-9 items-center justify-center active:opacity-60"
               >
-                <SelectTrigger accessibilityLabel="Filtrar por sala" className="rounded-2xl">
-                  <SelectValue placeholder="Todas as salas" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>Todas as salas</SelectItem>
-                  {roomOptions.map((room) => (
-                    <SelectItem key={room.id} value={room.id}>
-                      {room.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </View>
-            <View className="flex-1">
-              <Text className="mb-1.5 text-xs font-medium text-muted">
-                Modalidade
-              </Text>
-              <Select
-                value={typeFilter}
-                onValueChange={(value) => {
-                  setTypeFilter(value);
-                  // Sala incompatível com a modalidade sai do filtro.
-                  if (value !== ALL && roomFilter !== ALL) {
-                    const room = data.rooms.find((r) => r.id === roomFilter);
-                    if (room && !room.roomTypes.some((t) => t.id === value)) {
-                      setRoomFilter(ALL);
-                    }
-                  }
-                }}
-              >
-                <SelectTrigger
-                  accessibilityLabel="Filtrar por modalidade"
-                  className="rounded-2xl"
-                >
-                  <SelectValue placeholder="Todas" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>Todas</SelectItem>
-                  {typeOptions.map((type) => (
-                    <SelectItem key={type.id} value={type.id}>
-                      {type.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <MaterialSymbol
+                  name="chevron_right"
+                  size={24}
+                  color={colors.foreground}
+                />
+              </Pressable>
             </View>
           </View>
-          <View className="mt-3">
-            <Text className="mb-1.5 text-xs font-medium text-muted">
-              Profissional
-            </Text>
-            <Select
-              value={professionalFilter}
-              onValueChange={setProfessionalFilter}
-            >
-              <SelectTrigger
-                accessibilityLabel="Filtrar por profissional"
-                className="rounded-2xl"
-              >
-                <SelectValue placeholder="Todas as profissionais" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Todas as profissionais</SelectItem>
-                {data.professionals.map((professional) => (
-                  <SelectItem key={professional.id} value={professional.id}>
-                    {professional.display_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </View>
-          {filtersActive ? (
-            <Text className="mt-3 text-xs leading-5 text-muted">
-              As janelas livres consideram todas as reservas da sala, mesmo
-              com filtro — horário ocupado nunca aparece como livre.
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
 
-      {/* Conteúdo */}
-      {loading && !data ? (
-        <SkeletonCards />
-      ) : error && !data ? (
-        <ErrorCard message={error} onRetry={() => void retry()} />
-      ) : !data || data.rooms.length === 0 ? (
-        <NoRoomsState />
-      ) : view === "dia" ? (
-        <DayView
-          day={selectedDay}
-          rooms={visibleRooms}
-          allBookings={data.bookings}
-          allBlocks={data.blocks}
-          bookings={filteredBookings}
-          blocks={filteredBlocks}
-          filtersActive={filtersActive}
-          onClearFilters={clearFilters}
-          onBookingPress={setSelectedBooking}
-          onBlockPress={setSelectedBlock}
-        />
+          {/* Grade do mês: semana começa na segunda (convenção do app). */}
+          <View>
+            <View className="flex-row">
+              {week.map((day) => (
+                <Text
+                  key={day}
+                  className="flex-1 text-center text-xs font-medium capitalize text-muted"
+                >
+                  {formatWeekdayShort(day)}
+                </Text>
+              ))}
+            </View>
+            <View className="mt-1">
+              {chunkWeeks(grid).map((row) => (
+                <View key={row[0]} className="flex-row">
+                  {row.map((day) => {
+                    const selected = day === selectedDay;
+                    const inMonth =
+                      parseDayKey(day).month === parseDayKey(selectedDay).month;
+                    const dots = dayDots(
+                      filteredBookings,
+                      filteredBlocks,
+                      day,
+                      colors,
+                    );
+                    return (
+                      <Pressable
+                        key={day}
+                        accessibilityRole="button"
+                        accessibilityLabel={formatDayLong(day)}
+                        accessibilityState={{ selected }}
+                        onPress={() => setSelectedDay(day)}
+                        className="flex-1 items-center py-1 active:opacity-60"
+                      >
+                        <View
+                          className="h-9 w-9 items-center justify-center rounded-full"
+                          style={
+                            selected
+                              ? { backgroundColor: colors.foreground }
+                              : day === today
+                                ? {
+                                    borderWidth: 1.5,
+                                    borderColor: colors.primary,
+                                  }
+                                : undefined
+                          }
+                        >
+                          <Text
+                            className="text-[15px]"
+                            style={{
+                              fontVariant: ["tabular-nums"],
+                              fontWeight:
+                                selected || day === today ? "700" : "500",
+                              color: selected
+                                ? colors.background
+                                : inMonth
+                                  ? colors.foreground
+                                  : colors.muted,
+                              opacity: inMonth || selected ? 1 : 0.45,
+                            }}
+                          >
+                            {Number(day.slice(8, 10))}
+                          </Text>
+                        </View>
+                        <View className="mt-0.5 h-1.5 flex-row items-center gap-[3px]">
+                          {dots.map((color, i) => (
+                            <View
+                              key={i}
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          </View>
+
+          <SectionHeader
+            title={selectedDay === today ? "Reservas de hoje" : "Reservas do dia"}
+            expanded={showFilters}
+            filtersActive={filtersActive}
+            onToggle={() => setShowFilters((v) => !v)}
+            onNew={newBooking}
+          />
+          {filtersPanel}
+          {content}
+        </>
       ) : (
-        <WeekView
-          week={week}
-          bookings={filteredBookings}
-          blocks={filteredBlocks}
-          filtersActive={filtersActive}
-          onDayPress={(day) => {
-            setSelectedDay(day);
-            setView("dia");
-          }}
-          onBookingPress={setSelectedBooking}
-        />
+        <>
+          {/* Topo da foto (direita): voltar, "Esta semana" + data, "+". */}
+          <View className="flex-row items-center gap-3">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Voltar para o mês"
+              onPress={() => setView("mes")}
+              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+            >
+              <MaterialSymbol
+                name="arrow_back"
+                size={22}
+                color={colors.foreground}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Abrir o calendário do mês"
+              onPress={() => setView("mes")}
+              className="flex-1 active:opacity-70"
+            >
+              <Text className="text-xs text-muted">
+                {week.includes(today) ? "Esta semana" : "Semana"}
+              </Text>
+              <View className="flex-row items-center gap-1">
+                <Text className="text-[15px] text-muted" numberOfLines={1}>
+                  <Text className="font-bold text-foreground">
+                    {dateLabel(selectedDay)}
+                  </Text>{" "}
+                  {formatWeekdayLong(selectedDay)}
+                  {selectedDay === today ? " · hoje" : ""}
+                </Text>
+                <MaterialSymbol
+                  name="expand_more"
+                  size={20}
+                  color={colors.foreground}
+                />
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Semana anterior"
+              onPress={() => setSelectedDay(addDays(selectedDay, -7))}
+              className="h-9 w-8 items-center justify-center active:opacity-60"
+            >
+              <MaterialSymbol
+                name="chevron_left"
+                size={24}
+                color={colors.foreground}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Próxima semana"
+              onPress={() => setSelectedDay(addDays(selectedDay, 7))}
+              className="h-9 w-8 items-center justify-center active:opacity-60"
+            >
+              <MaterialSymbol
+                name="chevron_right"
+                size={24}
+                color={colors.foreground}
+              />
+            </Pressable>
+            <NewButton onPress={newBooking} />
+          </View>
+
+          {/* Faixa da semana da foto: selecionado preto e sublinhado. */}
+          <View className="flex-row">
+            {week.map((day) => {
+              const selected = day === selectedDay;
+              const dots = dayDots(
+                filteredBookings,
+                filteredBlocks,
+                day,
+                colors,
+              );
+              return (
+                <Pressable
+                  key={day}
+                  accessibilityRole="button"
+                  accessibilityLabel={formatDayLong(day)}
+                  accessibilityState={{ selected }}
+                  onPress={() => setSelectedDay(day)}
+                  className="flex-1 items-center active:opacity-60"
+                >
+                  <Text
+                    className="text-xs capitalize"
+                    style={{
+                      color: selected ? colors.foreground : colors.muted,
+                      fontWeight: selected ? "700" : "500",
+                      textDecorationLine: selected ? "underline" : "none",
+                    }}
+                  >
+                    {formatWeekdayShort(day)}
+                  </Text>
+                  <View
+                    className="mt-1.5 h-9 w-9 items-center justify-center rounded-[10px]"
+                    style={
+                      selected
+                        ? { backgroundColor: colors.foreground }
+                        : day === today
+                          ? { borderWidth: 1.5, borderColor: colors.primary }
+                          : undefined
+                    }
+                  >
+                    <Text
+                      className="text-[15px]"
+                      style={{
+                        fontVariant: ["tabular-nums"],
+                        fontWeight: selected || day === today ? "700" : "500",
+                        color: selected
+                          ? colors.background
+                          : colors.foreground,
+                      }}
+                    >
+                      {Number(day.slice(8, 10))}
+                    </Text>
+                  </View>
+                  <View className="mt-1 h-1.5 flex-row items-center gap-[3px]">
+                    {dots.map((color, i) => (
+                      <View
+                        key={i}
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <SectionHeader
+            title="Linha do dia"
+            expanded={showFilters}
+            filtersActive={filtersActive}
+            onToggle={() => setShowFilters((v) => !v)}
+            onNew={newBooking}
+          />
+          {filtersPanel}
+          {content}
+        </>
       )}
 
       <BookingDetailSheet
@@ -469,11 +683,124 @@ export default function Agenda() {
   );
 }
 
-function DayView({
-  day,
-  rooms,
-  allBookings,
-  allBlocks,
+/** Título da seção + chevron de filtros + botão "+" da foto (primário aqui). */
+function SectionHeader({
+  title,
+  expanded,
+  filtersActive,
+  onToggle,
+  onNew,
+}: {
+  title: string;
+  expanded: boolean;
+  filtersActive: boolean;
+  onToggle: () => void;
+  onNew: () => void;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  return (
+    <View className="flex-row items-center justify-between">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          expanded
+            ? "Fechar filtros e janelas livres"
+            : "Abrir filtros e janelas livres"
+        }
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        className="flex-row items-center gap-1.5 active:opacity-70"
+      >
+        <Text className="text-[22px] font-bold text-foreground">{title}</Text>
+        <MaterialSymbol
+          name="expand_more"
+          size={24}
+          color={colors.foreground}
+          style={expanded ? { transform: [{ rotate: "180deg" }] } : undefined}
+        />
+        {filtersActive ? (
+          <View
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: colors.accent }}
+          />
+        ) : null}
+      </Pressable>
+      <NewButton onPress={onNew} />
+    </View>
+  );
+}
+
+function NewButton({ onPress }: { onPress: () => void }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Nova reserva"
+      onPress={onPress}
+      className="h-10 w-10 items-center justify-center rounded-xl bg-primary active:opacity-80"
+    >
+      <MaterialSymbol name="add" size={24} color={colors.onPrimary} />
+    </Pressable>
+  );
+}
+
+type DayEntry =
+  | { kind: "booking"; at: string; booking: BookingDetailed }
+  | { kind: "block"; at: string; block: BlockDetailed };
+
+function dayEntries(
+  bookings: BookingDetailed[],
+  blocks: BlockDetailed[],
+): DayEntry[] {
+  return [
+    ...bookings.map(
+      (booking): DayEntry => ({
+        kind: "booking",
+        at: booking.starts_at,
+        booking,
+      }),
+    ),
+    ...blocks.map(
+      (block): DayEntry => ({ kind: "block", at: block.starts_at, block }),
+    ),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+}
+
+function EmptyDay({
+  filtersActive,
+  onClearFilters,
+}: {
+  filtersActive: boolean;
+  onClearFilters: () => void;
+}) {
+  return (
+    <View className="gap-3">
+      <EmptyState
+        icon="event_available"
+        title={
+          filtersActive
+            ? "Nenhuma reserva com esses filtros neste dia"
+            : "Nenhuma reserva neste dia"
+        }
+        description={
+          filtersActive
+            ? "Tente outro dia ou limpe os filtros."
+            : "Todas as salas livres neste dia. Toque no + para reservar."
+        }
+      />
+      {filtersActive ? (
+        <Button variant="outline" size="lg" onPress={onClearFilters}>
+          Limpar filtros
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+/** Lista do dia da foto (esquerda): ícone circular, categoria, título, horário. */
+function DayList({
   bookings,
   blocks,
   filtersActive,
@@ -481,10 +808,6 @@ function DayView({
   onBookingPress,
   onBlockPress,
 }: {
-  day: DayKey;
-  rooms: RoomWithTypes[];
-  allBookings: BookingDetailed[];
-  allBlocks: BlockDetailed[];
   bookings: BookingDetailed[];
   blocks: BlockDetailed[];
   filtersActive: boolean;
@@ -494,144 +817,242 @@ function DayView({
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
-  const dayBookings = bookingsOnDay(bookings, day);
-  const dayBlocks = blocksOnDay(blocks, day);
-
-  if (rooms.length === 0) {
+  const entries = dayEntries(bookings, blocks);
+  if (entries.length === 0) {
     return (
-      <View className="gap-3">
-        <EmptyState
-          icon="filter_alt"
-          title="Nenhuma sala com esses filtros"
-          description="Ajuste os filtros ou limpe tudo para ver a agenda completa."
-        />
-        <Button variant="outline" size="lg" onPress={onClearFilters}>
-          Limpar filtros
-        </Button>
-      </View>
+      <EmptyDay filtersActive={filtersActive} onClearFilters={onClearFilters} />
+    );
+  }
+  return (
+    <View>
+      {entries.map((entry, index) => {
+        const last = index === entries.length - 1;
+        if (entry.kind === "booking") {
+          const b = entry.booking;
+          const color = roomColor(b.roomColor, colors);
+          return (
+            <Pressable
+              key={b.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Reserva de ${b.professionalName}, ${b.roomName}, ${formatTimeRange(b.starts_at, b.ends_at)}`}
+              onPress={() => onBookingPress(b)}
+              className="flex-row gap-3.5 active:opacity-70"
+            >
+              <View
+                className="mt-0.5 h-9 w-9 items-center justify-center rounded-full border-[1.5px]"
+                style={{ borderColor: color }}
+              >
+                <MaterialSymbol
+                  name={b.series_id ? "event_repeat" : "meeting_room"}
+                  size={18}
+                  color={color}
+                />
+              </View>
+              <View
+                className={`flex-1 pb-4 ${last ? "" : "border-b border-border"}`}
+              >
+                <Text className="text-xs text-muted">
+                  {b.roomTypeName}
+                  {b.series_id ? " · recorrente" : ""}
+                </Text>
+                <Text className="mt-0.5 text-[15px] font-bold leading-5 text-foreground">
+                  {b.professionalName}
+                </Text>
+                <Text
+                  className="mt-1 text-[13px] text-muted"
+                  style={{ fontVariant: ["tabular-nums"] }}
+                >
+                  {formatTimeRange(b.starts_at, b.ends_at)} · {b.roomName}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        }
+        const block = entry.block;
+        return (
+          <Pressable
+            key={block.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Bloqueio de ${block.roomName}, ${formatTimeRange(block.starts_at, block.ends_at)}`}
+            onPress={() => onBlockPress(block)}
+            className="flex-row gap-3.5 active:opacity-70"
+          >
+            <View
+              className="mt-0.5 h-9 w-9 items-center justify-center rounded-full border-[1.5px]"
+              style={{ borderColor: colors.accent }}
+            >
+              <MaterialSymbol
+                name="block"
+                size={18}
+                color={colors.accentStrong}
+              />
+            </View>
+            <View
+              className={`flex-1 pb-4 ${last ? "" : "border-b border-border"}`}
+            >
+              <Text className="text-xs text-muted">Bloqueio</Text>
+              <Text className="mt-0.5 text-[15px] font-bold leading-5 text-foreground">
+                {block.roomName} bloqueada
+              </Text>
+              <Text
+                className="mt-1 text-[13px] text-muted"
+                style={{ fontVariant: ["tabular-nums"] }}
+              >
+                {formatTimeRange(block.starts_at, block.ends_at)}
+                {block.reason ? ` · ${block.reason}` : ""}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Linha do tempo por horas da foto (direita), cards pastel na cor da sala. */
+function DayTimeline({
+  isToday,
+  bookings,
+  blocks,
+  filtersActive,
+  onClearFilters,
+  onBookingPress,
+  onBlockPress,
+}: {
+  isToday: boolean;
+  bookings: BookingDetailed[];
+  blocks: BlockDetailed[];
+  filtersActive: boolean;
+  onClearFilters: () => void;
+  onBookingPress: (booking: BookingDetailed) => void;
+  onBlockPress: (block: BlockDetailed) => void;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const entries = dayEntries(bookings, blocks);
+
+  if (entries.length === 0) {
+    return (
+      <EmptyDay filtersActive={filtersActive} onClearFilters={onClearFilters} />
     );
   }
 
+  // Faixa de horas: cobre os itens do dia com respiro, sem esconder
+  // reservas fora da faixa de exibição.
+  const startHours = entries.map((e) =>
+    Math.floor(minutesOfDay(new Date(e.at)) / 60),
+  );
+  const endHours = entries.map((e) => {
+    const end = e.kind === "booking" ? e.booking.ends_at : e.block.ends_at;
+    return Math.ceil(minutesOfDay(new Date(end)) / 60);
+  });
+  const firstHour = Math.max(
+    0,
+    Math.min(DISPLAY_START_HOUR + 2, Math.min(...startHours) - 1),
+  );
+  const lastHour = Math.min(
+    23,
+    Math.max(firstHour + 4, Math.max(...endHours)),
+  );
+  const hours = Array.from(
+    { length: lastHour - firstHour + 1 },
+    (_, i) => firstHour + i,
+  );
+  const nowMinutes = isToday ? minutesOfDay(new Date()) : null;
+
   return (
-    <View className="gap-4">
-      {dayBookings.length === 0 && dayBlocks.length === 0 ? (
-        <EmptyState
-          icon="event_available"
-          title={
-            filtersActive
-              ? "Nenhuma reserva com esses filtros neste dia"
-              : "Nenhuma reserva neste dia"
-          }
-          description={
-            filtersActive
-              ? "Tente outro dia ou limpe os filtros."
-              : "Todas as salas livres neste dia."
-          }
-        />
-      ) : null}
-
-      <Text className="px-1 text-xs leading-5 text-muted">
-        Janelas livres entre {String(DISPLAY_START_HOUR).padStart(2, "0")}:00 e{" "}
-        {String(DISPLAY_END_HOUR).padStart(2, "0")}:00, só para exibição — o
-        horário é livre.
-      </Text>
-
-      {rooms.map((room) => {
-        const roomBookings = dayBookings.filter((b) => b.room_id === room.id);
-        const roomBlocks = dayBlocks.filter((b) => b.room_id === room.id);
-        const free = freeWindowsForDay(room.id, day, allBookings, allBlocks);
-        type Entry =
-          | { kind: "booking"; at: number; booking: BookingDetailed }
-          | { kind: "block"; at: number; block: BlockDetailed }
-          | { kind: "free"; at: number; startsAt: Date; endsAt: Date };
-        const entries: Entry[] = [
-          ...roomBookings.map(
-            (booking): Entry => ({
-              kind: "booking",
-              at: new Date(booking.starts_at).getTime(),
-              booking,
-            }),
-          ),
-          ...roomBlocks.map(
-            (block): Entry => ({
-              kind: "block",
-              at: new Date(block.starts_at).getTime(),
-              block,
-            }),
-          ),
-          ...free.map(
-            (window): Entry => ({
-              kind: "free",
-              at: window.startsAt.getTime(),
-              startsAt: window.startsAt,
-              endsAt: window.endsAt,
-            }),
-          ),
-        ].sort((a, b) => a.at - b.at);
-
+    <View>
+      {hours.map((hour) => {
+        const hourEntries = entries.filter(
+          (e) => Math.floor(minutesOfDay(new Date(e.at)) / 60) === hour,
+        );
+        const showNow =
+          nowMinutes !== null && Math.floor(nowMinutes / 60) === hour;
         return (
-          <View key={room.id} className="rounded-[28px] border border-border bg-surface p-4">
-            <View className="flex-row items-center gap-2.5">
-              <RoomDot color={room.color} />
-              <Text className="flex-1 text-base font-bold text-foreground">
-                {room.name}
+          <View key={hour} className="flex-row">
+            <View className="w-10 pr-2 pt-1">
+              <Text
+                className="text-right text-[13px] font-medium text-muted"
+                style={{ fontVariant: ["tabular-nums"] }}
+              >
+                {String(hour).padStart(2, "0")}
               </Text>
-              <Text className="text-xs text-muted">
-                {roomBookings.length === 0
-                  ? "sem reservas"
-                  : roomBookings.length === 1
-                    ? "1 reserva"
-                    : `${roomBookings.length} reservas`}
+              <Text className="text-right text-[10px] uppercase text-muted">
+                h
               </Text>
             </View>
-            {room.roomTypes.length > 0 ? (
-              <View className="mt-2.5 flex-row flex-wrap gap-1.5">
-                {room.roomTypes.map((type) => (
-                  <Chip key={type.id} label={type.name} />
-                ))}
-              </View>
-            ) : null}
-            <View className="mt-3 gap-2">
-              {entries.map((entry, index) => {
-                if (entry.kind === "booking") {
-                  return (
-                    <BookingRow
+            <View className="min-h-[68px] flex-1 border-t border-border pb-3 pl-3 pt-2">
+              {showNow ? (
+                <View className="mb-2 flex-row items-center gap-2">
+                  <View
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: colors.accent }}
+                  />
+                  <View
+                    className="flex-1 border-t border-dashed"
+                    style={{ borderColor: colors.accent }}
+                  />
+                  <Text
+                    className="text-[11px] font-semibold"
+                    style={{
+                      color: colors.accentStrong,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    agora {formatTime(new Date())}
+                  </Text>
+                </View>
+              ) : null}
+              <View className="gap-2.5">
+                {hourEntries.map((entry) =>
+                  entry.kind === "booking" ? (
+                    <TimelineBookingCard
                       key={entry.booking.id}
                       booking={entry.booking}
-                      showRoom={false}
                       onPress={() => onBookingPress(entry.booking)}
                     />
-                  );
-                }
-                if (entry.kind === "block") {
-                  return (
-                    <BlockRow
+                  ) : (
+                    <Pressable
                       key={entry.block.id}
-                      block={entry.block}
-                      showRoom={false}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Bloqueio de ${entry.block.roomName}, ${formatTimeRange(entry.block.starts_at, entry.block.ends_at)}`}
                       onPress={() => onBlockPress(entry.block)}
-                    />
-                  );
-                }
-                return (
-                  <View
-                    key={`free-${index}`}
-                    className="flex-row items-center gap-3 rounded-2xl bg-primary-soft px-4 py-2.5"
-                  >
-                    <MaterialSymbol
-                      name="event_available"
-                      size={18}
-                      color={colors.primary}
-                    />
-                    <Text
-                      className="text-sm font-medium text-foreground"
-                      style={{ fontVariant: ["tabular-nums"] }}
+                      className="rounded-2xl bg-surface-muted p-3.5 active:opacity-80"
                     >
-                      Livre {formatTime(entry.startsAt)}–{formatTime(entry.endsAt)}
-                    </Text>
-                  </View>
-                );
-              })}
+                      <View className="flex-row items-start gap-2">
+                        <Text className="flex-1 text-[15px] font-bold text-foreground">
+                          {entry.block.roomName} bloqueada
+                        </Text>
+                        <MaterialSymbol
+                          name="block"
+                          size={18}
+                          color={colors.accentStrong}
+                        />
+                      </View>
+                      <Text className="mt-0.5 text-xs text-muted">
+                        Bloqueio
+                        {entry.block.reason ? ` · ${entry.block.reason}` : ""}
+                      </Text>
+                      <View className="mt-2.5 flex-row items-center gap-1.5">
+                        <MaterialSymbol
+                          name="schedule"
+                          size={16}
+                          color={colors.muted}
+                        />
+                        <Text
+                          className="text-[13px] text-muted"
+                          style={{ fontVariant: ["tabular-nums"] }}
+                        >
+                          {formatTimeRange(
+                            entry.block.starts_at,
+                            entry.block.ends_at,
+                          )}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ),
+                )}
+              </View>
             </View>
           </View>
         );
@@ -640,96 +1061,138 @@ function DayView({
   );
 }
 
-function WeekView({
-  week,
-  bookings,
-  blocks,
-  filtersActive,
-  onDayPress,
-  onBookingPress,
+function TimelineBookingCard({
+  booking,
+  onPress,
 }: {
-  week: DayKey[];
-  bookings: BookingDetailed[];
-  blocks: BlockDetailed[];
-  filtersActive: boolean;
-  onDayPress: (day: DayKey) => void;
-  onBookingPress: (booking: BookingDetailed) => void;
+  booking: BookingDetailed;
+  onPress: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
-  const today = todayKey();
-  const weekBookings = week.flatMap((day) => bookingsOnDay(bookings, day));
-
+  const color = roomColor(booking.roomColor, colors);
   return (
-    <View className="gap-3">
-      {weekBookings.length === 0 ? (
-        <EmptyState
-          icon="calendar_month"
-          title={
-            filtersActive
-              ? "Nenhuma reserva com esses filtros nesta semana"
-              : "Nenhuma reserva nesta semana"
-          }
-          description="Toque num dia para ver as janelas livres."
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Reserva de ${booking.professionalName}, ${booking.roomName}, ${formatTimeRange(booking.starts_at, booking.ends_at)}`}
+      onPress={onPress}
+      className="rounded-2xl p-3.5 active:opacity-80"
+      style={{ backgroundColor: pastel(color, scheme) }}
+    >
+      <View className="flex-row items-start gap-2">
+        <Text className="flex-1 text-[15px] font-bold leading-5 text-foreground">
+          {booking.professionalName}
+        </Text>
+        <MaterialSymbol
+          name={booking.series_id ? "event_repeat" : "meeting_room"}
+          size={18}
+          color={colors.muted}
         />
-      ) : null}
-      {week.map((day) => {
-        const dayBookings = bookingsOnDay(bookings, day);
-        const dayBlocks = blocksOnDay(blocks, day);
-        const occupiedRooms = new Set(dayBookings.map((b) => b.room_id)).size;
-        const isToday = day === today;
-        return (
-          <View
-            key={day}
-            className={`rounded-[28px] bg-surface p-4 ${isToday ? "border border-primary" : "border border-border"}`}
+      </View>
+      <Text className="mt-0.5 text-xs text-muted">
+        {booking.roomTypeName} · {booking.roomName}
+        {booking.series_id ? " · recorrente" : ""}
+      </Text>
+      <View className="mt-2.5 flex-row items-center gap-1.5">
+        <MaterialSymbol name="schedule" size={16} color={colors.muted} />
+        <Text
+          className="flex-1 text-[13px] text-muted"
+          style={{ fontVariant: ["tabular-nums"] }}
+        >
+          {formatTimeRange(booking.starts_at, booking.ends_at)}
+        </Text>
+        <View
+          className="h-7 w-7 items-center justify-center rounded-full"
+          style={{ backgroundColor: colors.foreground }}
+        >
+          <Text
+            className="text-[11px] font-bold"
+            style={{ color: colors.background }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Abrir ${formatDayLong(day)}`}
-              onPress={() => onDayPress(day)}
-              className="flex-row items-center gap-2 active:opacity-70"
-            >
-              <View className="flex-1">
-                <Text className="text-base font-bold capitalize text-foreground">
-                  {formatDayLong(day)}
-                  {isToday ? " · hoje" : ""}
-                </Text>
-                <Text className="mt-0.5 text-xs text-muted">
-                  {dayBookings.length === 0
-                    ? "Sem reservas"
-                    : `${dayBookings.length} ${dayBookings.length === 1 ? "reserva" : "reservas"} · ${occupiedRooms} ${occupiedRooms === 1 ? "sala ocupada" : "salas ocupadas"}`}
-                  {dayBlocks.length > 0
-                    ? ` · ${dayBlocks.length} ${dayBlocks.length === 1 ? "bloqueio" : "bloqueios"}`
-                    : ""}
-                </Text>
-              </View>
-              <MaterialSymbol name="chevron_right" size={22} color={colors.muted} />
-            </Pressable>
-            {dayBookings.length > 0 ? (
-              <View className="mt-3 gap-2">
-                {dayBookings.slice(0, 3).map((booking) => (
-                  <BookingRow
-                    key={booking.id}
-                    booking={booking}
-                    onPress={() => onBookingPress(booking)}
-                  />
-                ))}
-                {dayBookings.length > 3 ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => onDayPress(day)}
-                    className="active:opacity-70"
-                  >
-                    <Text className="px-1 text-sm font-semibold text-primary">
-                      +{dayBookings.length - 3} neste dia — ver todas
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
-    </View>
+            {initials(booking.professionalName)}
+          </Text>
+        </View>
+      </View>
+    </Pressable>
   );
+}
+
+/** "14 de dez. de 2026" — o "10 Mar, 23" da foto em pt-BR. */
+function dateLabel(day: DayKey): string {
+  const { year, month, day: dayOfMonth } = parseDayKey(day);
+  return `${dayOfMonth} de ${MONTH_SHORT[month - 1]}. de ${year}`;
+}
+
+/** Grade do mês do dia: semanas completas (seg–dom) cobrindo o mês. */
+function monthGrid(day: DayKey): DayKey[] {
+  const { year, month } = parseDayKey(day);
+  const first = `${year}-${String(month).padStart(2, "0")}-01`;
+  const nextMonth =
+    month === 12
+      ? `${year + 1}-01-01`
+      : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const last = addDays(nextMonth, -1);
+  const start = startOfWeek(first);
+  const end = addDays(startOfWeek(last), 6);
+  const days: DayKey[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  return days;
+}
+
+function chunkWeeks(grid: DayKey[]): DayKey[][] {
+  const rows: DayKey[][] = [];
+  for (let i = 0; i < grid.length; i += 7) rows.push(grid.slice(i, i + 7));
+  return rows;
+}
+
+/** Mesmo dia no mês vizinho, limitado ao último dia do mês de destino. */
+function addMonths(day: DayKey, amount: number): DayKey {
+  const { year, month, day: dayOfMonth } = parseDayKey(day);
+  const total = year * 12 + (month - 1) + amount;
+  const targetYear = Math.floor(total / 12);
+  const targetMonth = (total % 12) + 1;
+  const firstOfNext =
+    targetMonth === 12
+      ? `${targetYear + 1}-01-01`
+      : `${targetYear}-${String(targetMonth + 1).padStart(2, "0")}-01`;
+  const lastDay = Number(addDays(firstOfNext, -1).slice(8, 10));
+  const clamped = Math.min(dayOfMonth, lastDay);
+  return `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(clamped).padStart(2, "0")}`;
+}
+
+/** Até 3 pontinhos: cores das salas com reserva no dia (+ terracota se há bloqueio). */
+function dayDots(
+  bookings: BookingDetailed[],
+  blocks: BlockDetailed[],
+  day: DayKey,
+  colors: ThemeColors,
+): string[] {
+  const dots: string[] = [];
+  for (const booking of bookingsOnDay(bookings, day)) {
+    const color = roomColor(booking.roomColor, colors);
+    if (!dots.includes(color)) dots.push(color);
+    if (dots.length === 3) return dots;
+  }
+  if (blocksOnDay(blocks, day).length > 0 && dots.length < 3) {
+    dots.push(colors.accent);
+  }
+  return dots;
+}
+
+/** Cor da sala vinda do banco; sem cor válida, a primária do tema. */
+function roomColor(color: string | null, colors: ThemeColors): string {
+  return color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : colors.primary;
+}
+
+/** Versão pastel da cor da sala para o card da linha do tempo. */
+function pastel(hex: string, scheme: "light" | "dark"): string {
+  return `${hex}${scheme === "dark" ? "38" : "24"}`;
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const first = parts[0][0] ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
+  return `${first}${last}`.toUpperCase();
 }
