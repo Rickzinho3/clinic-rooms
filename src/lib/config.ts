@@ -34,4 +34,4 @@ export const DEFAULT_SESSION_MINUTES = 50;
 
 export const APP_NAME = "Entre Salas";
 export const APP_TAGLINE = "A agenda das salas, sem conflito.";
-export const APP_VERSION = "0.12.1";
+export const APP_VERSION = "0.13.0";

@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -9,6 +10,7 @@ import {
   Text,
   useColorScheme,
   View,
+  type ViewInstance,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -24,17 +26,21 @@ import {
   MessageGroup,
   MessageHeader,
 } from "../src/components/message";
+import { Menu, MenuContent, MenuItem } from "../src/components/menu";
 import { MessageBubble } from "../src/components/message-bubble";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { PromptInput } from "../src/components/prompt-input";
 import { toast } from "../src/components/toast";
 import { useAuth } from "../src/lib/auth";
 import {
+  deleteChatMessage,
   ensureDirectChat,
   ensureTeamChat,
+  fetchChatMessage,
   fetchChatMessages,
   fetchChatPeople,
   markChatRead,
+  quotedFromMessage,
   sendChatMessage,
   subscribeChatMessages,
   traduzErroChat,
@@ -49,9 +55,11 @@ import { palette } from "../src/lib/theme";
  * Chat da equipe (0.11.0): conversa da equipe + conversas diretas com
  * cada profissional, em tempo real (Supabase Realtime), com os
  * componentes beUI Native message / message-bubble / prompt-input.
- * Preparado para o futuro pedido de troca pelo chat (o prompt-input
- * ganha a ação e a mensagem kind 'troca' carrega o pedido) — ainda
- * não implementado, então nenhuma ação falsa aparece aqui.
+ * Segurar numa mensagem abre o menu flutuante do beUI (copiar, citar
+ * e, nas próprias, deletar); arrastar a bolha também cita (onReply
+ * do message-bubble). Apagar é soft delete: vira "Mensagem apagada"
+ * para todas, ao vivo. Preparado para o futuro pedido de troca pelo
+ * chat (kind 'troca') — ainda não implementado, nenhuma ação falsa.
  */
 type Target = { kind: "equipe" } | { kind: "direta"; person: ChatPerson };
 
@@ -78,6 +86,15 @@ export default function Chat() {
   const nearBottom = useRef(true);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  // Citação em andamento (barra acima do prompt-input) e destaque da
+  // mensagem original ao tocar numa citação.
+  const [replyingTo, setReplyingTo] = useState<ChatMessageDetailed | null>(
+    null,
+  );
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const rowY = useRef(new Map<string, number>());
+  const groupY = useRef(0);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const myId = profile?.id ?? session?.user.id;
 
@@ -89,6 +106,9 @@ export default function Chat() {
       setConversationId(null);
       setMessages([]);
       setHasOlder(false);
+      setReplyingTo(null);
+      setHighlightedId(null);
+      rowY.current.clear();
       nearBottom.current = true;
       try {
         const id =
@@ -144,14 +164,22 @@ export default function Chat() {
         setMessages((current) => {
           if (current.some((m) => m.id === message.id)) return current;
           const person = peopleById.current.get(message.sender_id);
+          const quotedOriginal = message.reply_to_id
+            ? current.find((m) => m.id === message.reply_to_id)
+            : undefined;
           const detailed: ChatMessageDetailed = {
             ...message,
+            reply_to_id: message.reply_to_id ?? null,
+            deleted_at: message.deleted_at ?? null,
             senderName:
               person?.display_name ??
               (message.sender_id === myId
                 ? (profile?.display_name ?? "Você")
                 : "Profissional"),
             senderAvatarPath: person?.avatar_path ?? null,
+            quoted: quotedOriginal
+              ? quotedFromMessage(quotedOriginal)
+              : null,
           };
           // Insere na posição certa: evento atrasado não vai pro fim.
           const next = [...current, detailed].sort(
@@ -161,20 +189,38 @@ export default function Chat() {
           );
           return next;
         });
+        if (message.reply_to_id) {
+          // Citada fora do carregado: busca o resumo e completa a bolha.
+          void fetchChatMessage(message.id)
+            .then((full) => {
+              if (!full?.quoted) return;
+              setMessages((current) =>
+                current.map((m) =>
+                  m.id === message.id && !m.quoted
+                    ? { ...m, quoted: full.quoted }
+                    : m,
+                ),
+              );
+            })
+            .catch(() => {});
+        }
         if (myId && message.sender_id !== myId) {
           void markChatRead(conversationId, myId, message.created_at);
         }
       },
       () => {
         // Socket (re)conectou: recarrega e funde sem duplicar, cobrindo
-        // o que chegou enquanto estava fora.
+        // o que chegou (ou foi apagado) enquanto estava fora.
         void fetchChatMessages(conversationId)
           .then((loaded) => {
             setMessages((current) => {
+              const loadedById = new Map(loaded.map((m) => [m.id, m]));
+              const merged = current.map((m) => loadedById.get(m.id) ?? m);
               const known = new Set(current.map((m) => m.id));
               const fresh = loaded.filter((m) => !known.has(m.id));
-              if (fresh.length === 0) return current;
-              return [...current, ...fresh].sort(
+              if (fresh.length === 0 && merged.every((m, i) => m === current[i]))
+                return current;
+              return [...merged, ...fresh].sort(
                 (a, b) =>
                   a.created_at.localeCompare(b.created_at) ||
                   a.id.localeCompare(b.id),
@@ -182,6 +228,36 @@ export default function Chat() {
             });
           })
           .catch(() => {});
+      },
+      (updated) => {
+        // Apagar chega como UPDATE: a bolha vira "Mensagem apagada" e
+        // quem citou essa mensagem passa a mostrar o mesmo.
+        setMessages((current) =>
+          current.map((m) => {
+            let next = m;
+            if (m.id === updated.id) {
+              next = {
+                ...next,
+                body: updated.deleted_at ? null : updated.body,
+                deleted_at: updated.deleted_at ?? null,
+              };
+            }
+            if (m.quoted?.id === updated.id && updated.deleted_at) {
+              next = {
+                ...next,
+                quoted: {
+                  ...m.quoted,
+                  body: null,
+                  deleted_at: updated.deleted_at,
+                },
+              };
+            }
+            return next;
+          }),
+        );
+        setReplyingTo((current) =>
+          current?.id === updated.id && updated.deleted_at ? null : current,
+        );
       },
     );
     return unsubscribe;
@@ -203,14 +279,29 @@ export default function Chat() {
   if (!session) return <Redirect href="/(auth)/login" />;
 
   async function onSend(text: string) {
-    if (!conversationId || !myId || sending) return;
+    if (!conversationId || !myId || sending || !text.trim()) return;
+    const quoting = replyingTo;
     setSending(true);
     try {
-      const sent = await sendChatMessage(conversationId, myId, text);
+      const sent = await sendChatMessage(
+        conversationId,
+        myId,
+        text,
+        quoting?.id ?? null,
+      );
+      const complete =
+        sent.quoted || !quoting
+          ? sent
+          : { ...sent, quoted: quotedFromMessage(quoting) };
       setMessages((current) =>
-        current.some((m) => m.id === sent.id) ? current : [...current, sent],
+        current.some((m) => m.id === complete.id)
+          ? current
+          : [...current, complete],
       );
       nearBottom.current = true;
+      setReplyingTo((current) =>
+        current?.id === quoting?.id ? null : current,
+      );
       // Só limpa se ela não digitou outra coisa enquanto enviava.
       setDraft((current) => (current.trim() === text.trim() ? "" : current));
     } catch (e) {
@@ -219,6 +310,67 @@ export default function Chat() {
     } finally {
       setSending(false);
     }
+  }
+
+  async function copyMessage(message: ChatMessageDetailed) {
+    if (!message.body) return;
+    try {
+      await Clipboard.setStringAsync(message.body);
+      toast("Mensagem copiada", { status: "success" });
+    } catch {
+      toast("Não deu para copiar a mensagem", { status: "error" });
+    }
+  }
+
+  function startReply(message: ChatMessageDetailed) {
+    if (message.deleted_at) return;
+    setReplyingTo(message);
+  }
+
+  async function deleteMessage(message: ChatMessageDetailed) {
+    try {
+      const deletedAt = await deleteChatMessage(message.id);
+      setMessages((current) =>
+        current.map((m) => {
+          let next = m;
+          if (m.id === message.id) {
+            next = { ...next, body: null, deleted_at: deletedAt };
+          }
+          if (m.quoted?.id === message.id) {
+            next = {
+              ...next,
+              quoted: { ...m.quoted, body: null, deleted_at: deletedAt },
+            };
+          }
+          return next;
+        }),
+      );
+      setReplyingTo((current) =>
+        current?.id === message.id ? null : current,
+      );
+      toast("Mensagem apagada", { status: "info" });
+    } catch (e) {
+      toast(traduzErroChat(e), { status: "error" });
+    }
+  }
+
+  function goToQuoted(quotedId: string) {
+    const y = rowY.current.get(quotedId);
+    if (y === undefined) {
+      toast("A mensagem original não está carregada aqui", {
+        description: "Use “Mensagens anteriores” para carregá-la.",
+        status: "info",
+      });
+      return;
+    }
+    nearBottom.current = false;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, groupY.current + y - 120),
+      animated: true,
+    });
+    setHighlightedId(quotedId);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightedId(null), 1800);
   }
 
   async function loadOlder() {
@@ -390,51 +542,30 @@ export default function Chat() {
                   {loadingOlder ? "Carregando…" : "Mensagens anteriores"}
                 </Button>
               ) : null}
-            <MessageGroup spacing="default">
-              {messages.map((message) => {
-                const mine = message.sender_id === myId;
-                return (
-                  <Message
+            <View
+              onLayout={({ nativeEvent }) => {
+                groupY.current = nativeEvent.layout.y;
+              }}
+            >
+              <MessageGroup spacing="default">
+                {messages.map((message) => (
+                  <ChatMessageRow
                     key={message.id}
-                    from={mine ? "user" : "assistant"}
-                    animateIn
-                  >
-                    {mine ? null : (
-                      <MessageAvatar>
-                        <ProfileAvatar
-                          name={message.senderName}
-                          avatarPath={message.senderAvatarPath}
-                          size={28}
-                        />
-                      </MessageAvatar>
-                    )}
-                    <MessageContent>
-                      {mine || target.kind === "direta" ? null : (
-                        <MessageHeader>
-                          <Text className="text-[11px] font-semibold text-muted">
-                            {message.senderName}
-                          </Text>
-                        </MessageHeader>
-                      )}
-                      <MessageBubble variant={mine ? "solid" : "soft"}>
-                        {message.body ?? ""}
-                      </MessageBubble>
-                      <MessageFooter>
-                        <Text
-                          className="text-[11px] text-muted"
-                          style={{ fontVariant: ["tabular-nums"] }}
-                        >
-                          {dayKeyOf(new Date(message.created_at)) ===
-                          todayKey()
-                            ? formatTime(message.created_at)
-                            : `${formatDayMonth(dayKeyOf(new Date(message.created_at)))} · ${formatTime(message.created_at)}`}
-                        </Text>
-                      </MessageFooter>
-                    </MessageContent>
-                  </Message>
-                );
-              })}
-            </MessageGroup>
+                    message={message}
+                    mine={message.sender_id === myId}
+                    showSender={
+                      message.sender_id !== myId && target.kind !== "direta"
+                    }
+                    highlighted={highlightedId === message.id}
+                    onLayoutY={(y) => rowY.current.set(message.id, y)}
+                    onCopy={() => void copyMessage(message)}
+                    onReply={() => startReply(message)}
+                    onDelete={() => void deleteMessage(message)}
+                    onQuotePress={goToQuoted}
+                  />
+                ))}
+              </MessageGroup>
+            </View>
             </>
           )}
         </ScrollView>
@@ -443,6 +574,44 @@ export default function Chat() {
           className="px-4 pb-3 pt-1"
           style={{ flexGrow: 0, flexShrink: 0 }}
         >
+          {replyingTo ? (
+            <View
+              className="mb-2 flex-row items-center gap-2 rounded-2xl border border-border bg-surface py-2 pl-3 pr-1.5"
+              style={{ borderLeftWidth: 3, borderLeftColor: colors.primary }}
+            >
+              <MaterialSymbol
+                name="reply"
+                size={18}
+                color={colors.primary}
+              />
+              <View className="min-w-0 flex-1">
+                <Text
+                  className="text-[11px] font-semibold text-primary"
+                  numberOfLines={1}
+                >
+                  Respondendo a{" "}
+                  {replyingTo.sender_id === myId
+                    ? "você"
+                    : firstName(replyingTo.senderName)}
+                </Text>
+                <Text className="text-[13px] text-muted" numberOfLines={1}>
+                  {replyingTo.body ?? ""}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar citação"
+                onPress={() => setReplyingTo(null)}
+                className="h-9 w-9 items-center justify-center rounded-full active:opacity-70"
+              >
+                <MaterialSymbol
+                  name="close"
+                  size={18}
+                  color={colors.muted}
+                />
+              </Pressable>
+            </View>
+          ) : null}
           <PromptInput
             value={draft}
             onValueChange={setDraft}
@@ -461,6 +630,216 @@ export default function Chat() {
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Uma mensagem do chat: bolha beUI com menu flutuante ao segurar
+ * (copiar/citar/deletar), arrastar para citar, citação embutida
+ * acima do corpo e estado "Mensagem apagada".
+ */
+function ChatMessageRow({
+  message,
+  mine,
+  showSender,
+  highlighted,
+  onLayoutY,
+  onCopy,
+  onReply,
+  onDelete,
+  onQuotePress,
+}: {
+  message: ChatMessageDetailed;
+  mine: boolean;
+  showSender: boolean;
+  highlighted: boolean;
+  onLayoutY: (y: number) => void;
+  onCopy: () => void;
+  onReply: () => void;
+  onDelete: () => void;
+  onQuotePress: (quotedId: string) => void;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const [menuOpen, setMenuOpen] = useState(false);
+  const anchorRef = useRef<ViewInstance>(null);
+  const deleted = Boolean(message.deleted_at);
+  const quoted = message.quoted;
+
+  return (
+    <View
+      onLayout={({ nativeEvent }) => onLayoutY(nativeEvent.layout.y)}
+      style={{
+        marginHorizontal: -8,
+        paddingHorizontal: 8,
+        marginVertical: -6,
+        paddingVertical: 6,
+        borderRadius: 18,
+        backgroundColor: highlighted ? colors.primarySoft : "transparent",
+      }}
+    >
+      <Message from={mine ? "user" : "assistant"} animateIn>
+        {mine ? null : (
+          <MessageAvatar>
+            <ProfileAvatar
+              name={message.senderName}
+              avatarPath={message.senderAvatarPath}
+              size={28}
+            />
+          </MessageAvatar>
+        )}
+        <MessageContent>
+          {showSender ? (
+            <MessageHeader>
+              <Text className="text-[11px] font-semibold text-muted">
+                {message.senderName}
+              </Text>
+            </MessageHeader>
+          ) : null}
+          <Menu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            anchorRef={anchorRef}
+          >
+            <View ref={anchorRef} collapsable={false}>
+              <MessageBubble
+                variant={deleted ? "outline" : mine ? "solid" : "soft"}
+                onLongPress={
+                  deleted ? undefined : () => setMenuOpen(true)
+                }
+                onReply={deleted ? undefined : onReply}
+                accessibilityLabel={
+                  deleted
+                    ? "Mensagem apagada"
+                    : `Mensagem de ${message.senderName}`
+                }
+                accessibilityHint={
+                  deleted
+                    ? undefined
+                    : "Segure para copiar, citar ou deletar"
+                }
+              >
+                {quoted ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Citação de ${quoted.senderName}. Toque para ir à mensagem original`}
+                    onPress={() => onQuotePress(quoted.id)}
+                    onLongPress={
+                      deleted ? undefined : () => setMenuOpen(true)
+                    }
+                    style={{
+                      borderLeftWidth: 3,
+                      borderLeftColor: mine
+                        ? colors.onPrimary
+                        : colors.primary,
+                      backgroundColor: mine
+                        ? "rgba(255,255,255,0.18)"
+                        : colors.primarySoft,
+                      borderRadius: 10,
+                      paddingHorizontal: 8,
+                      paddingVertical: 5,
+                      marginBottom: 6,
+                    }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: "700",
+                        color: mine ? colors.onPrimary : colors.primary,
+                      }}
+                    >
+                      {quoted.senderName}
+                    </Text>
+                    <Text
+                      numberOfLines={2}
+                      style={{
+                        fontSize: 12.5,
+                        lineHeight: 17,
+                        fontStyle: quoted.deleted_at ? "italic" : "normal",
+                        color: mine ? colors.onPrimary : colors.muted,
+                      }}
+                    >
+                      {quoted.deleted_at
+                        ? "Mensagem apagada"
+                        : (quoted.body ?? "")}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {deleted ? (
+                  <View className="flex-row items-center gap-1.5">
+                    <MaterialSymbol
+                      name="block"
+                      size={15}
+                      color={colors.muted}
+                    />
+                    <Text
+                      className="text-sm italic text-muted"
+                      style={{ lineHeight: 24 }}
+                    >
+                      Mensagem apagada
+                    </Text>
+                  </View>
+                ) : (
+                  (message.body ?? "")
+                )}
+              </MessageBubble>
+            </View>
+            <MenuContent align={mine ? "end" : "start"} width={220}>
+              <MenuItem
+                icon={
+                  <MaterialSymbol
+                    name="content_copy"
+                    size={18}
+                    color={colors.muted}
+                  />
+                }
+                onSelect={onCopy}
+              >
+                Copiar
+              </MenuItem>
+              <MenuItem
+                icon={
+                  <MaterialSymbol
+                    name="reply"
+                    size={18}
+                    color={colors.muted}
+                  />
+                }
+                onSelect={onReply}
+              >
+                Citar
+              </MenuItem>
+              {mine ? (
+                <MenuItem
+                  destructive
+                  icon={
+                    <MaterialSymbol
+                      name="delete"
+                      size={18}
+                      color={colors.destructive}
+                    />
+                  }
+                  onSelect={onDelete}
+                >
+                  Deletar
+                </MenuItem>
+              ) : null}
+            </MenuContent>
+          </Menu>
+          <MessageFooter>
+            <Text
+              className="text-[11px] text-muted"
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
+              {dayKeyOf(new Date(message.created_at)) === todayKey()
+                ? formatTime(message.created_at)
+                : `${formatDayMonth(dayKeyOf(new Date(message.created_at)))} · ${formatTime(message.created_at)}`}
+            </Text>
+          </MessageFooter>
+        </MessageContent>
+      </Message>
+    </View>
   );
 }
 

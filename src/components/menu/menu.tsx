@@ -115,6 +115,12 @@ export type MenuProps = {
   onOpenChange?: (open: boolean) => void;
   /** Opens and closes without motion, independently of the system preference. */
   disableAnimation?: boolean;
+  /**
+   * Entre Salas: âncora externa (ex.: a bolha de uma mensagem do chat),
+   * para abrir o menu por long press sem o MenuTrigger de toque.
+   * O Menu mede essa view ao abrir, como mede o trigger.
+   */
+  anchorRef?: React.RefObject<ViewInstance | null>;
   children: ReactNode;
 };
 
@@ -128,6 +134,7 @@ export function Menu({
   defaultOpen = false,
   onOpenChange,
   disableAnimation = false,
+  anchorRef,
   children,
 }: MenuProps) {
   const reducedMotion = useReducedMotionPreference();
@@ -135,7 +142,8 @@ export function Menu({
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = controlledOpen ?? internalOpen;
   const [anchor, setAnchor] = useState<Frame | null>(null);
-  const triggerRef = useRef<ViewInstance>(null);
+  const internalTriggerRef = useRef<ViewInstance>(null);
+  const triggerRef = anchorRef ?? internalTriggerRef;
   const slots = useSharedValue<Slot[]>([]);
   const highlight = useSharedValue(-1);
   const entries = useRef(new Map<string, Entry>());
@@ -162,7 +170,7 @@ export function Menu({
         apply();
       }
     },
-    [controlledOpen, onOpenChange],
+    [controlledOpen, onOpenChange, triggerRef],
   );
 
   useEffect(() => {
@@ -185,12 +193,17 @@ export function Menu({
   }, []);
 
   // A controlled open without a measured trigger still needs its anchor.
+  // Entre Salas: remede a cada abertura — a âncora (bolha do chat) pode
+  // ter rolado desde a última vez que o menu abriu.
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open || anchor) return;
+    const justOpened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!open || (!justOpened && anchor)) return;
     triggerRef.current?.measureInWindow((x, y, width, height) =>
       setAnchor({ x, y, width, height }),
     );
-  }, [anchor, open]);
+  }, [anchor, open, triggerRef]);
 
   const register = useCallback(
     (id: string, entry: Entry | null) => {
@@ -253,6 +266,7 @@ export function Menu({
       selectAt,
       setOpen,
       slots,
+      triggerRef,
     ],
   );
 
