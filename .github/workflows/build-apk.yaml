@@ -111,13 +111,13 @@ jobs:
           else
             ORIGEM=android/app/build/outputs/apk/release/app-release.apk
           fi
-          cp "$ORIGEM" "entre-salas-${{ steps.versao.outputs.versao }}.apk"
-          ls -lh entre-salas-*.apk
+          cp "$ORIGEM" "superar-app-${{ steps.versao.outputs.versao }}.apk"
+          ls -lh superar-app-*.apk
 
       - name: Publicar artifact
         uses: actions/upload-artifact@v4
         with:
-          name: entre-salas-${{ steps.versao.outputs.versao }}-${{ inputs.build_type }}
-          path: entre-salas-${{ steps.versao.outputs.versao }}.apk
+          name: superar-app-${{ steps.versao.outputs.versao }}-${{ inputs.build_type }}
+          path: superar-app-${{ steps.versao.outputs.versao }}.apk
           if-no-files-found: error
           retention-days: 30
