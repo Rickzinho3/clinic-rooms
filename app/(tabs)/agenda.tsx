@@ -640,7 +640,7 @@ export default function Agenda() {
               accessibilityRole="button"
               accessibilityLabel="Nova reserva"
               onPress={newBooking}
-              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+              className="absolute right-0 top-[-215] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
             >
               <MaterialSymbol
                 name="add"
