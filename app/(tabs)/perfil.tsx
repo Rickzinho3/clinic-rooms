@@ -85,7 +85,7 @@ export default function Perfil() {
     </Screen>
   );
 }
-
+  
 function DisplayNameForm({
   initialName,
   onSaved,
