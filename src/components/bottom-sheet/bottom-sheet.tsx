@@ -448,7 +448,7 @@ export function BottomSheet({
   const raise = useDerivedValue(() => {
     const room = Math.max(0, windowHeight - height + y.value - topInset);
     return Math.min(lift.value, room);
-  }, [height, topInset, windowHeight]);
+  });
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: shown.value,
     transform: [{ translateY: y.value - raise.value }],

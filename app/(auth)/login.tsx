@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,11 +16,13 @@ import { Input } from "../../src/components/input";
 import { Logo } from "../../src/components/Logo";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
+import { palette } from "../../src/lib/theme";
 import { useAuth } from "../../src/lib/auth";
 import { APP_NAME, APP_TAGLINE, isSupabaseConfigured } from "../../src/lib/config";
 
 export default function Login() {
   const { session, signIn } = useAuth();
+  const colors = palette[useColorScheme() === "dark" ? "dark" : "light"];
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -46,7 +49,10 @@ export default function Login() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView
+      className="flex-1 bg-background"
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -57,10 +63,18 @@ export default function Login() {
         >
           <View className="items-center">
             <Logo size={76} />
-            <Text className="mt-4 text-3xl font-bold text-foreground">
+            <Text
+              className="mt-4 text-3xl font-bold text-foreground"
+              style={{ marginTop: 16, fontSize: 30, fontWeight: "700", color: colors.foreground }}
+            >
               {APP_NAME}
             </Text>
-            <Text className="mt-1 text-sm text-muted">{APP_TAGLINE}</Text>
+            <Text
+              className="mt-1 text-sm text-muted"
+              style={{ marginTop: 4, fontSize: 14, color: colors.muted }}
+            >
+              {APP_TAGLINE}
+            </Text>
           </View>
 
           <View className="mt-10 gap-4">

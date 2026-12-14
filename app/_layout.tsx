@@ -8,7 +8,6 @@ import {
 } from "@expo-google-fonts/material-symbols-rounded/400Regular_Filled";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useColorScheme, View } from "react-native";
@@ -20,10 +19,10 @@ import { Toaster } from "../src/components/toast";
 import { AuthProvider } from "../src/lib/auth";
 import { palette } from "../src/lib/theme";
 
-// Segura a splash nativa só até o primeiro render de verdade (BootScreen ou
-// app). Se qualquer coisa aqui falhar, o catch garante que a splash não fica
-// presa na tela — era o sintoma da "tela verde integral" no Expo Go.
-SplashScreen.preventAutoHideAsync().catch(() => {});
+// NÃO chamar preventAutoHideAsync: no Expo Go a splash pode ficar presa
+// cobrindo o app inteiro (tela verde integral) mesmo com o JS rodando
+// atrás dela. A splash sai sozinha no primeiro render e quem aparece é a
+// BootScreen/login — o boot nunca depende de hideAsync.
 
 /** Tempo máximo esperando a fonte de ícones antes de abrir o app mesmo assim. */
 const FONT_TIMEOUT_MS = 4000;
@@ -46,21 +45,6 @@ export default function RootLayout() {
   // abre. Sem a fonte, os ícones aparecem como texto — feio, mas utilizável
   // e diagnosticável, em vez de uma tela travada para sempre.
   const ready = fontsLoaded || Boolean(fontError) || fontTimedOut;
-
-  useEffect(() => {
-    if (ready) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [ready]);
-
-  // Mesmo enquanto a fonte carrega, a splash sai e quem aparece é a
-  // BootScreen (areia/escuro, com logo e spinner).
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      SplashScreen.hideAsync().catch(() => {});
-    }, 600);
-    return () => clearTimeout(timer);
-  }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

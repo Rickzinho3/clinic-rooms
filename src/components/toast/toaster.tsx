@@ -258,6 +258,11 @@ export function Toaster({
     </View>
   );
 
+  // Sem toasts, nada monta: uma camada absoluteFill com elevation sobre o
+  // app inteiro no boot é risco de cobrir a tela (sintoma de tela vazia no
+  // Expo Go/Android) sem nenhum benefício. Monta no primeiro toast.
+  if (items.length === 0) return null;
+
   // On iOS native tabs and modals draw above React Native views, so toasts
   // get their own layer on the window. Touches outside a toast pass through.
   // It mounts with the first toast, once the app's window is up, and then

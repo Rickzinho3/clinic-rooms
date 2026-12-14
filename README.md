@@ -52,7 +52,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.2.0**.
+Versão atual: **0.2.1**.
 
 ## Stack
 
@@ -85,6 +85,19 @@ preencha; as variáveis `EXPO_PUBLIC_SUPABASE_URL` /
 
 > ⚠️ A chave secreta (`service_role` / secret key) **nunca** entra no app,
 > no repo ou em conversa. Ela ignora o RLS.
+
+### Se o app abrir numa tela vazia/verde no Expo Go
+
+1. **Atualize o Expo Go** na loja do celular. O projeto usa o **Expo SDK
+   58**; um Expo Go de SDK anterior pode não abrir o app e ficar numa tela
+   parada sem erro no terminal. Para conferir a versão/SDKs suportados:
+   Expo Go → aba **Profile** (ou Settings) → versão do app.
+2. Depois de `git pull`, rode **`npm install`** de novo (dependências novas
+   não entram sozinhas) e suba com cache limpo: **`npx expo start -c`**.
+3. Feche o projeto no Expo Go e reabra pelo QR code. O esperado é ver a
+   tela de abertura (logo + "Carregando…") por instantes e depois o login.
+   Se os ícones aparecerem como texto (ex.: `calendar_month`), a fonte de
+   ícones não carregou — o app continua utilizável; avise para investigar.
 
 Verificações:
 
