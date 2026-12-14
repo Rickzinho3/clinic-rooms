@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Entre Salas">
+  <title>Entre Salas</title>
+  <!-- Dois arcos/portas sobrepostos: a passagem entre salas.
+       A haste comum + travessões formam um "E" sutil. -->
+  <rect width="96" height="96" rx="24" fill="#0E7C6B"/>
+  <path d="M52 78 V38 a14 14 0 0 1 28 0 V78 h-9 V38 a5 5 0 0 0 -10 0 V78 Z" fill="#D96C4A"/>
+  <path d="M18 78 V34 a14 14 0 0 1 28 0 V78 h-9 V34 a5 5 0 0 0 -10 0 V78 Z" fill="#FAF6F0"/>
+  <rect x="18" y="48" width="19" height="6" rx="3" fill="#FAF6F0"/>
+  <rect x="18" y="60" width="15" height="6" rx="3" fill="#FAF6F0"/>
+</svg>

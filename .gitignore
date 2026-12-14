@@ -1,0 +1,28 @@
+# dependências
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# ambiente (nunca commitar .env real)
+.env
+.env*.local
+
+# builds nativos gerados (projeto managed / Expo Go)
+android/
+ios/
+
+# sistema e editores
+.DS_Store
+*.log
+.vscode/
+.idea/
+
+# ícones PNG gerados localmente a partir de assets/logo.svg
+assets/icon.png
+assets/adaptive-icon.png
+assets/splash-icon.png
+assets/favicon.png

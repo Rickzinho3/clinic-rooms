@@ -1,0 +1,58 @@
+/* Entre Salas — tokens da identidade (docs/identidade.md).
+   Primária verde-petróleo #0E7C6B, acento terracota #D96C4A,
+   fundo areia #FAF6F0 (claro) / #101613 (escuro). */
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #faf6f0;
+      --color-surface: #fffdf9;
+      --color-surface-muted: #f1e9dd;
+      --color-foreground: #1c2a26;
+      --color-muted: #54665f;
+      --color-border: rgb(28 42 38 / 0.1);
+      --color-border-strong: rgb(28 42 38 / 0.22);
+      --color-primary: #0e7c6b;
+      --color-on-primary: #ffffff;
+      --color-primary-soft: #dcefe9;
+      --color-accent: #d96c4a;
+      --color-accent-strong: #a8431f;
+      --color-on-accent: #ffffff;
+      --color-destructive: #b3261e;
+      --color-success: #0e7c6b;
+      --color-warning: #9a6206;
+    }
+  }
+
+  :root {
+    @variant dark {
+      --color-background: #101613;
+      --color-surface: #1a211e;
+      --color-surface-muted: #232c28;
+      --color-foreground: #eef3f0;
+      --color-muted: #a7b8b1;
+      --color-border: rgb(238 243 240 / 0.1);
+      --color-border-strong: rgb(238 243 240 / 0.24);
+      --color-primary: #3ec6ae;
+      --color-on-primary: #05231c;
+      --color-primary-soft: #17332c;
+      --color-accent: #f08a63;
+      --color-accent-strong: #f5a583;
+      --color-on-accent: #2b1206;
+      --color-destructive: #f28b82;
+      --color-success: #3ec6ae;
+      --color-warning: #f2c14e;
+    }
+  }
+
+  :root {
+    @variant ios {
+      --font-mono: Menlo;
+    }
+  }
+
+  :root {
+    @variant android {
+      --font-mono: monospace;
+    }
+  }
+}

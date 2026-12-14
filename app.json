@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Entre Salas",
+    "slug": "entre-salas",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "entre-salas",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "br.com.entresalas.app"
+    },
+    "android": {
+      "package": "br.com.entresalas.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0E7C6B"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": ["expo-router", "expo-font"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
