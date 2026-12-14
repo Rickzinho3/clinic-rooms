@@ -73,8 +73,11 @@ O que já existe:
   da dock, que morfa para cima revelando os módulos do app (Nova reserva,
   Chat, abas e Administração para a admin). Estrutura preparada para o
   futuro pedido de troca pelo chat — ainda não implementado. **Requer a
-  migration** `supabase/migrations/20261214101500_chat.sql` rodada no
-  SQL Editor do Supabase; sem ela, o chat mostra o aviso honesto.
+  migrations** `supabase/migrations/20261214101500_chat.sql` e
+  `supabase/migrations/20261214113000_chat_correcoes.sql` (nesta ordem)
+  rodadas no SQL Editor do Supabase; sem elas, o chat mostra o aviso
+  honesto. Auditoria 0.12.1: input fixo embaixo, troca de conversa sem
+  corrida, histórico paginado e RLS fechada por coluna.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

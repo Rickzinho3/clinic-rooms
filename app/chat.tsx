@@ -42,7 +42,7 @@ import {
   type ChatPerson,
 } from "../src/lib/chat";
 import { isSupabaseConfigured } from "../src/lib/config";
-import { formatTime } from "../src/lib/dates";
+import { formatDayMonth, formatTime, todayKey, dayKeyOf } from "../src/lib/dates";
 import { palette } from "../src/lib/theme";
 
 /**
@@ -71,28 +71,44 @@ export default function Chat() {
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const peopleById = useRef(new Map<string, ChatPerson>());
+  // Corrida ao trocar de conversa rápido: só a abertura mais recente vale,
+  // senão uma resposta atrasada troca as mensagens (e o destino do envio)
+  // por baixo do chip selecionado.
+  const openSeq = useRef(0);
+  const nearBottom = useRef(true);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   const myId = profile?.id ?? session?.user.id;
 
   const openConversation = useCallback(
     async (next: Target) => {
+      const seq = ++openSeq.current;
       setLoadingChat(true);
       setError(null);
+      setConversationId(null);
+      setMessages([]);
+      setHasOlder(false);
+      nearBottom.current = true;
       try {
         const id =
           next.kind === "equipe"
             ? await ensureTeamChat()
             : await ensureDirectChat(next.person.id);
         const loaded = await fetchChatMessages(id);
+        if (seq !== openSeq.current) return;
         setConversationId(id);
         setMessages(loaded);
-        if (myId) void markChatRead(id, myId);
+        setHasOlder(loaded.length >= 200);
+        const last = loaded[loaded.length - 1];
+        if (myId && last) void markChatRead(id, myId, last.created_at);
       } catch (e) {
+        if (seq !== openSeq.current) return;
         setConversationId(null);
         setMessages([]);
         setError(traduzErroChat(e));
       } finally {
-        setLoadingChat(false);
+        if (seq === openSeq.current) setLoadingChat(false);
       }
     },
     [myId],
@@ -116,36 +132,65 @@ export default function Chat() {
     return () => {
       active = false;
     };
-    // Só na abertura da tela.
+    // Só na abertura da tela (e se a conta trocar).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Boolean(session)]);
+  }, [session?.user.id]);
 
   useEffect(() => {
     if (!conversationId) return;
-    const unsubscribe = subscribeChatMessages(conversationId, (message) => {
-      setMessages((current) => {
-        if (current.some((m) => m.id === message.id)) return current;
-        return [
-          ...current,
-          {
+    const unsubscribe = subscribeChatMessages(
+      conversationId,
+      (message) => {
+        setMessages((current) => {
+          if (current.some((m) => m.id === message.id)) return current;
+          const person = peopleById.current.get(message.sender_id);
+          const detailed: ChatMessageDetailed = {
             ...message,
             senderName:
-              peopleById.current.get(message.sender_id)?.display_name ??
-              "Profissional",
-            senderAvatarPath:
-              peopleById.current.get(message.sender_id)?.avatar_path ??
-              null,
-          },
-        ];
-      });
-      if (myId && message.sender_id !== myId) {
-        void markChatRead(conversationId, myId);
-      }
-    });
+              person?.display_name ??
+              (message.sender_id === myId
+                ? (profile?.display_name ?? "Você")
+                : "Profissional"),
+            senderAvatarPath: person?.avatar_path ?? null,
+          };
+          // Insere na posição certa: evento atrasado não vai pro fim.
+          const next = [...current, detailed].sort(
+            (a, b) =>
+              a.created_at.localeCompare(b.created_at) ||
+              a.id.localeCompare(b.id),
+          );
+          return next;
+        });
+        if (myId && message.sender_id !== myId) {
+          void markChatRead(conversationId, myId, message.created_at);
+        }
+      },
+      () => {
+        // Socket (re)conectou: recarrega e funde sem duplicar, cobrindo
+        // o que chegou enquanto estava fora.
+        void fetchChatMessages(conversationId)
+          .then((loaded) => {
+            setMessages((current) => {
+              const known = new Set(current.map((m) => m.id));
+              const fresh = loaded.filter((m) => !known.has(m.id));
+              if (fresh.length === 0) return current;
+              return [...current, ...fresh].sort(
+                (a, b) =>
+                  a.created_at.localeCompare(b.created_at) ||
+                  a.id.localeCompare(b.id),
+              );
+            });
+          })
+          .catch(() => {});
+      },
+    );
     return unsubscribe;
+    // profile só para o nome de reserva da própria mensagem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, myId]);
 
   useEffect(() => {
+    if (!nearBottom.current) return;
     const timer = setTimeout(
       () => scrollRef.current?.scrollToEnd({ animated: true }),
       60,
@@ -165,12 +210,36 @@ export default function Chat() {
       setMessages((current) =>
         current.some((m) => m.id === sent.id) ? current : [...current, sent],
       );
-      setDraft("");
+      nearBottom.current = true;
+      // Só limpa se ela não digitou outra coisa enquanto enviava.
+      setDraft((current) => (current.trim() === text.trim() ? "" : current));
     } catch (e) {
-      setDraft(text);
+      setDraft((current) => (current.trim() ? current : text));
       toast(traduzErroChat(e), { status: "error" });
     } finally {
       setSending(false);
+    }
+  }
+
+  async function loadOlder() {
+    if (!conversationId || loadingOlder || messages.length === 0) return;
+    setLoadingOlder(true);
+    nearBottom.current = false;
+    try {
+      const oldest = messages[0];
+      const older = await fetchChatMessages(conversationId, 200, {
+        created_at: oldest.created_at,
+        id: oldest.id,
+      });
+      setHasOlder(older.length >= 200);
+      setMessages((current) => {
+        const known = new Set(current.map((m) => m.id));
+        return [...older.filter((m) => !known.has(m.id)), ...current];
+      });
+    } catch (e) {
+      toast(traduzErroChat(e), { status: "error" });
+    } finally {
+      setLoadingOlder(false);
     }
   }
 
@@ -185,10 +254,12 @@ export default function Chat() {
   return (
     <SafeAreaView
       className="flex-1 bg-background"
+      style={{ flex: 1, backgroundColor: colors.background }}
       edges={["top", "bottom"]}
     >
       <KeyboardAvoidingView
         className="flex-1"
+        style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         {/* Cabeçalho no padrão do app: voltar flutuante, título centralizado. */}
@@ -222,7 +293,8 @@ export default function Chat() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          className="mt-5 max-h-[52px] flex-none"
+          style={{ flexGrow: 0, flexShrink: 0, height: 52 }}
+          className="mt-5"
           contentContainerClassName="gap-2 px-5"
           keyboardShouldPersistTaps="handled"
         >
@@ -249,11 +321,24 @@ export default function Chat() {
         <ScrollView
           ref={scrollRef}
           className="flex-1"
+          style={{ flex: 1, minHeight: 0 }}
           contentContainerClassName="px-5 py-5"
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() =>
-            scrollRef.current?.scrollToEnd({ animated: false })
-          }
+          onScroll={({ nativeEvent }) => {
+            const { contentOffset, contentSize, layoutMeasurement } =
+              nativeEvent;
+            nearBottom.current =
+              contentSize.height - contentOffset.y - layoutMeasurement.height <
+              120;
+          }}
+          scrollEventThrottle={64}
+          onContentSizeChange={() => {
+            // Só acompanha o fim quem já estava no fim; quem subiu pra
+            // ler o histórico não é puxado de volta a cada mensagem.
+            if (nearBottom.current) {
+              scrollRef.current?.scrollToEnd({ animated: false });
+            }
+          }}
         >
           {loadingChat ? (
             <Text className="text-center text-sm text-muted">
@@ -263,7 +348,11 @@ export default function Chat() {
             <View className="gap-3">
               <EmptyState
                 icon="forum"
-                title="Chat ainda não ativado"
+                title={
+                  error.includes("migration")
+                    ? "Chat ainda não ativado"
+                    : "Não deu para abrir a conversa"
+                }
                 description={error}
               />
               <Button
@@ -289,6 +378,18 @@ export default function Chat() {
               }
             />
           ) : (
+            <>
+              {hasOlder ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mb-3 self-center"
+                  disabled={loadingOlder}
+                  onPress={() => void loadOlder()}
+                >
+                  {loadingOlder ? "Carregando…" : "Mensagens anteriores"}
+                </Button>
+              ) : null}
             <MessageGroup spacing="default">
               {messages.map((message) => {
                 const mine = message.sender_id === myId;
@@ -323,7 +424,10 @@ export default function Chat() {
                           className="text-[11px] text-muted"
                           style={{ fontVariant: ["tabular-nums"] }}
                         >
-                          {formatTime(message.created_at)}
+                          {dayKeyOf(new Date(message.created_at)) ===
+                          todayKey()
+                            ? formatTime(message.created_at)
+                            : `${formatDayMonth(dayKeyOf(new Date(message.created_at)))} · ${formatTime(message.created_at)}`}
                         </Text>
                       </MessageFooter>
                     </MessageContent>
@@ -331,10 +435,14 @@ export default function Chat() {
                 );
               })}
             </MessageGroup>
+            </>
           )}
         </ScrollView>
 
-        <View className="px-4 pb-3 pt-1">
+        <View
+          className="px-4 pb-3 pt-1"
+          style={{ flexGrow: 0, flexShrink: 0 }}
+        >
           <PromptInput
             value={draft}
             onValueChange={setDraft}
