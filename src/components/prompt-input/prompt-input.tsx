@@ -38,8 +38,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../menu/menu";
-import { MaterialSymbol } from "../MaterialSymbol";
-import { Loader } from "../loader";
 
 export type PromptModel = {
   value: string;
@@ -449,17 +447,15 @@ export function PromptInput({
             reduce={reduce}
           >
             {item.value === "stop" ? (
-              // <StopGlyph size={12} color={onPrimary} />
-              <Loader variant="comet" />
+              <StopGlyph size={12} color={onPrimary} />
             ) : item.value === "voice" ? (
               <MicGlyph size={20} color={foreground} strokeWidth={1.8} />
             ) : (
-              // <ArrowUpGlyph
-              //   size={18}
-              //   color={canSubmit ? onPrimary : muted}
-              //   strokeWidth={2.25}
-              // />
-              <MaterialSymbol name="send"/>
+              <ArrowUpGlyph
+                size={18}
+                color={canSubmit ? onPrimary : muted}
+                strokeWidth={2.25}
+              />
             )}
           </SwapIcon>
         ))}

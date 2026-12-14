@@ -275,7 +275,7 @@ export function MessageBubble({
         ghost ? styles.ghost : [styles.bubble, radii],
         align === "end" ? styles.end : styles.start,
       ]}
-      className={ghost ? contentClassName : `px-3.5 py-2.5 min-w-200 ${contentClassName}`}
+      className={ghost ? contentClassName : `px-3.5 py-2.5 ${contentClassName}`}
     >
       {ghost ? null : (
         <Animated.View

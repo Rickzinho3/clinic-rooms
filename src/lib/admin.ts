@@ -1,12 +1,13 @@
 import { supabase } from "./supabase";
-import type {
-  Profile,
-  ProfileStatus,
-  Room,
-  RoomBlock,
-  RoomType,
-  RoomTypeCompatibility,
-  UserRole,
+import {
+  isAdminRole,
+  type Profile,
+  type ProfileStatus,
+  type Room,
+  type RoomBlock,
+  type RoomType,
+  type RoomTypeCompatibility,
+  type UserRole,
 } from "./types";
 
 /**
@@ -510,7 +511,7 @@ export interface ProfileInput {
 /**
  * Proteções de papel/status, conferidas na UI antes de salvar:
  * - ninguém se rebaixa nem se desativa (evita se trancar para fora);
- * - o sistema nunca fica sem admin ativa.
+ * - o sistema nunca fica sem administração ativa (admin ou desenvolvedor).
  * Devolve a explicação em pt-BR, ou null se a mudança pode ir.
  */
 export function validateProfileChange(
@@ -523,7 +524,7 @@ export function validateProfileChange(
   if (!target) return "Este perfil não foi encontrado. Volte à lista e confira.";
 
   if (targetId === currentUserId) {
-    if (next.role !== "admin") {
+    if (isAdminRole(target.role) && !isAdminRole(next.role)) {
       return "Você não pode tirar o próprio papel de administração. Peça para outra administração fazer isso, se houver.";
     }
     if (next.status !== "ativo") {
@@ -533,12 +534,12 @@ export function validateProfileChange(
   }
 
   const losesAdmin =
-    target.role === "admin" &&
+    isAdminRole(target.role) &&
     target.status === "ativo" &&
-    (next.role !== "admin" || next.status !== "ativo");
+    (!isAdminRole(next.role) || next.status !== "ativo");
   if (losesAdmin) {
     const otherActiveAdmins = profiles.filter(
-      (p) => p.id !== targetId && p.role === "admin" && p.status === "ativo",
+      (p) => p.id !== targetId && isAdminRole(p.role) && p.status === "ativo",
     ).length;
     if (otherActiveAdmins === 0) {
       return "Esta é a única administração ativa. Promova outra pessoa a administração antes de rebaixar ou desativar esta conta.";
@@ -557,7 +558,7 @@ export interface NewProfessionalInput {
 
 /**
  * Cadastra uma profissional pelo app, via Edge Function
- * `criar-profissional`: o servidor confere que quem chama é admin ativa,
+ * `criar-profissional`: o servidor confere que quem chama é administração ativa,
  * cria a conta no Auth (e-mail já confirmado) e o trigger cria o perfil.
  * Sem a função implantada, o erro diz exatamente o passo que falta.
  */

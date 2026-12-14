@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.20.2",
+    "version": "0.22.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",

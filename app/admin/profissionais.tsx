@@ -5,13 +5,12 @@ import { AdminGate, InfoCard } from "../../src/components/admin/admin-ui";
 import { ErrorCard, SkeletonCards } from "../../src/components/agenda-ui";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
+import { GradientName } from "../../src/components/GradientName";
 import { GroupedCard, GroupedRow, SectionLabel } from "../../src/components/grouped";
 import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
 import { useAdminData } from "../../src/hooks/use-admin-data";
-import type { Profile } from "../../src/lib/types";
-
-const DEV_EMAIL = 'henriqueferreiraaf56@gmail.com';
+import { roleLabel, type Profile } from "../../src/lib/types";
 
 /**
  * Administração → Profissionais: perfis existentes, com papel e status
@@ -57,12 +56,15 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
           <GroupedCard>
             {data.profiles.map((profile) => {
               const isSelf = profile.id === currentUser.id;
-              const papel = profile.role === "admin" ? "Administração" : "Profissional";
+              const papel = roleLabel(profile.role);
+              const isDeveloper = profile.role === "desenvolvedor";
               const detail = [
                 profile.email,
-                profile.futureBookings > 0
-                  ? `${profile.futureBookings} ${profile.futureBookings === 1 ? "reserva futura" : "reservas futuras"}`
-                  : null,                 
+                isDeveloper
+                  ? "Desenvolvedor"
+                  : profile.futureBookings > 0
+                    ? `${profile.futureBookings} ${profile.futureBookings === 1 ? "reserva futura" : "reservas futuras"}`
+                    : null,
               ]
                 .filter(Boolean)
                 .join("\n");
@@ -77,6 +79,14 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
                     />
                   }
                   label={`${profile.display_name}${isSelf ? " (você)" : ""}`}
+                  labelNode={
+                    isDeveloper ? (
+                      <GradientName
+                        name={profile.display_name}
+                        suffix={isSelf ? " (você)" : undefined}
+                      />
+                    ) : undefined
+                  }
                   detail={detail}
                   // value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
                   chevron

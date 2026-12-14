@@ -17,6 +17,7 @@ import {
   formatTime,
 } from "../lib/dates";
 import { palette } from "../lib/theme";
+import { isAdminRole } from "../lib/types";
 import {
   BottomSheet,
   BottomSheetHeader,
@@ -87,7 +88,7 @@ export function BookingDetailSheet({
   }, []);
 
   const isOwner = Boolean(profile && booking && booking.professional_id === profile.id);
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = isAdminRole(profile?.role);
   const isFuture = booking
     ? new Date(booking.starts_at).getTime() > nowMs
     : false;
@@ -337,9 +338,7 @@ export function BookingDetailSheet({
                 <View className="mt-5 gap-2">
                   <Button
                     size="lg"
-                    variant="destructive"
                     disabled={cancelling}
-                    className="w-full"
                     onPress={() => void handleCancel()}
                   >
                     {cancelling
@@ -353,7 +352,6 @@ export function BookingDetailSheet({
                   <Button
                     variant="ghost"
                     size="lg"
-                    className="w-full"
                     disabled={cancelling}
                     onPress={() => setConfirmingCancel(false)}
                   >

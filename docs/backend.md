@@ -19,7 +19,7 @@ Arquivo: `supabase/migrations/20261213230000_fundacao.sql`
 
 | Tabela | Para quê |
 |---|---|
-| `profiles` | Um perfil por conta do Auth: nome, e-mail, papel (`admin`/`profissional`), status (`ativo`/`inativo`) |
+| `profiles` | Um perfil por conta do Auth: nome, e-mail, papel (`desenvolvedor`/`admin`/`profissional`), status (`ativo`/`inativo`) |
 | `room_types` | Modalidades: Convencional, Lúdico infantil, Casal, Grupo (já semeadas) |
 | `rooms` | Salas físicas — **sem seed**, a admin cria as dela |
 | `room_type_compatibility` | Quais modalidades cada sala aceita |
@@ -92,7 +92,7 @@ A admin cadastra pelo app: **Configurações → Administração →
 Profissionais → Nova profissional** (nome, e-mail, papel e senha inicial).
 Quem cria a conta é a Edge Function `criar-profissional`
 (`supabase/functions/criar-profissional/index.ts`): ela valida o JWT de
-quem chama, confere no banco que é admin **ativa** e só então usa a chave
+quem chama, confere no banco que é administração **ativa** (admin ou desenvolvedor) e só então usa a chave
 secreta — que só existe no servidor do Supabase, nunca no celular. A conta
 nasce com e-mail confirmado e o trigger cria o perfil.
 
@@ -108,6 +108,23 @@ nasce com e-mail confirmado e o trigger cria o perfil.
 
 Sem a função implantada, o app avisa esse passo e nada é criado. O cadastro
 público continua desligado.
+
+## Cargo de desenvolvedor (0.22.0)
+
+`profiles.role` aceita `desenvolvedor`, `admin` e `profissional`.
+Desenvolvedor tem as mesmas permissões de administração: `is_admin()`
+aceita admin **ou** desenvolvedor ativo, e nenhuma policy muda. A conta
+`henriqueferreiraaf56@gmail.com` é a desenvolvedora (nome em gradiente
+índigo → rosé na lista de profissionais, com "Desenvolvedor" no lugar da
+contagem de reservas); a Bianca continua `admin`.
+
+Para aplicar: rode `supabase/migrations/20261214220000_cargo_desenvolvedor.sql`
+no SQL Editor (idempotente; promove a conta do Henrique e mostra a
+conferência no fim) e **reimplante a Edge Function `criar-profissional`**
+(colando o `index.ts` atualizado), para ela aceitar desenvolvedor ativo
+cadastrando profissionais. Cadastro novo continua nascendo profissional ou
+administração — desenvolvedor só por edição de perfil existente ou pela
+migration.
 
 ## Criar a conta da admin (painel)
 
@@ -132,8 +149,9 @@ cria o perfil automaticamente em `profiles`:
 - nome de exibição vem dos metadados do convite (`display_name`/`full_name`)
   ou, se não houver, da parte do e-mail antes do `@` — a pessoa pode trocar
   depois pelo app (RPC `update_my_display_name`);
-- a conta `biancavianarodrigues10@gmail.com` nasce com papel **admin**;
-  todas as outras nascem **profissional**;
+- a conta `henriqueferreiraaf56@gmail.com` nasce **desenvolvedor**, a
+  `biancavianarodrigues10@gmail.com` nasce **admin** e todas as outras
+  nascem **profissional**;
 - todo mundo nasce **ativo**. Para desligar alguém sem apagar o histórico, a
   admin muda o status para `inativo` (a pessoa perde acesso à agenda, mas as
   reservas antigas continuam registradas; cancele as futuras dela se for o

@@ -10,7 +10,12 @@ import {
   type AdminProfile,
 } from "../../lib/admin";
 import { useAuth } from "../../lib/auth";
-import type { Profile, ProfileStatus, UserRole } from "../../lib/types";
+import {
+  roleLabel,
+  type Profile,
+  type ProfileStatus,
+  type UserRole,
+} from "../../lib/types";
 import { Button } from "../button";
 import { UserCard } from "../grouped";
 import { Input } from "../input";
@@ -84,7 +89,7 @@ export function ProfileForm({
       if (isSelf) await refreshProfile();
       toast("Profissional atualizada", {
         status: "success",
-        description: `${trimmed} · ${role === "admin" ? "Administração" : "Profissional"} · ${status === "ativo" ? "Ativa" : "Inativa"}.`,
+        description: `${trimmed} · ${roleLabel(role)} · ${status === "ativo" ? "Ativa" : "Inativa"}.`,
       });
       if (focusedRef.current) router.back();
     } catch (err) {
@@ -109,7 +114,7 @@ export function ProfileForm({
         name={`${profile.display_name}${isSelf ? " (você)" : ""}`}
         email={profile.email}
         avatarPath={profile.avatar_path}
-        role={`${profile.role === "admin" ? "Administração" : "Profissional"} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
+        role={`${roleLabel(profile.role)} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
       />
       <Text className="px-1 text-center text-xs leading-4 text-muted">
         O e-mail é a identidade da conta e não muda por aqui. Senha esquecida
@@ -143,6 +148,7 @@ export function ProfileForm({
           <SelectContent>
             <SelectItem value="profissional">Profissional</SelectItem>
             <SelectItem value="admin">Administração</SelectItem>
+            <SelectItem value="desenvolvedor">Desenvolvedor</SelectItem>
           </SelectContent>
         </Select>
 

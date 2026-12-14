@@ -5,7 +5,7 @@ import { Text, useColorScheme, View } from "react-native";
 import { useAuth } from "../../lib/auth";
 import { isSupabaseConfigured } from "../../lib/config";
 import { palette } from "../../lib/theme";
-import type { Profile } from "../../lib/types";
+import { isAdminRole, type Profile } from "../../lib/types";
 import { BootScreen } from "../BootScreen";
 import {
   BottomSheet,
@@ -45,7 +45,7 @@ export function useFocusedRef() {
 }
 
 export function isAdminProfile(profile: Profile | null): boolean {
-  return profile?.role === "admin" && profile?.status === "ativo";
+  return isAdminRole(profile?.role) && profile?.status === "ativo";
 }
 
 /**

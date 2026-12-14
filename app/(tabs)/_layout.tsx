@@ -27,6 +27,7 @@ import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
 import { palette } from "../../src/lib/theme";
+import { isAdminRole } from "../../src/lib/types";
 
 /**
  * Dock flutuante que MORFA (0.11.1): é uma única superfície — a pílula
@@ -493,7 +494,7 @@ export default function TabsLayout() {
             emitter.emit({ type: "tabLongPress", target: routeKey })
           }
           navigateToTab={navigateToTab}
-          isAdmin={profile?.role === "admin" && profile?.status === "ativo"}
+          isAdmin={isAdminRole(profile?.role) && profile?.status === "ativo"}
           unreadCount={unreadCount}
         />
       )}

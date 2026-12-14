@@ -4,8 +4,21 @@
  * uma reserva só conhece profissional, sala, modalidade e período.
  */
 
-export type UserRole = "admin" | "profissional";
+export type UserRole = "desenvolvedor" | "admin" | "profissional";
 export type ProfileStatus = "ativo" | "inativo";
+
+/** Desenvolvedor e administração têm as mesmas permissões no app e no banco. */
+export function isAdminRole(role: UserRole | null | undefined): boolean {
+  return role === "admin" || role === "desenvolvedor";
+}
+
+export function roleLabel(role: UserRole): string {
+  return role === "desenvolvedor"
+    ? "Desenvolvedor"
+    : role === "admin"
+      ? "Administração"
+      : "Profissional";
+}
 
 export interface Profile {
   id: string;

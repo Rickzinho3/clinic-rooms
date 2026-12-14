@@ -70,6 +70,8 @@ export interface GroupedRowProps {
   /** Conteúdo à esquerda no lugar do ícone (ex.: bolinha da sala, avatar). */
   leading?: ReactNode;
   label: string;
+  /** Rótulo customizado (ex.: nome em gradiente); substitui o texto de `label`. */
+  labelNode?: ReactNode;
   /** Linha secundária curta sob o rótulo (opcional). */
   detail?: string;
   /** Valor à direita, antes do chevron (opcional). */
@@ -91,6 +93,7 @@ export function GroupedRow({
   img,
   leading,
   label,
+  labelNode,
   detail,
   value,
   chevron = false,
@@ -115,12 +118,14 @@ export function GroupedRow({
           <MaterialSymbol name={icon} size={24} color={iconColor} />
         ) : img ? <Image source={img} resizeMode="contain" style={{ width: 24, height: 24 }} /> : null)}
       <View className="flex-1">
-        <Text
-          className={`text-base ${destructive ? "font-medium text-destructive" : "text-foreground"}`}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
+        {labelNode ?? (
+          <Text
+            className={`text-base ${destructive ? "font-medium text-destructive" : "text-foreground"}`}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        )}
         {detail ? (
           <Text className="mt-0.5 text-sm leading-5 text-muted">{detail}</Text>
         ) : null}

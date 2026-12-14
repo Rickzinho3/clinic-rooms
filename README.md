@@ -214,7 +214,15 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.12.0**.
+- ✅ **Cargo de desenvolvedor (0.22.0)**: papel `desenvolvedor` com as
+  mesmas permissões de administração, aplicado à conta do Henrique.
+  Na lista de profissionais, o nome dele aparece em gradiente índigo →
+  rosé e o detalhe mostra "Desenvolvedor" no lugar das reservas futuras.
+  Requer rodar `supabase/migrations/20261214220000_cargo_desenvolvedor.sql`
+  no SQL Editor e reimplantar a Edge Function `criar-profissional`
+  (ver docs/backend.md). Sem o SQL, o app não mostra o cargo.
+
+Versão atual: **0.22.0**.
 
 ## Stack
 

@@ -16,6 +16,7 @@ import { Screen } from "../../src/components/Screen";
 import { useExchangesData } from "../../src/hooks/use-exchanges-data";
 import { useAuth } from "../../src/lib/auth";
 import { palette } from "../../src/lib/theme";
+import { isAdminRole } from "../../src/lib/types";
 
 /**
  * Aba Trocas (fase 5): pedidos recebidos/enviados, pedidos de outras
@@ -35,7 +36,7 @@ export default function Trocas() {
     useState<PendingExchangeAction | null>(null);
 
   const myId = profile?.id ?? "";
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = isAdminRole(profile?.role);
 
   const sections = useMemo(() => {
     const exchanges = data?.exchanges ?? [];

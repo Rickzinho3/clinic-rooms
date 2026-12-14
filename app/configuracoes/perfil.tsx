@@ -17,7 +17,7 @@ import { AVATARS_BUCKET } from "../../src/lib/avatar";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
 import { supabase } from "../../src/lib/supabase";
-import type { Profile } from "../../src/lib/types";
+import { roleLabel, type Profile } from "../../src/lib/types";
 
 /**
  * Configurações → Editar perfil (0.12.0): foto de perfil (adicionar,
@@ -79,7 +79,7 @@ function ProfileForm({
   const [saving, setSaving] = useState(false);
   const changed =
     name.trim() !== profile.display_name.trim() || pendingPhoto !== null;
-  const papel = profile.role === "admin" ? "Administração" : "Profissional";
+  const papel = roleLabel(profile.role);
 
   async function onPickPhoto() {
     const permission =

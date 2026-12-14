@@ -9,7 +9,7 @@ import { Screen } from "../../src/components/Screen";
 import { useAuth } from "../../src/lib/auth";
 import { fetchBooking, traduzErroReserva } from "../../src/lib/booking-mutations";
 import { isSupabaseConfigured } from "../../src/lib/config";
-import type { Booking } from "../../src/lib/types";
+import { isAdminRole, type Booking } from "../../src/lib/types";
 
 /**
  * Editar reserva (fase 4). As guardas aqui são de interface (mensagem
@@ -65,7 +65,7 @@ export default function EditarReserva() {
           "O horário está livre. Crie uma nova reserva se precisar.",
       };
     }
-    if (booking.professional_id !== profile.id && profile.role !== "admin") {
+    if (booking.professional_id !== profile.id && !isAdminRole(profile.role)) {
       return {
         title: "Reserva de outra profissional",
         description:

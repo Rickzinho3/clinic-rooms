@@ -33,7 +33,11 @@ import {
   type DayKey,
 } from "../lib/dates";
 import { palette } from "../lib/theme";
-import type { Booking, SeriesFrequency } from "../lib/types";
+import {
+  isAdminRole,
+  type Booking,
+  type SeriesFrequency,
+} from "../lib/types";
 import {
   BlockRow,
   BookingRow,
@@ -131,7 +135,7 @@ export function BookingForm({
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const isEdit = Boolean(booking);
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = isAdminRole(profile?.role);
   const today = todayKey();
 
   const [day, setDay] = useState<DayKey>(() => {

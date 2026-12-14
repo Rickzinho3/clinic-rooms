@@ -27,6 +27,7 @@ import {
   type ExchangeCandidatesData,
 } from "../../src/lib/exchanges";
 import { palette } from "../../src/lib/theme";
+import { isAdminRole } from "../../src/lib/types";
 
 /**
  * Pedir troca de sala (fase 5), a partir da minha reserva futura.
@@ -123,7 +124,7 @@ export default function PedirTroca() {
       return {
         title: "Reserva de outra profissional",
         description:
-          profile.role === "admin"
+          isAdminRole(profile.role)
             ? "Pedido de troca só a dona da reserva faz — nem a administração pede por outra pessoa. Como administração, você pode editar a reserva diretamente na Agenda."
             : "Pedido de troca só a dona da reserva faz. Abra uma reserva sua futura na Agenda para pedir a troca dela.",
       };

@@ -12,6 +12,7 @@ import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
 import { APP_VERSION } from "../../src/lib/config";
+import { roleLabel } from "../../src/lib/types";
 
 /**
  * Configurações (lapidação 0.8.0): card da usuária no topo e módulos
@@ -29,12 +30,7 @@ export default function Configuracoes() {
     toast("Você saiu da conta", { status: "info" });
   }
 
-  const papel =
-    profile?.role === "admin"
-      ? "Administração"
-      : profile?.role === "profissional"
-        ? "Profissional"
-        : undefined;
+  const papel = profile ? roleLabel(profile.role) : undefined;
 
   return (
     <Screen

@@ -59,7 +59,8 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // Só admin ativa cadastra. Conferido no banco, não no que o app afirma.
+  // Só administração ativa (admin ou desenvolvedor) cadastra.
+  // Conferido no banco, não no que o app afirma.
   const { data: callerProfile, error: profileError } = await admin
     .from("profiles")
     .select("role, status")
@@ -73,7 +74,8 @@ Deno.serve(async (req: Request) => {
   }
   if (
     !callerProfile ||
-    callerProfile.role !== "admin" ||
+    (callerProfile.role !== "admin" &&
+      callerProfile.role !== "desenvolvedor") ||
     callerProfile.status !== "ativo"
   ) {
     return json(
