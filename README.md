@@ -105,6 +105,9 @@ O que já existe:
   funcionam no card. **Requer também** a migration
   `supabase/migrations/20261214124500_chat_card_reserva.sql` rodada
   por último; não rode migrations antigas do chat depois dela.
+  Na 0.15.1: card de reserva no chat vira a própria superfície
+  (sem bolha por trás), corrigindo o fundo que terminava antes do
+  conteúdo e a faixa sobrando embaixo.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

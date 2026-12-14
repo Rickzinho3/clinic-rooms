@@ -1032,6 +1032,9 @@ function ChatMessageRow({
   const deleted = Boolean(message.deleted_at);
   const quoted = message.quoted;
   const bookingCard = deleted ? null : bookingCardFromMessage(message);
+  // Com card, a bolha é ghost (sem fundo primário): a citação usa as
+  // cores de superfície para continuar legível nos dois temas.
+  const quotedOnPrimary = mine && !bookingCard;
 
   return (
     <View
@@ -1070,7 +1073,18 @@ function ChatMessageRow({
           >
             <View ref={anchorRef} collapsable={false}>
               <MessageBubble
-                variant={deleted ? "outline" : mine ? "solid" : "soft"}
+                // Card de reserva é a própria superfície (ghost, sem
+                // bolha por trás): fundo duplo com altura medida em
+                // outra largura fazia o card vazar por baixo da bolha.
+                variant={
+                  deleted
+                    ? "outline"
+                    : bookingCard
+                      ? "ghost"
+                      : mine
+                        ? "solid"
+                        : "soft"
+                }
                 onLongPress={
                   deleted ? undefined : () => setMenuOpen(true)
                 }
@@ -1098,10 +1112,10 @@ function ChatMessageRow({
                     }
                     style={{
                       borderLeftWidth: 3,
-                      borderLeftColor: mine
+                      borderLeftColor: quotedOnPrimary
                         ? colors.onPrimary
                         : colors.primary,
-                      backgroundColor: mine
+                      backgroundColor: quotedOnPrimary
                         ? "rgba(255,255,255,0.18)"
                         : colors.primarySoft,
                       borderRadius: 10,
@@ -1115,7 +1129,7 @@ function ChatMessageRow({
                       style={{
                         fontSize: 11,
                         fontWeight: "700",
-                        color: mine ? colors.onPrimary : colors.primary,
+                        color: quotedOnPrimary ? colors.onPrimary : colors.primary,
                       }}
                     >
                       {quoted.senderName}
@@ -1126,7 +1140,7 @@ function ChatMessageRow({
                         fontSize: 12.5,
                         lineHeight: 17,
                         fontStyle: quoted.deleted_at ? "italic" : "normal",
-                        color: mine ? colors.onPrimary : colors.muted,
+                        color: quotedOnPrimary ? colors.onPrimary : colors.muted,
                       }}
                     >
                       {quoted.deleted_at
@@ -1166,6 +1180,7 @@ function ChatMessageRow({
                         accessibilityLabel={bookingCardText(bookingCard)}
                         accessibilityHint="Segure para copiar, citar ou deletar"
                         onLongPress={() => setMenuOpen(true)}
+                        style={{ width: "100%" }}
                       >
                         <BookingCardView card={bookingCard} mine={mine} />
                       </Pressable>
@@ -1273,18 +1288,23 @@ function BookingCardView({
   return (
     <View
       style={{
-        minWidth: 230,
-        borderRadius: 16,
+        // Largura definida (100% da bolha ghost) para a altura ser
+        // medida já na largura final: com minWidth solto, a data
+        // quebrava em 2 linhas depois da medição e o card vazava
+        // por baixo do fundo da bolha.
+        width: "100%",
+        maxWidth: "100%",
+        borderRadius: 18,
         borderWidth: 1,
         borderColor: confirm
           ? colors.border
           : mine
-            ? "rgba(255,255,255,0.35)"
+            ? colors.primary
             : colors.border,
         backgroundColor: confirm
           ? colors.primarySoft
           : mine
-            ? "rgba(255,255,255,0.16)"
+            ? colors.primary
             : colors.surface,
         paddingHorizontal: 14,
         paddingVertical: 12,
