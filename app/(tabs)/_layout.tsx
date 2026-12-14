@@ -1,5 +1,5 @@
 import { Redirect, Tabs, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Pressable,
   Text,
@@ -8,10 +8,12 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeOut,
-  FadeOutDown,
+  interpolate,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,19 +22,36 @@ import {
   MaterialSymbol,
   type MaterialSymbolName,
 } from "../../src/components/MaterialSymbol";
+import { useReducedMotionPreference } from "../../src/hooks/use-reduced-motion";
 import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
 import { palette } from "../../src/lib/theme";
 
 /**
- * Barra inferior flutuante (lapidação 0.8.0) + módulos (0.11.0): pílula
- * só com ícones (ativo preenchido, com destaque suave) + botão "+".
- * O "+" não abre mais direto a nova reserva: ele expande a dock para
- * cima, de forma suave, mostrando os módulos do app (Nova reserva,
- * Chat e as abas; Administração só para a admin). Tocar fora ou no "+"
- * de novo fecha. O selo de avisos não lidos segue no ícone de Trocas.
+ * Dock flutuante que MORFA (0.11.1): é uma única superfície — a pílula
+ * das abas com o botão "+" integrado na ponta. Ao tocar no "+", a
+ * própria dock cresce para cima revelando os módulos do app (Nova
+ * reserva, Chat e as abas; Administração só para a admin); ao fechar,
+ * ela encolhe de volta para a pílula. Não há painel separado subindo
+ * acima dela.
+ *
+ * A técnica é a do morphing-modal do BeUI Native
+ * (`src/components/morphing-modal`, instalado a pedido): o conteúdo
+ * expandido é medido, a altura da superfície segue com spring
+ * (SPRING_MORPH dele) e o conteúdo é recortado (overflow hidden)
+ * enquanto aparece. O "+" gira para "×" com o mesmo progresso.
+ * O selo de avisos não lidos segue no ícone de Trocas.
  */
+const DOCK_HEIGHT = 64;
+/** Mesmo spring de morph do morphing-modal do BeUI Native. */
+const SPRING_MORPH = {
+  stiffness: 420,
+  damping: 36,
+  mass: 0.7,
+  reduceMotion: ReduceMotion.System,
+} as const;
+
 const TAB_META: Record<string, { icon: MaterialSymbolName; label: string }> = {
   index: { icon: "home", label: "Início" },
   agenda: { icon: "calendar_month", label: "Agenda" },
@@ -51,13 +70,382 @@ type ModuleItem = {
   href?: string;
 };
 
-export default function TabsLayout() {
-  const { loading, session, profile } = useAuth();
+type DockProps = {
+  routes: { key: string; name: string }[];
+  activeIndex: number;
+  emitTabPress: (routeKey: string) => boolean;
+  emitTabLongPress: (routeKey: string) => void;
+  navigateToTab: (routeKey: string) => void;
+  isAdmin: boolean;
+  unreadCount: number;
+};
+
+function Dock({
+  routes,
+  activeIndex,
+  emitTabPress,
+  emitTabLongPress,
+  navigateToTab,
+  isAdmin,
+  unreadCount,
+}: DockProps) {
   const [modulesOpen, setModulesOpen] = useState(false);
-  const unreadCount = useUnreadNotifications();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const reduceMotion = useReducedMotionPreference();
+
+  // Progresso do morph: 0 = pílula, 1 = dock expandida com os módulos.
+  const progress = useSharedValue(0);
+  // Altura natural do conteúdo de módulos, medida no layout.
+  const modulesHeight = useSharedValue(0);
+
+  useEffect(() => {
+    progress.value = reduceMotion
+      ? withTiming(modulesOpen ? 1 : 0, { duration: 160 })
+      : withSpring(modulesOpen ? 1 : 0, SPRING_MORPH);
+  }, [modulesOpen, progress, reduceMotion]);
+
+  const surfaceStyle = useAnimatedStyle(() => ({
+    height: DOCK_HEIGHT + progress.value * modulesHeight.value,
+    borderRadius: interpolate(progress.value, [0, 1], [32, 28]),
+  }));
+  const modulesClipStyle = useAnimatedStyle(() => ({
+    height: progress.value * modulesHeight.value,
+    opacity: interpolate(progress.value, [0, 0.35, 1], [0, 0, 1]),
+  }));
+  const modulesContentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - progress.value) * 16 }],
+  }));
+  const scrimStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+  }));
+  const plusStyle = useAnimatedStyle(() => ({
+    transform: [
+      { rotate: `${interpolate(progress.value, [0, 1], [0, 45])}deg` },
+    ],
+  }));
+
+  const modules: ModuleItem[] = [
+    {
+      key: "nova-reserva",
+      icon: "event_note",
+      label: "Nova reserva",
+      detail: "Reservar uma sala",
+      href: "/reserva/nova",
+    },
+    {
+      key: "chat",
+      icon: "forum",
+      label: "Chat",
+      detail: "Conversar com a equipe",
+      href: "/chat",
+    },
+    { key: "index", icon: "home", label: "Início", detail: "Resumo do dia", tab: "index" },
+    { key: "agenda", icon: "calendar_month", label: "Agenda", detail: "Semana e mês", tab: "agenda" },
+    { key: "salas", icon: "meeting_room", label: "Salas", detail: "Salas e disponibilidade", tab: "salas" },
+    { key: "trocas", icon: "swap_horiz", label: "Trocas", detail: "Pedidos e avisos", tab: "trocas" },
+    ...(isAdmin
+      ? [
+          {
+            key: "admin",
+            icon: "admin_panel_settings" as MaterialSymbolName,
+            label: "Administração",
+            detail: "Salas, modalidades e equipe",
+            href: "/admin",
+          },
+        ]
+      : []),
+    { key: "perfil", icon: "settings", label: "Configurações", detail: "Conta e clínica", tab: "perfil" },
+  ];
+
+  const openModule = (item: ModuleItem) => {
+    setModulesOpen(false);
+    if (item.tab) {
+      const route = routes.find((r) => r.name === item.tab);
+      if (route && routes[activeIndex]?.key !== route.key) {
+        navigateToTab(route.key);
+      }
+    } else if (item.href) {
+      router.push(item.href as never);
+    }
+  };
+
+  return (
+    <>
+      {/* Véu atrás da dock expandida; tocar fora morfa de volta. */}
+      <Animated.View
+        pointerEvents={modulesOpen ? "auto" : "none"}
+        style={[
+          scrimStyle,
+          {
+            position: "absolute",
+            left: -16,
+            bottom: -Math.max(insets.bottom, 12),
+            width: windowWidth,
+            height: windowHeight,
+            backgroundColor:
+              scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(28,42,38,0.28)",
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Fechar módulos"
+          onPress={() => setModulesOpen(false)}
+          style={{ flex: 1 }}
+        />
+      </Animated.View>
+
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          left: 16,
+          right: 16,
+          bottom: Math.max(insets.bottom, 12),
+        }}
+      >
+        {/* A própria dock: uma superfície só, que cresce para cima. */}
+        <Animated.View
+          style={[
+            surfaceStyle,
+            {
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              overflow: "hidden",
+              justifyContent: "flex-end",
+            },
+          ]}
+        >
+          {/* Módulos dentro da dock, revelados pelo morph. */}
+          <Animated.View
+            pointerEvents={modulesOpen ? "auto" : "none"}
+            accessibilityElementsHidden={!modulesOpen}
+            importantForAccessibility={modulesOpen ? "auto" : "no-hide-descendants"}
+            style={[modulesClipStyle, { overflow: "hidden" }]}
+          >
+            <Animated.View
+              onLayout={({ nativeEvent }) => {
+                const next = nativeEvent.layout.height;
+                if (Math.abs(next - modulesHeight.value) > 1) {
+                  modulesHeight.value = next;
+                }
+              }}
+              style={[modulesContentStyle, { padding: 14, paddingBottom: 4 }]}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: colors.muted,
+                  marginHorizontal: 6,
+                  marginBottom: 10,
+                }}
+              >
+                Módulos
+              </Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  gap: 10,
+                }}
+              >
+                {modules.map((item) => (
+                  <Pressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.label}. ${item.detail}`}
+                    onPress={() => openModule(item)}
+                    style={({ pressed }) => ({
+                      width: "48%",
+                      flexGrow: 1,
+                      borderRadius: 20,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      backgroundColor: colors.background,
+                      padding: 14,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
+                  >
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: colors.primarySoft,
+                      }}
+                    >
+                      <MaterialSymbol
+                        name={item.icon}
+                        size={22}
+                        color={colors.primary}
+                        filled
+                      />
+                    </View>
+                    <Text
+                      style={{
+                        marginTop: 10,
+                        fontSize: 15,
+                        fontWeight: "700",
+                        color: colors.foreground,
+                      }}
+                    >
+                      {item.label}
+                    </Text>
+                    <Text
+                      style={{
+                        marginTop: 2,
+                        fontSize: 12,
+                        color: colors.muted,
+                      }}
+                    >
+                      {item.detail}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Animated.View>
+          </Animated.View>
+
+          {/* Linha da pílula: abas + botão "+" integrado na ponta. */}
+          <View
+            style={{
+              height: DOCK_HEIGHT,
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 8,
+            }}
+          >
+            <View
+              accessibilityRole="tablist"
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              {routes.map((route, index) => {
+                const meta = TAB_META[route.name];
+                if (!meta) return null;
+                const focused = activeIndex === index;
+                const showBadge = route.name === "trocas" && unreadCount > 0;
+                return (
+                  <Pressable
+                    key={route.key}
+                    accessibilityRole="tab"
+                    accessibilityLabel={
+                      showBadge
+                        ? `${meta.label}, ${unreadCount} ${
+                            unreadCount === 1
+                              ? "aviso não lido"
+                              : "avisos não lidos"
+                          }`
+                        : meta.label
+                    }
+                    accessibilityState={{ selected: focused }}
+                    onPress={() => {
+                      setModulesOpen(false);
+                      const prevented = emitTabPress(route.key);
+                      if (!focused && !prevented) {
+                        navigateToTab(route.key);
+                      }
+                    }}
+                    onLongPress={() => emitTabLongPress(route.key)}
+                    style={{
+                      flex: 1,
+                      height: 48,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <View
+                      style={{
+                        minWidth: 52,
+                        height: 40,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: 20,
+                        backgroundColor: focused
+                          ? colors.primarySoft
+                          : "transparent",
+                      }}
+                    >
+                      <MaterialSymbol
+                        name={meta.icon}
+                        size={26}
+                        color={focused ? colors.primary : colors.muted}
+                        filled={focused}
+                      />
+                      {showBadge ? (
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            right: 6,
+                            minWidth: 18,
+                            height: 18,
+                            paddingHorizontal: 4,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderRadius: 9,
+                            backgroundColor: colors.accent,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: "700",
+                              color: colors.onPrimary,
+                            }}
+                          >
+                            {unreadCount > 99 ? "99+" : unreadCount}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                modulesOpen ? "Fechar módulos" : "Abrir módulos do app"
+              }
+              accessibilityState={{ expanded: modulesOpen }}
+              onPress={() => setModulesOpen((open) => !open)}
+              style={({ pressed }) => ({
+                width: 52,
+                height: 52,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 26,
+                backgroundColor: colors.primary,
+                opacity: pressed ? 0.85 : 1,
+              })}
+            >
+              <Animated.View style={plusStyle}>
+                <MaterialSymbol name="add" size={30} color={colors.onPrimary} />
+              </Animated.View>
+            </Pressable>
+          </View>
+        </Animated.View>
+      </View>
+    </>
+  );
+}
+
+export default function TabsLayout() {
+  const { loading, session, profile } = useAuth();
+  const unreadCount = useUnreadNotifications();
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
 
@@ -78,307 +466,25 @@ export default function TabsLayout() {
         },
         sceneStyle: { backgroundColor: colors.background },
       }}
-      tabBar={({ state, emitter, navigateToTab }) => {
-        const modules: ModuleItem[] = [
-          {
-            key: "nova-reserva",
-            icon: "event_note",
-            label: "Nova reserva",
-            detail: "Reservar uma sala",
-            href: "/reserva/nova",
-          },
-          {
-            key: "chat",
-            icon: "forum",
-            label: "Chat",
-            detail: "Conversar com a equipe",
-            href: "/chat",
-          },
-          { key: "index", icon: "home", label: "Início", detail: "Resumo do dia", tab: "index" },
-          { key: "agenda", icon: "calendar_month", label: "Agenda", detail: "Semana e mês", tab: "agenda" },
-          { key: "salas", icon: "meeting_room", label: "Salas", detail: "Salas e disponibilidade", tab: "salas" },
-          { key: "trocas", icon: "swap_horiz", label: "Trocas", detail: "Pedidos e avisos", tab: "trocas" },
-          ...(profile?.role === "admin" && profile?.status === "ativo"
-            ? [
-                {
-                  key: "admin",
-                  icon: "admin_panel_settings" as MaterialSymbolName,
-                  label: "Administração",
-                  detail: "Salas, modalidades e equipe",
-                  href: "/admin",
-                },
-              ]
-            : []),
-          { key: "perfil", icon: "settings", label: "Configurações", detail: "Conta e clínica", tab: "perfil" },
-        ];
-        const openModule = (item: ModuleItem) => {
-          setModulesOpen(false);
-          if (item.tab) {
-            const route = state.routes.find((r) => r.name === item.tab);
-            if (route && state.routes[state.index]?.key !== route.key) {
-              navigateToTab(route.key);
-            }
-          } else if (item.href) {
-            router.push(item.href as never);
+      tabBar={({ state, emitter, navigateToTab }) => (
+        <Dock
+          routes={state.routes}
+          activeIndex={state.index}
+          emitTabPress={(routeKey) =>
+            emitter.emit({
+              type: "tabPress",
+              target: routeKey,
+              canPreventDefault: true,
+            }).defaultPrevented
           }
-        };
-        return (
-        <>
-          {modulesOpen ? (
-            <Animated.View
-              entering={FadeIn.duration(180)}
-              exiting={FadeOut.duration(160)}
-              style={{
-                position: "absolute",
-                left: -16,
-                bottom: -Math.max(insets.bottom, 12),
-                width: windowWidth,
-                height: windowHeight,
-                backgroundColor:
-                  scheme === "dark"
-                    ? "rgba(0,0,0,0.45)"
-                    : "rgba(28,42,38,0.28)",
-              }}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Fechar módulos"
-                onPress={() => setModulesOpen(false)}
-                style={{ flex: 1 }}
-              />
-            </Animated.View>
-          ) : null}
-          <View
-            pointerEvents="box-none"
-            style={{
-              position: "absolute",
-              left: 16,
-              right: 16,
-              bottom: Math.max(insets.bottom, 12),
-            }}
-          >
-            {modulesOpen ? (
-              <Animated.View
-                entering={FadeInDown.duration(240)}
-                exiting={FadeOutDown.duration(180)}
-                style={{
-                  marginBottom: 12,
-                  borderRadius: 28,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                  padding: 14,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "700",
-                    color: colors.muted,
-                    marginHorizontal: 6,
-                    marginBottom: 10,
-                  }}
-                >
-                  Módulos
-                </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    gap: 10,
-                  }}
-                >
-                  {modules.map((item) => (
-                    <Pressable
-                      key={item.key}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${item.label}. ${item.detail}`}
-                      onPress={() => openModule(item)}
-                      style={({ pressed }) => ({
-                        width: "48%",
-                        flexGrow: 1,
-                        borderRadius: 20,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        backgroundColor: colors.background,
-                        padding: 14,
-                        opacity: pressed ? 0.75 : 1,
-                      })}
-                    >
-                      <View
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 20,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          backgroundColor: colors.primarySoft,
-                        }}
-                      >
-                        <MaterialSymbol
-                          name={item.icon}
-                          size={22}
-                          color={colors.primary}
-                          filled
-                        />
-                      </View>
-                      <Text
-                        style={{
-                          marginTop: 10,
-                          fontSize: 15,
-                          fontWeight: "700",
-                          color: colors.foreground,
-                        }}
-                      >
-                        {item.label}
-                      </Text>
-                      <Text
-                        style={{
-                          marginTop: 2,
-                          fontSize: 12,
-                          color: colors.muted,
-                        }}
-                      >
-                        {item.detail}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </Animated.View>
-            ) : null}
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-              }}
-            >
-          <View
-            accessibilityRole="tablist"
-            style={{
-              flex: 1,
-              height: 64,
-              flexDirection: "row",
-              alignItems: "center",
-              paddingHorizontal: 8,
-              borderRadius: 32,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
-            }}
-          >
-            {state.routes.map((route, index) => {
-              const meta = TAB_META[route.name];
-              if (!meta) return null;
-              const focused = state.index === index;
-              const showBadge = route.name === "trocas" && unreadCount > 0;
-              return (
-                <Pressable
-                  key={route.key}
-                  accessibilityRole="tab"
-                  accessibilityLabel={
-                    showBadge
-                      ? `${meta.label}, ${unreadCount} ${
-                          unreadCount === 1 ? "aviso não lido" : "avisos não lidos"
-                        }`
-                      : meta.label
-                  }
-                  accessibilityState={{ selected: focused }}
-                  onPress={() => {
-                    const event = emitter.emit({
-                      type: "tabPress",
-                      target: route.key,
-                      canPreventDefault: true,
-                    });
-                    if (!focused && !event.defaultPrevented) {
-                      navigateToTab(route.key);
-                    }
-                  }}
-                  onLongPress={() =>
-                    emitter.emit({ type: "tabLongPress", target: route.key })
-                  }
-                  style={{
-                    flex: 1,
-                    height: 48,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <View
-                    style={{
-                      minWidth: 52,
-                      height: 40,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      borderRadius: 20,
-                      backgroundColor: focused
-                        ? colors.primarySoft
-                        : "transparent",
-                    }}
-                  >
-                    <MaterialSymbol
-                      name={meta.icon}
-                      size={26}
-                      color={focused ? colors.primary : colors.muted}
-                      filled={focused}
-                    />
-                    {showBadge ? (
-                      <View
-                        style={{
-                          position: "absolute",
-                          top: 2,
-                          right: 6,
-                          minWidth: 18,
-                          height: 18,
-                          paddingHorizontal: 4,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          borderRadius: 9,
-                          backgroundColor: colors.accent,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 11,
-                            fontWeight: "700",
-                            color: colors.onPrimary,
-                          }}
-                        >
-                          {unreadCount > 99 ? "99+" : unreadCount}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              modulesOpen ? "Fechar módulos" : "Abrir módulos do app"
-            }
-            accessibilityState={{ expanded: modulesOpen }}
-            onPress={() => setModulesOpen((open) => !open)}
-            style={({ pressed }) => ({
-              width: 60,
-              height: 60,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 30,
-              backgroundColor: colors.primary,
-              opacity: pressed ? 0.85 : 1,
-              transform: [{ rotate: modulesOpen ? "45deg" : "0deg" }],
-            })}
-          >
-            <MaterialSymbol name="add" size={30} color={colors.onPrimary} />
-          </Pressable>
-            </View>
-          </View>
-        </>
-        );
-      }}
+          emitTabLongPress={(routeKey) =>
+            emitter.emit({ type: "tabLongPress", target: routeKey })
+          }
+          navigateToTab={navigateToTab}
+          isAdmin={profile?.role === "admin" && profile?.status === "ativo"}
+          unreadCount={unreadCount}
+        />
+      )}
     >
       <Tabs.Screen name="index" options={{ title: "Início" }} />
       <Tabs.Screen name="agenda" options={{ title: "Agenda" }} />

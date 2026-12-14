@@ -70,7 +70,7 @@ O que já existe:
 - ✅ **Chat da equipe** (0.11.0): conversa da equipe + conversas diretas
   com cada profissional, em tempo real, com os componentes beUI Native
   `message`, `message-bubble` e `prompt-input`. Acesso pelo botão **+**
-  da dock, que agora expande os módulos do app para cima (Nova reserva,
+  da dock, que morfa para cima revelando os módulos do app (Nova reserva,
   Chat, abas e Administração para a admin). Estrutura preparada para o
   futuro pedido de troca pelo chat — ainda não implementado. **Requer a
   migration** `supabase/migrations/20261214101500_chat.sql` rodada no
@@ -138,7 +138,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.11.0**.
+Versão atual: **0.11.1**.
 
 ## Stack
 

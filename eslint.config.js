@@ -22,6 +22,7 @@ module.exports = defineConfig([
       "src/components/menu/**",
       "src/components/message/**",
       "src/components/message-bubble/**",
+      "src/components/morphing-modal/**",
       "src/components/prompt-input/**",
       "src/components/select/**",
       "src/components/slide-button/**",
