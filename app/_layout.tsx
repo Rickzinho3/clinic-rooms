@@ -12,7 +12,10 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useColorScheme, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import { BootScreen } from "../src/components/BootScreen";
 import { Toaster } from "../src/components/toast";
@@ -26,6 +29,18 @@ import { palette } from "../src/lib/theme";
 
 /** Tempo máximo esperando a fonte de ícones antes de abrir o app mesmo assim. */
 const FONT_TIMEOUT_MS = 4000;
+
+/**
+ * Toasts abaixo da barra de status: sem o inset, a pílula nasce colada
+ * no topo e sobrepõe relógio/bateria. O Toaster soma 8 de margem; aqui
+ * entram o inset real do aparelho + 4, totalizando insets.top + 12.
+ */
+function ToastsComSafeArea() {
+  const insets = useSafeAreaInsets();
+  return (
+    <Toaster topInset={insets.top + 4} bottomInset={insets.bottom + 4} />
+  );
+}
 
 export default function RootLayout() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
@@ -88,7 +103,7 @@ export default function RootLayout() {
               <BootScreen />
             </View>
           )}
-          <Toaster />
+          <ToastsComSafeArea />
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -84,7 +84,13 @@ O que já existe:
   corpo e tocar nela rola até a original. **Requer também** a
   migration `supabase/migrations/20261214111500_chat_citacoes_apagar.sql`
   rodada depois das anteriores; não rode a migration antiga do chat
-  sozinha depois dela.
+  sozinha depois dela. Na 0.13.1: envio com citação corrigido (o
+  retorno do insert não pede mais o embed da citada), erro do chat
+  mostrando o detalhe real, toast abaixo da barra de status
+  (safe area) e a migration
+  `supabase/migrations/20261214120000_chat_citacao_envio.sql` para
+  rodar por último, reafirmando grant/policy da citação e recarregando
+  o cache do PostgREST.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
