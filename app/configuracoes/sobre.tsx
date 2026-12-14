@@ -3,7 +3,6 @@ import { Text, View } from "react-native";
 
 import { BootScreen } from "../../src/components/BootScreen";
 import { GroupedRow, GroupedSection } from "../../src/components/grouped";
-import { Icon, Logo } from "../../src/components/Logo";
 import { Image } from "react-native-svg";
 import { Screen } from "../../src/components/Screen";
 import { useAuth } from "../../src/lib/auth";
@@ -32,7 +31,7 @@ export default function Sobre() {
     >
       <View className="items-center rounded-[28px] border border-border bg-surface px-6 py-8">
         {/* <Logo size={72} /> */}
-        <Image href={'/logo-white.svg'} />
+        <Image href={'/logo-white.svg'} width={24} height={24} />
         <Text className="mt-4 text-xl font-bold text-foreground">{APP_NAME}</Text>
         <Text className="mt-1 text-center text-sm text-muted">{APP_TAGLINE}</Text>
       </View>

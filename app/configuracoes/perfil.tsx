@@ -233,7 +233,7 @@ function ProfileForm({
           {profile.avatar_path || pendingPhoto?.kind === "nova" ? (
             <Button
               size="sm"
-              variant="ghost"
+              variant="destructive"
               onPress={() =>
                 setPendingPhoto(
                   profile.avatar_path ? { kind: "remover" } : null,

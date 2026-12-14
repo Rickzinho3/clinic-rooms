@@ -337,7 +337,9 @@ export function BookingDetailSheet({
                 <View className="mt-5 gap-2">
                   <Button
                     size="lg"
+                    variant="destructive"
                     disabled={cancelling}
+                    className="w-full"
                     onPress={() => void handleCancel()}
                   >
                     {cancelling
@@ -351,6 +353,7 @@ export function BookingDetailSheet({
                   <Button
                     variant="ghost"
                     size="lg"
+                    className="w-full"
                     disabled={cancelling}
                     onPress={() => setConfirmingCancel(false)}
                   >

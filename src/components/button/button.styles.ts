@@ -6,21 +6,21 @@ export const variants: Record<
   ButtonVariant,
   { container: string; label: string }
 > = {
-  primary: { container: "bg-primary border-primary w-full", label: "text-on-primary" },
+  primary: { container: "bg-primary border-primary", label: "text-on-primary" },
   secondary: {
-    container: "bg-surface border-border w-full",
+    container: "bg-surface border-border",
     label: "text-foreground",
   },
   ghost: {
-    container: "bg-transparent border-transparent w-full",
+    container: "bg-transparent border-transparent",
     label: "text-muted",
   },
   outline: {
-    container: "bg-transparent border-border w-full",
+    container: "bg-transparent border-border",
     label: "text-foreground",
   },
   destructive: {
-    container: "border border-red-400 active:bg-red-400/5 w-full",
+    container: "border border-red-400 active:bg-red-400/5",
     label: "text-red-400"
   }
 };
