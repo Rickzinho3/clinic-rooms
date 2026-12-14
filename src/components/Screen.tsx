@@ -7,7 +7,10 @@ import {
   useColorScheme,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import { palette } from "../lib/theme";
 import { MaterialSymbol } from "./MaterialSymbol";
@@ -38,10 +41,16 @@ export function Screen({
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
+  const insets = useSafeAreaInsets();
+  // Dock flutuante: 64 de altura + distância da borda (safe area ou 12).
+  // O respiro final soma isso a uma margem para o último item rolar até
+  // ficar totalmente visível acima da dock, sem corte.
+  const bottomPadding = 64 + Math.max(insets.bottom, 12) + 40;
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <ScrollView
-        contentContainerClassName="px-5 pb-32 pt-4 mt-25"
+        contentContainerClassName="px-5 pt-4 mt-25"
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (

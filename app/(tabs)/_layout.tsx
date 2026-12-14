@@ -71,11 +71,6 @@ export default function TabsLayout() {
               borderWidth: 1,
               borderColor: colors.border,
               backgroundColor: colors.surface,
-              shadowColor: colors.foreground,
-              shadowOpacity: 0.14,
-              shadowRadius: 16,
-              shadowOffset: { width: 0, height: 6 },
-              elevation: 8,
             }}
           >
             {state.routes.map((route, index) => {
@@ -177,11 +172,6 @@ export default function TabsLayout() {
               borderRadius: 30,
               backgroundColor: colors.primary,
               opacity: pressed ? 0.85 : 1,
-              shadowColor: colors.foreground,
-              shadowOpacity: 0.2,
-              shadowRadius: 14,
-              shadowOffset: { width: 0, height: 6 },
-              elevation: 8,
             })}
           >
             <MaterialSymbol name="add" size={30} color={colors.onPrimary} />

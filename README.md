@@ -122,7 +122,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.8.1**.
+Versão atual: **0.8.2**.
 
 ## Stack
 
