@@ -449,12 +449,12 @@ export default function Agenda() {
               color={colors.foreground}
             />
           </Pressable>
-          <View className="flex-row items-center">
+          <View className="flex-row items-center gap-3">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Mês anterior"
               onPress={() => movePeriod(-1)}
-              className="h-9 w-9 items-center justify-center active:opacity-60"
+              className="h-9 w-9 items-center justify-center border border-border bg-surface active:opacity-70 rounded-full"
             >
               <MaterialSymbol
                 name="chevron_left"
@@ -466,7 +466,7 @@ export default function Agenda() {
               accessibilityRole="button"
               accessibilityLabel="Próximo mês"
               onPress={() => movePeriod(1)}
-              className="h-9 w-9 items-center justify-center active:opacity-60"
+              className="h-9 w-9 items-center justify-center border border-border bg-surface active:opacity-70 rounded-full"
             >
               <MaterialSymbol
                 name="chevron_right"
@@ -521,7 +521,7 @@ export default function Agenda() {
             accessibilityRole="button"
             accessibilityLabel="Semana anterior"
             onPress={() => movePeriod(-1)}
-            className="h-9 w-8 items-center justify-center active:opacity-60"
+            className="h-9 w-9 items-center justify-center border border-border bg-surface active:opacity-70 rounded-full"
           >
             <MaterialSymbol
               name="chevron_left"
@@ -533,7 +533,7 @@ export default function Agenda() {
             accessibilityRole="button"
             accessibilityLabel="Próxima semana"
             onPress={() => movePeriod(1)}
-            className="h-9 w-8 items-center justify-center active:opacity-60"
+            className="h-9 w-9 items-center justify-center border border-border bg-surface active:opacity-70 rounded-full"
           >
             <MaterialSymbol
               name="chevron_right"
@@ -547,11 +547,11 @@ export default function Agenda() {
             accessibilityRole="button"
             accessibilityLabel="Nova reserva"
             onPress={newBooking}
-            className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+            className="absolute right-0 top-[-215] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
           >
             <MaterialSymbol
               name="add"
-              size={22}
+              size={24}
               color={colors.foreground}
             />
           </Pressable>
@@ -811,9 +811,9 @@ function NewButton({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel="Nova reserva"
       onPress={onPress}
-      className="h-10 w-10 items-center justify-center rounded-xl bg-primary active:opacity-80"
+      className="absolute right-0 top-[-571] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
     >
-      <MaterialSymbol name="add" size={24} color={colors.onPrimary} />
+      <MaterialSymbol name="add" size={24} color={colors.foreground} />
     </Pressable>
   );
 }
