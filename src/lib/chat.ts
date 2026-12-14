@@ -10,8 +10,9 @@ import type { ChatMessage, Profile } from "./types";
  * (migration 20261214111500). Estrutura pronta para o futuro pedido
  * de troca pelo chat (kind 'troca' + exchange_id) — ainda não
  * implementado. Foto pelo botão + desde a 0.14.0 (bucket privado
- * chat-fotos, leitura só de participantes). Nenhum dado de
- * paciente, como todo o app.
+ * chat-fotos, leitura só de participantes). Card da minha próxima
+ * reserva desde a 0.15.0 (kind 'reserva', payload montado no banco
+ * pela RPC send_chat_booking_card). Nenhum dado de paciente.
  */
 
 export const CHAT_PHOTOS_BUCKET = "chat-fotos";
@@ -41,6 +42,57 @@ export interface ChatMessageDetailed extends ChatMessage {
   senderName: string;
   senderAvatarPath: string | null;
   quoted: ChatQuotedMessage | null;
+}
+
+/** Dados do card de reserva (payload montado no banco, 0.15.0). */
+export interface ChatBookingCard {
+  bookingId: string;
+  professionalName: string;
+  roomName: string;
+  roomTypeName: string | null;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** Lê o card do payload da mensagem; null se não for card válido. */
+export function bookingCardFromMessage(
+  message: Pick<ChatMessage, "kind" | "payload" | "deleted_at">,
+): ChatBookingCard | null {
+  if (message.kind !== "reserva" || message.deleted_at) return null;
+  const payload = message.payload ?? {};
+  const bookingId = payload.booking_id;
+  const professionalName = payload.professional_name;
+  const roomName = payload.room_name;
+  const startsAt = payload.starts_at;
+  const endsAt = payload.ends_at;
+  if (
+    typeof bookingId !== "string" ||
+    typeof professionalName !== "string" ||
+    typeof roomName !== "string" ||
+    typeof startsAt !== "string" ||
+    typeof endsAt !== "string"
+  ) {
+    return null;
+  }
+  return {
+    bookingId,
+    professionalName,
+    roomName,
+    roomTypeName:
+      typeof payload.room_type_name === "string"
+        ? payload.room_type_name
+        : null,
+    startsAt,
+    endsAt,
+  };
+}
+
+/** Card como texto (copiar, resumo da citação). */
+export function bookingCardText(card: ChatBookingCard): string {
+  const day = formatDayLong(dayKeyOf(new Date(card.startsAt)));
+  const time = formatTimeRange(card.startsAt, card.endsAt);
+  const type = card.roomTypeName ? ` (${card.roomTypeName})` : "";
+  return `Reserva de ${card.professionalName}: ${card.roomName}${type}, ${day}, ${time}.`;
 }
 
 function requireSupabase() {
@@ -82,6 +134,7 @@ export function isChatMigrationMissing(error: unknown): boolean {
     m.includes("ensure_team_chat") ||
     m.includes("ensure_direct_chat") ||
     m.includes("delete_chat_message") ||
+    m.includes("send_chat_booking_card") ||
     m.includes("reply_to_id") ||
     m.includes("deleted_at") ||
     m.includes("attachment_path") ||
@@ -113,7 +166,7 @@ export function traduzErroChat(error: unknown): string {
         : "";
   const suffix = detail ? ` (${detail.slice(0, 180)})` : "";
   if (isChatMigrationMissing(error)) {
-    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — supabase/migrations/20261214123000_chat_fotos.sql — e tente de novo.${suffix}`;
+    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — supabase/migrations/20261214124500_chat_card_reserva.sql — e tente de novo.${suffix}`;
   }
   return `${traduzErroDados(error)}${suffix}`;
 }
@@ -152,6 +205,8 @@ export async function ensureDirectChat(otherId: string): Promise<string> {
 type QuotedRow = {
   id: string;
   sender_id: string;
+  kind?: ChatMessage["kind"];
+  payload?: Record<string, unknown>;
   body: string | null;
   deleted_at: string | null;
   attachment_path?: string | null;
@@ -166,7 +221,7 @@ type MessageRow = ChatMessage & {
 const MESSAGE_SELECT =
   "*, sender:profiles!chat_messages_sender_id_fkey(display_name), " +
   "quoted:chat_messages!chat_messages_reply_to_id_fkey(" +
-  "id, sender_id, body, deleted_at, attachment_path, " +
+  "id, sender_id, kind, payload, body, deleted_at, attachment_path, " +
   "sender:profiles!chat_messages_sender_id_fkey(display_name))";
 const MESSAGE_SELECT_SEM_CITACAO =
   "*, sender:profiles!chat_messages_sender_id_fkey(display_name)";
@@ -191,7 +246,17 @@ function detailed(
           id: quoted.id,
           sender_id: quoted.sender_id,
           senderName: quoted.sender?.display_name ?? "Profissional",
-          body: quoted.deleted_at ? null : quoted.body,
+          body: quoted.deleted_at
+            ? null
+            : (quoted.body ??
+              (() => {
+                const card = bookingCardFromMessage({
+                  kind: quoted.kind ?? "texto",
+                  payload: quoted.payload ?? {},
+                  deleted_at: quoted.deleted_at,
+                });
+                return card ? bookingCardText(card) : null;
+              })()),
           deleted_at: quoted.deleted_at ?? null,
           hasPhoto: Boolean(quoted.attachment_path) && !quoted.deleted_at,
         }
@@ -207,7 +272,13 @@ export function quotedFromMessage(
     id: message.id,
     sender_id: message.sender_id,
     senderName: message.senderName,
-    body: message.deleted_at ? null : message.body,
+    body: message.deleted_at
+      ? null
+      : (message.body ??
+        (() => {
+          const card = bookingCardFromMessage(message);
+          return card ? bookingCardText(card) : null;
+        })()),
     deleted_at: message.deleted_at,
     hasPhoto: Boolean(message.attachment_path) && !message.deleted_at,
   };
@@ -413,18 +484,20 @@ export async function signedChatPhotoUrl(
 }
 
 /**
- * Texto da minha próxima reserva confirmada, para a ação do botão +
- * colocar no campo (a pessoa revisa e envia). null se não houver.
- * Só sala/modalidade/horário — nenhum dado de paciente.
+ * Minha próxima reserva confirmada, para o card de confirmação da
+ * ação do botão + (0.15.0). null se não houver. Só profissional,
+ * sala, modalidade e horário — nenhum dado de paciente.
  */
-export async function fetchMyNextBookingText(
+export async function fetchMyNextBooking(
   userId: string,
-): Promise<string | null> {
+): Promise<ChatBookingCard | null> {
   const client = requireSupabase();
   const { data, error } = await client
     .from("bookings")
     .select(
-      "starts_at, ends_at, room:rooms(name), roomType:room_types(name)",
+      "id, starts_at, ends_at, room:rooms(name), " +
+        "roomType:room_types(name), " +
+        "professional:profiles!bookings_professional_id_fkey(display_name)",
     )
     .eq("professional_id", userId)
     .eq("status", "confirmada")
@@ -435,16 +508,43 @@ export async function fetchMyNextBookingText(
   if (error) throw error;
   if (!data) return null;
   const row = data as unknown as {
+    id: string;
     starts_at: string;
     ends_at: string;
     room: { name: string } | null;
     roomType: { name: string } | null;
+    professional: { display_name: string } | null;
   };
-  const day = formatDayLong(dayKeyOf(new Date(row.starts_at)));
-  const time = formatTimeRange(row.starts_at, row.ends_at);
-  const room = row.room?.name ?? "sala";
-  const type = row.roomType?.name;
-  return `Minha próxima reserva: ${room}${type ? ` (${type})` : ""}, ${day}, ${time}.`;
+  return {
+    bookingId: row.id,
+    professionalName: row.professional?.display_name ?? "Profissional",
+    roomName: row.room?.name ?? "Sala",
+    roomTypeName: row.roomType?.name ?? null,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+  };
+}
+
+/**
+ * Envia o card da reserva pela RPC: o banco revalida que a reserva
+ * é da remetente, confirmada e futura, e monta o payload — o app
+ * manda só os ids, então ninguém forja card alheio.
+ */
+export async function sendChatBookingCard(
+  conversationId: string,
+  bookingId: string,
+  replyToId?: string | null,
+): Promise<ChatMessageDetailed> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("send_chat_booking_card", {
+    p_conversation_id: conversationId,
+    p_booking_id: bookingId,
+    p_reply_to_id: replyToId ?? null,
+  });
+  if (error) throw error;
+  const sent = await fetchChatMessage(data as string);
+  if (!sent) throw new Error("O card foi enviado, mas não voltou do banco.");
+  return sent;
 }
 
 export async function markChatRead(

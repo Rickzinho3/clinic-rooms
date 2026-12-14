@@ -94,10 +94,17 @@ O que já existe:
   vertical do campo e botão **+** do input ativo com ações reais —
   foto da galeria, tirar foto (bucket privado `chat-fotos`, leitura
   só de participantes da conversa, apagar a mensagem apaga a foto)
-  e compartilhar minha próxima reserva (texto no campo, para
-  revisar). **Requer também** a migration
+  e minha próxima reserva. **Requer também** a migration
   `supabase/migrations/20261214123000_chat_fotos.sql` rodada por
-  último; não rode migrations antigas do chat depois dela.
+  último; não rode migrations antigas do chat depois dela. Na
+  0.15.0: "Minha próxima reserva" abre um card de confirmação
+  (profissional, sala, modalidade, dia e horário) e, ao enviar,
+  manda um card de agendamento no chat — criado só pela RPC
+  `send_chat_booking_card`, que valida a reserva da própria
+  remetente e monta os dados no banco; copiar, citar e apagar
+  funcionam no card. **Requer também** a migration
+  `supabase/migrations/20261214124500_chat_card_reserva.sql` rodada
+  por último; não rode migrations antigas do chat depois dela.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

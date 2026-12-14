@@ -1,6 +1,6 @@
 {
   "name": "entre-salas",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/material-symbols-rounded": "^0.4.69",

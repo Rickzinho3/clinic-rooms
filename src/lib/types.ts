@@ -144,8 +144,12 @@ export interface ChatConversation {
   updated_at: string;
 }
 
-/** 'troca' é o futuro pedido de troca pelo chat (ainda não implementado). */
-export type ChatMessageKind = "texto" | "troca";
+/**
+ * 'troca' é o futuro pedido de troca pelo chat (ainda não
+ * implementado); 'reserva' é o card da minha próxima reserva (0.15.0),
+ * criado só pela RPC send_chat_booking_card com payload do banco.
+ */
+export type ChatMessageKind = "texto" | "troca" | "reserva";
 
 export interface ChatMessage {
   id: string;

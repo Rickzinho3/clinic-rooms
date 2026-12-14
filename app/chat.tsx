@@ -46,20 +46,31 @@ import {
   fetchChatMessage,
   fetchChatMessages,
   fetchChatPeople,
-  fetchMyNextBookingText,
+  bookingCardFromMessage,
+  bookingCardText,
+  fetchMyNextBooking,
   markChatRead,
   quotedFromMessage,
   removeChatPhoto,
+  sendChatBookingCard,
   sendChatMessage,
   signedChatPhotoUrl,
   subscribeChatMessages,
   traduzErroChat,
   uploadChatPhoto,
+  type ChatBookingCard,
   type ChatMessageDetailed,
   type ChatPerson,
 } from "../src/lib/chat";
 import { isSupabaseConfigured } from "../src/lib/config";
-import { formatDayMonth, formatTime, todayKey, dayKeyOf } from "../src/lib/dates";
+import {
+  formatDayLong,
+  formatDayMonth,
+  formatTime,
+  formatTimeRange,
+  todayKey,
+  dayKeyOf,
+} from "../src/lib/dates";
 import { palette } from "../src/lib/theme";
 
 /**
@@ -70,8 +81,9 @@ import { palette } from "../src/lib/theme";
  * e, nas próprias, deletar); arrastar a bolha também cita (onReply
  * do message-bubble). Apagar é soft delete: vira "Mensagem apagada"
  * para todas, ao vivo. Botão + do prompt-input (0.14.0): foto da
- * galeria, tirar foto e compartilhar minha próxima reserva (texto
- * real no campo, para revisar). Preparado para o futuro pedido de
+ * galeria, tirar foto e minha próxima reserva — desde a 0.15.0 ela
+ * abre um card de confirmação e envia um card de agendamento no
+ * chat (não texto no campo). Preparado para o futuro pedido de
  * troca pelo chat (kind 'troca') — ainda não implementado.
  */
 
@@ -117,6 +129,10 @@ export default function Chat() {
     null,
   );
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
+  // Card de confirmação da minha próxima reserva (ação do botão +).
+  const [pendingBooking, setPendingBooking] =
+    useState<ChatBookingCard | null>(null);
+  const [sendingBooking, setSendingBooking] = useState(false);
   const rowY = useRef(new Map<string, number>());
   const groupY = useRef(0);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -134,6 +150,7 @@ export default function Chat() {
       setReplyingTo(null);
       setHighlightedId(null);
       setPendingPhoto(null);
+      setPendingBooking(null);
       rowY.current.clear();
       nearBottom.current = true;
       try {
@@ -268,6 +285,7 @@ export default function Chat() {
               next = {
                 ...next,
                 body: updated.deleted_at ? null : updated.body,
+                payload: updated.deleted_at ? {} : updated.payload,
                 deleted_at: updated.deleted_at ?? null,
                 attachment_path: updated.deleted_at
                   ? null
@@ -365,9 +383,11 @@ export default function Chat() {
   }
 
   async function copyMessage(message: ChatMessageDetailed) {
-    if (!message.body) return;
+    const card = bookingCardFromMessage(message);
+    const text = message.body ?? (card ? bookingCardText(card) : null);
+    if (!text) return;
     try {
-      await Clipboard.setStringAsync(message.body);
+      await Clipboard.setStringAsync(text);
       toast("Mensagem copiada", { status: "success" });
     } catch {
       toast("Não deu para copiar a mensagem", { status: "error" });
@@ -394,6 +414,7 @@ export default function Chat() {
             next = {
               ...next,
               body: null,
+              payload: {},
               deleted_at: deletedAt,
               attachment_path: null,
             };
@@ -479,30 +500,61 @@ export default function Chat() {
     });
   }
 
-  async function shareMyNextBooking() {
+  async function openBookingConfirm() {
     if (!myId) return;
     try {
-      const text = await fetchMyNextBookingText(myId);
-      if (!text) {
+      const booking = await fetchMyNextBooking(myId);
+      if (!booking) {
         toast("Nenhuma reserva futura", {
           description: "Você não tem reserva confirmada daqui pra frente.",
           status: "info",
         });
         return;
       }
-      // Vai pro campo, para revisar/editar antes de enviar.
-      setDraft((current) =>
-        current.trim() ? `${current.trim()} ${text}` : text,
-      );
+      // Card de confirmação: nada vai pro chat antes de enviar aqui.
+      setPendingBooking(booking);
     } catch (e) {
       toast(traduzErroChat(e), { status: "error" });
+    }
+  }
+
+  async function confirmBookingCard() {
+    if (!conversationId || !pendingBooking || sendingBooking) return;
+    const booking = pendingBooking;
+    const quoting = replyingTo;
+    setSendingBooking(true);
+    try {
+      const sent = await sendChatBookingCard(
+        conversationId,
+        booking.bookingId,
+        quoting?.id ?? null,
+      );
+      const complete =
+        sent.quoted || !quoting
+          ? sent
+          : { ...sent, quoted: quotedFromMessage(quoting) };
+      setMessages((current) =>
+        current.some((m) => m.id === complete.id)
+          ? current
+          : [...current, complete],
+      );
+      nearBottom.current = true;
+      setPendingBooking(null);
+      setReplyingTo((current) =>
+        current?.id === quoting?.id ? null : current,
+      );
+    } catch (e) {
+      // Mantém o card aberto para tentar de novo; o erro real aparece.
+      toast(traduzErroChat(e), { status: "error" });
+    } finally {
+      setSendingBooking(false);
     }
   }
 
   function onPromptAction(action: string) {
     if (action === "foto-galeria") void pickPhoto("galeria");
     else if (action === "foto-camera") void pickPhoto("camera");
-    else if (action === "minha-reserva") void shareMyNextBooking();
+    else if (action === "minha-reserva") void openBookingConfirm();
   }
 
   function goToQuoted(quotedId: string) {
@@ -748,7 +800,14 @@ export default function Chat() {
                 </Text>
                 <Text className="text-[13px] text-muted" numberOfLines={1}>
                   {replyingTo.body ??
-                    (replyingTo.attachment_path ? "Foto" : "")}
+                    (() => {
+                      const card = bookingCardFromMessage(replyingTo);
+                      return card
+                        ? bookingCardText(card)
+                        : replyingTo.attachment_path
+                          ? "Foto"
+                          : "";
+                    })()}
                 </Text>
               </View>
               <Pressable
@@ -807,7 +866,7 @@ export default function Chat() {
               {
                 value: "minha-reserva",
                 label: "Minha próxima reserva",
-                description: "Coloca sala e horário no campo, para revisar",
+                description: "Confirma os dados e envia um card no chat",
                 icon: (
                   <MaterialSymbol
                     name="event_available"
@@ -839,6 +898,59 @@ export default function Chat() {
           />
         </View>
       </KeyboardAvoidingView>
+      <Modal
+        visible={Boolean(pendingBooking)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!sendingBooking) setPendingBooking(null);
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.45)",
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+          }}
+        >
+          <View
+            className="w-full max-w-[420px] rounded-[28px] border border-border bg-surface p-5"
+            style={{ backgroundColor: colors.surface }}
+          >
+            <Text className="text-center text-xl font-bold text-foreground">
+              Enviar minha próxima reserva?
+            </Text>
+            <Text className="mb-4 mt-1 text-center text-sm leading-5 text-muted">
+              Confira os dados. Ao enviar, o card aparece nesta conversa
+              para todo mundo.
+            </Text>
+            {pendingBooking ? (
+              <BookingCardView card={pendingBooking} mine={false} confirm />
+            ) : null}
+            <View className="mt-5 flex-row gap-3">
+              <Button
+                size="lg"
+                variant="outline"
+                className="flex-1"
+                disabled={sendingBooking}
+                onPress={() => setPendingBooking(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                size="lg"
+                className="flex-1"
+                disabled={sendingBooking}
+                onPress={() => void confirmBookingCard()}
+              >
+                {sendingBooking ? "Enviando…" : "Enviar"}
+              </Button>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={Boolean(viewingPhoto)}
         transparent
@@ -919,6 +1031,7 @@ function ChatMessageRow({
   const anchorRef = useRef<ViewInstance>(null);
   const deleted = Boolean(message.deleted_at);
   const quoted = message.quoted;
+  const bookingCard = deleted ? null : bookingCardFromMessage(message);
 
   return (
     <View
@@ -965,7 +1078,9 @@ function ChatMessageRow({
                 accessibilityLabel={
                   deleted
                     ? "Mensagem apagada"
-                    : `Mensagem de ${message.senderName}`
+                    : bookingCard
+                      ? bookingCardText(bookingCard)
+                      : `Mensagem de ${message.senderName}`
                 }
                 accessibilityHint={
                   deleted
@@ -1045,6 +1160,16 @@ function ChatMessageRow({
                         onLongPress={() => setMenuOpen(true)}
                       />
                     ) : null}
+                    {bookingCard ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={bookingCardText(bookingCard)}
+                        accessibilityHint="Segure para copiar, citar ou deletar"
+                        onLongPress={() => setMenuOpen(true)}
+                      >
+                        <BookingCardView card={bookingCard} mine={mine} />
+                      </Pressable>
+                    ) : null}
                     {message.body ? (
                       <MessageBubbleText>{message.body}</MessageBubbleText>
                     ) : null}
@@ -1053,7 +1178,7 @@ function ChatMessageRow({
               </MessageBubble>
             </View>
             <MenuContent align={mine ? "end" : "start"} width={220}>
-              {message.body ? (
+              {message.body || bookingCard ? (
                 <MenuItem
                   icon={
                     <MaterialSymbol
@@ -1108,6 +1233,149 @@ function ChatMessageRow({
           </MessageFooter>
         </MessageContent>
       </Message>
+    </View>
+  );
+}
+
+/**
+ * Card de agendamento (0.15.0): nome da profissional, sala,
+ * modalidade, dia e horário. Usado na bolha do chat e no card de
+ * confirmação antes de enviar (confirm = fundo da superfície).
+ */
+function BookingCardView({
+  card,
+  mine,
+  confirm = false,
+}: {
+  card: ChatBookingCard;
+  mine: boolean;
+  confirm?: boolean;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const day = formatDayLong(dayKeyOf(new Date(card.startsAt)));
+  const time = formatTimeRange(card.startsAt, card.endsAt);
+  const foreground = confirm
+    ? colors.foreground
+    : mine
+      ? colors.onPrimary
+      : colors.foreground;
+  const muted = confirm
+    ? colors.muted
+    : mine
+      ? colors.onPrimary
+      : colors.muted;
+  const accent = confirm
+    ? colors.primary
+    : mine
+      ? colors.onPrimary
+      : colors.primary;
+  return (
+    <View
+      style={{
+        minWidth: 230,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: confirm
+          ? colors.border
+          : mine
+            ? "rgba(255,255,255,0.35)"
+            : colors.border,
+        backgroundColor: confirm
+          ? colors.primarySoft
+          : mine
+            ? "rgba(255,255,255,0.16)"
+            : colors.surface,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        gap: 8,
+      }}
+    >
+      <View className="flex-row items-center gap-2.5">
+        <View
+          style={{
+            height: 38,
+            width: 38,
+            borderRadius: 19,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: confirm
+              ? colors.surface
+              : mine
+                ? "rgba(255,255,255,0.22)"
+                : colors.primarySoft,
+          }}
+        >
+          <MaterialSymbol name="event_available" size={21} color={accent} />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            style={{ fontSize: 11, fontWeight: "700", color: accent }}
+          >
+            PRÓXIMA RESERVA
+          </Text>
+          <Text
+            numberOfLines={2}
+            style={{
+              fontSize: 16,
+              lineHeight: 20,
+              fontWeight: "800",
+              color: foreground,
+            }}
+          >
+            {card.professionalName}
+          </Text>
+        </View>
+      </View>
+      <View style={{ gap: 5 }}>
+        <BookingCardRow
+          icon="meeting_room"
+          text={
+            card.roomTypeName
+              ? `${card.roomName} · ${card.roomTypeName}`
+              : card.roomName
+          }
+          color={foreground}
+          iconColor={accent}
+        />
+        <BookingCardRow
+          icon="calendar_month"
+          text={day}
+          color={foreground}
+          iconColor={accent}
+        />
+        <BookingCardRow
+          icon="schedule"
+          text={time}
+          color={muted}
+          iconColor={accent}
+        />
+      </View>
+    </View>
+  );
+}
+
+function BookingCardRow({
+  icon,
+  text,
+  color,
+  iconColor,
+}: {
+  icon: "meeting_room" | "calendar_month" | "schedule";
+  text: string;
+  color: string;
+  iconColor: string;
+}) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <MaterialSymbol name={icon} size={17} color={iconColor} />
+      <Text
+        numberOfLines={2}
+        style={{ flex: 1, fontSize: 13.5, lineHeight: 18, color }}
+      >
+        {text}
+      </Text>
     </View>
   );
 }
