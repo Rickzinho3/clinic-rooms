@@ -18,10 +18,10 @@ import type {
  * insert/update/delete tipados e traduzimos o erro para pt-BR acionável,
  * sem vazar mensagem crua do PostgreSQL.
  *
- * Criar conta de outra pessoa NÃO acontece aqui: com o cadastro público
- * desligado, isso exige a chave secreta (service_role), que nunca entra no
- * app. A conta nasce no painel do Supabase e o perfil é criado pelo trigger
- * handle_new_user; esta camada só gerencia o perfil já existente.
+ * Criar conta de outra pessoa acontece pela Edge Function
+ * `criar-profissional` (supabase/functions/): ela valida o JWT de uma
+ * admin ativa e só então usa a chave secreta (service_role) no servidor —
+ * a chave nunca entra no app. O perfil nasce pelo trigger handle_new_user.
  * Nenhum dado de paciente existe nestas chamadas, por desenho.
  */
 
@@ -545,6 +545,63 @@ export function validateProfileChange(
     }
   }
   return null;
+}
+
+export interface NewProfessionalInput {
+  displayName: string;
+  email: string;
+  role: UserRole;
+  /** Senha inicial combinada com a profissional (ela troca no 1º acesso). */
+  password: string;
+}
+
+/**
+ * Cadastra uma profissional pelo app, via Edge Function
+ * `criar-profissional`: o servidor confere que quem chama é admin ativa,
+ * cria a conta no Auth (e-mail já confirmado) e o trigger cria o perfil.
+ * Sem a função implantada, o erro diz exatamente o passo que falta.
+ */
+export async function createProfessional(
+  input: NewProfessionalInput,
+): Promise<Profile> {
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke("criar-profissional", {
+    body: {
+      displayName: input.displayName.trim(),
+      email: input.email.trim().toLowerCase(),
+      role: input.role,
+      password: input.password,
+    },
+  });
+  if (error) {
+    // A função devolve { error: "mensagem pt-BR" } no corpo; o invoke só
+    // entrega o status, então lemos o corpo da resposta quando houver.
+    let message: string | null = null;
+    const context = (error as { context?: Response }).context;
+    if (context && typeof context.json === "function") {
+      try {
+        const body = (await context.clone().json()) as { error?: unknown };
+        if (typeof body.error === "string" && body.error) message = body.error;
+      } catch {
+        // Corpo não-JSON: cai nas traduções abaixo.
+      }
+    }
+    if (message) throw new AdminError(message);
+    const raw = error.message ?? "";
+    if (/404|not found|failed to send/i.test(raw)) {
+      throw new AdminError(
+        "A função de cadastro ainda não foi implantada no Supabase. Implante supabase/functions/criar-profissional (passo a passo em docs/backend.md) e tente de novo.",
+      );
+    }
+    throw new AdminError(traduzErroAdmin(error, "profissional"));
+  }
+  const profile = (data as { profile?: Profile } | null)?.profile;
+  if (!profile) {
+    throw new AdminError(
+      "A conta foi criada, mas o perfil não voltou na resposta. Volte à lista e confira.",
+    );
+  }
+  return profile;
 }
 
 /**

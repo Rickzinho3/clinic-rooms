@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 import { AdminGate, InfoCard } from "../../src/components/admin/admin-ui";
 import { ErrorCard, SkeletonCards } from "../../src/components/agenda-ui";
+import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { GroupedCard, GroupedRow, SectionLabel } from "../../src/components/grouped";
 import { ProfileAvatar } from "../../src/components/ProfileAvatar";
@@ -11,9 +12,9 @@ import { useAdminData } from "../../src/hooks/use-admin-data";
 import type { Profile } from "../../src/lib/types";
 
 /**
- * Administração → Profissionais (fase 6): perfis existentes, com papel e
- * status editáveis. Conta nova não nasce no app — sem botão falso de
- * convite; o passo a passo honesto do painel do Supabase fica na tela.
+ * Administração → Profissionais: perfis existentes, com papel e status
+ * editáveis, e cadastro de nova profissional pelo app (Edge Function
+ * `criar-profissional`, que valida a admin no servidor).
  */
 export default function AdminProfissionais() {
   return (
@@ -43,7 +44,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
         <EmptyState
           icon="group"
           title="Nenhum perfil encontrado"
-          description="O perfil nasce quando a conta é criada no painel do Supabase."
+          description="Cadastre a primeira profissional pelo botão abaixo."
         />
       ) : (
         <View>
@@ -76,7 +77,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
                   }
                   label={`${profile.display_name}${isSelf ? " (você)" : ""}`}
                   detail={detail}
-                  // value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
+                  value={`${papel} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
                   chevron
                   accessibilityLabel={`${profile.display_name}, ${papel.toLowerCase()}, ${profile.status}. Editar`}
                   onPress={() =>
@@ -92,13 +93,18 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
         </View>
       )}
 
+      <Button
+        size="lg"
+        className="w-full"
+        onPress={() => router.push("/admin/profissional/nova")}
+      >
+        Nova profissional
+      </Button>
       <InfoCard icon="person_add">
-        Conta nova não nasce no app — criar acesso exige a chave secreta do
-        servidor, que nunca entra no celular. Quem administra o projeto cria
-        a conta no painel do Supabase (Authentication → Users → Add user,
-        &ldquo;Auto Confirm User&rdquo; ligado, senha inicial combinada). O
-        perfil aparece aqui como profissional ativa; ajuste nome e papel e
-        peça para ela trocar a senha em Configurações no primeiro acesso.
+        O cadastro cria a conta e o perfil de uma vez, pelo servidor do
+        Supabase — a chave secreta nunca entra no celular. Combine a senha
+        inicial com a profissional e peça para ela trocar em Configurações
+        no primeiro acesso.
       </InfoCard>
     </Screen>
   );

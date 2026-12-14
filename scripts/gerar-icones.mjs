@@ -1,5 +1,5 @@
 /**
- * Gera os PNGs de ícone/splash a partir de assets/logo.svg.
+ * Gera os PNGs de ícone/splash a partir de assets/logo-black.svg.
  * Os PNGs são gerados localmente e NÃO são commitados (repo só com texto).
  *
  * Uso:
@@ -21,7 +21,7 @@ try {
   process.exit(1);
 }
 
-const svg = await readFile(new URL("../assets/logo.svg", import.meta.url));
+const svg = await readFile(new URL("../assets/logo-black.svg", import.meta.url));
 const saidas = [
   ["icon.png", 1024],
   ["adaptive-icon.png", 1024],
@@ -31,6 +31,7 @@ const saidas = [
 for (const [nome, tamanho] of saidas) {
   await sharp(svg, { density: 384 })
     .resize(tamanho, tamanho)
+    .flatten({ background: "#ffffff" })
     .png()
     .toFile(new URL(`../assets/${nome}`, import.meta.url).pathname);
   console.log(`assets/${nome} (${tamanho}x${tamanho})`);

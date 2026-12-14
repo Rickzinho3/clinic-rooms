@@ -86,10 +86,32 @@ Ninguém deve conseguir criar conta sozinho — só entra quem a admin convidar.
 
 Com isso, a tela de login do app só serve para quem já foi convidado.
 
-## Criar a conta da admin e das profissionais
+## Cadastro de profissionais pelo app (0.18.0)
 
-Conta nova nasce neste painel — o app não cria acesso (exigiria a chave
-secreta no celular) e o cadastro público fica desligado:
+A admin cadastra pelo app: **Configurações → Administração →
+Profissionais → Nova profissional** (nome, e-mail, papel e senha inicial).
+Quem cria a conta é a Edge Function `criar-profissional`
+(`supabase/functions/criar-profissional/index.ts`): ela valida o JWT de
+quem chama, confere no banco que é admin **ativa** e só então usa a chave
+secreta — que só existe no servidor do Supabase, nunca no celular. A conta
+nasce com e-mail confirmado e o trigger cria o perfil.
+
+**Implantar a função (uma vez):**
+
+1. Painel do projeto `entre-salas` → **Edge Functions** → **Deploy a new
+   function** → **Via Editor**.
+2. Nome exatamente `criar-profissional`; apague o código de exemplo e cole
+   o conteúdo de `supabase/functions/criar-profissional/index.ts`.
+3. **Deploy**. Não precisa configurar segredo nenhum: `SUPABASE_URL`,
+   `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem nas Edge
+   Functions. Mantenha **Verify JWT** ligado (padrão).
+
+Sem a função implantada, o app avisa esse passo e nada é criado. O cadastro
+público continua desligado.
+
+## Criar a conta da admin (painel)
+
+A conta da admin inicial nasce neste painel:
 
 1. Dashboard → **Authentication** → **Users** → **Add user** → **Create
    new user**.
@@ -126,9 +148,8 @@ O caminho normal é o app: **Perfil → Administração → Salas → Nova sala*
 ligando as modalidades que cada sala atende (grava `rooms` +
 `room_type_compatibility` com a RLS de admin). Modalidades, papéis/status
 de profissionais e bloqueios também são gerenciados lá. Conta nova de
-profissional continua nascendo neste painel (Authentication → Users → Add
-user, Auto Confirm) — criar acesso pelo app exigiria a chave secreta, que
-nunca entra no celular; o perfil nasce automático pelo trigger.
+profissional nasce pelo app (seção acima, via Edge Function); o perfil
+nasce automático pelo trigger.
 
 O cadastro manual pelo Table Editor continua possível, como alternativa:
 

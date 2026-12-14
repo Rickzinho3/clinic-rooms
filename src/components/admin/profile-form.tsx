@@ -28,9 +28,8 @@ import { FormError, FormSection, InfoCard, useFocusedRef } from "./admin-ui";
 
 /**
  * Editar profissional (fase 6): nome de exibição, papel e status do perfil
- * já existente. Conta nova não nasce aqui — com o cadastro público
- * desligado, criar acesso exige a chave secreta, que nunca entra no app;
- * a conta é criada no painel do Supabase e o perfil nasce pelo trigger.
+ * já existente. Conta nova nasce em Nova profissional, via Edge Function
+ * que valida a admin no servidor; o perfil nasce pelo trigger.
  * Proteções: ninguém se rebaixa/desativa e nunca falta admin ativa.
  */
 export function ProfileForm({

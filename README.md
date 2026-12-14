@@ -117,6 +117,14 @@ O que já existe:
   mesmo conteúdo, ações e Realtime; na Agenda, só o calendário e a
   visualização das reservas deslizam ao passar/voltar semana/mês ou
   trocar a view — título da data e botões ficam parados.
+  Na 0.17.0 (commit do Henrique): nova logo black/white e ajuste dos
+  botões da Agenda. Na 0.18.0: a nova logo entra no app
+  (`assets/logo-black.svg` sobre fundo branco, claro e escuro; splash e
+  ícone adaptativo com fundo branco) e a admin cadastra profissionais
+  pelo app (Administração → Profissionais → Nova profissional), via Edge
+  Function `criar-profissional` que valida a admin ativa no servidor —
+  **requer implantar a função uma vez** (passo em `docs/backend.md`); a
+  chave secreta nunca entra no celular.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

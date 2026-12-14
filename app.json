@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.16.0",
+    "version": "0.18.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -13,7 +13,7 @@
     "android": {
       "package": "br.com.entresalas.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0E7C6B"
+        "backgroundColor": "#FFFFFF"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -26,9 +26,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FAF6F0",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "backgroundColor": "#101613"
+            "backgroundColor": "#FFFFFF"
           }
         }
       ],
