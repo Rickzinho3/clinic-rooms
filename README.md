@@ -108,6 +108,10 @@ O que já existe:
   Na 0.15.1: card de reserva no chat vira a própria superfície
   (sem bolha por trás), corrigindo o fundo que terminava antes do
   conteúdo e a faixa sobrando embaixo.
+  Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
+  orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
+  painel verde enorme que empurrava Avisos/Recebidas/Enviadas/
+  Histórico pra fora da tela.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

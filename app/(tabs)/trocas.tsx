@@ -103,15 +103,38 @@ export default function Trocas() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
-      <View className="flex-row items-center gap-3 rounded-[24px] bg-primary-soft p-4">
-        <MaterialSymbol name="swap_horiz" size={22} color={colors.primary} />
-        <Text className="flex-1 text-sm leading-5 text-foreground">
-          Para pedir, abra sua reserva futura na Agenda e toque em{" "}
-          <Text className="font-semibold">Pedir troca de sala</Text>.
-        </Text>
+      {/*
+        Banner em coluna, com o layout crítico em style inline: na linha
+        (ícone + texto flex-1 + Button), o botão media a largura inteira
+        do card, vazava pela direita e esmagava o texto a zero — o card
+        virava um painel verde enorme empurrando as seções pra fora da
+        tela (print do Henrique na 0.15.1). Em coluna, o botão abraça o
+        conteúdo (self-start) e o texto ocupa a largura toda.
+      */}
+      <View
+        className="rounded-[24px] bg-primary-soft p-4"
+        style={{ gap: 12 }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: 12,
+          }}
+        >
+          <MaterialSymbol name="swap_horiz" size={22} color={colors.primary} />
+          <Text
+            className="text-sm leading-5 text-foreground"
+            style={{ flex: 1, minWidth: 0 }}
+          >
+            Para pedir, abra sua reserva futura na Agenda e toque em{" "}
+            <Text className="font-semibold">Pedir troca de sala</Text>.
+          </Text>
+        </View>
         <Button
           variant="outline"
           size="sm"
+          style={{ alignSelf: "flex-start", flexShrink: 0 }}
           onPress={() => router.push("/(tabs)/agenda")}
         >
           Agenda
