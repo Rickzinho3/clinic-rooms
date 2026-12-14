@@ -14,7 +14,8 @@ a sala, a modalidade e o período.
 
 ## Estado atual (honesto)
 
-**Fases 1 e 2 do MVP — fundação.** O que já existe:
+**Fases 1 a 3 do MVP — fundação, backend e agenda (somente leitura).**
+O que já existe:
 
 - ✅ App Expo (Android/iOS, Expo Go) com identidade própria, tema
   claro/escuro seguindo o sistema e ícones Material Symbols Rounded.
@@ -23,17 +24,35 @@ a sala, a modalidade e o período.
 - ✅ Componentes BeUI Native instalados: switch, wheel-picker, select,
   slide-button, input, checkbox, menu, button, card, bottom-sheet, loader
   (variante spinner) e toast.
-- ✅ Backend desenhado em `supabase/migrations/`: tabelas, Row Level
+- ✅ Backend aplicado no projeto Supabase `entre-salas`: tabelas, Row Level
   Security, trava anti-conflito **no banco** (exclusion constraint),
   compatibilidade sala×modalidade validada no servidor, RPC transacional de
-  troca, série recorrente, seed das 4 modalidades e Realtime.
-- ⏳ A migration ainda precisa ser aplicada no projeto Supabase e as
-  contas convidadas — passo a passo em [docs/backend.md](docs/backend.md).
-- ⏳ Agenda/reservas (fase 3), recorrências na interface (fase 4), trocas
-  (fase 5) e administração (fase 6) ainda não estão na interface; as telas
-  mostram estados vazios indicando a fase seguinte. Nada é fingido.
+  troca, série recorrente, seed das 4 modalidades e Realtime. Cadastro
+  público desligado e conta da administração já criada; as salas ainda
+  serão cadastradas pela administração (a tabela começa vazia, de
+  propósito).
+- ✅ **Início**: salas livres/ocupadas/bloqueadas agora, próximas reservas
+  de hoje e amanhã e atalhos para Agenda e Salas.
+- ✅ **Agenda**: visão do dia (linha do tempo por sala com reservas,
+  bloqueios e janelas livres) e da semana (resumo por dia), faixa dos 7
+  dias, filtros combináveis por sala/modalidade/profissional e detalhe da
+  reserva em folha inferior, somente leitura. Atualiza em tempo real
+  (Realtime) e com puxar-para-atualizar.
+- ✅ **Salas**: lista real com modalidades compatíveis, disponibilidade
+  agora e detalhe do dia (reservas e bloqueios de hoje).
+- ✅ **Perfil**: editar nome de exibição e trocar a senha.
+- ⏳ Ainda não faz: criar/editar/cancelar reserva e recorrências na
+  interface (fase 4), trocas (fase 5) e administração de salas,
+  profissionais e bloqueios dentro do app (fase 6). A aba Trocas mostra
+  estado vazio indicando a fase. Nada é fingido.
 
-Versão atual: **0.1.0**.
+Convenções da agenda: a **semana começa na segunda-feira**; as janelas
+livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horário
+é livre, sem expediente, e reservas fora dessa faixa aparecem normalmente.
+Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
+independentemente do fuso do aparelho.
+
+Versão atual: **0.2.0**.
 
 ## Stack
 
@@ -46,7 +65,7 @@ Versão atual: **0.1.0**.
 | Material Symbols Rounded | Ícones (pacote npm, fonte não commitada) |
 | Supabase Auth | Login individual, só por convite |
 | Supabase PostgreSQL | Dados, RLS, anti-conflito, transações |
-| Supabase Realtime | Agenda atualizada em tempo real (fases seguintes) |
+| Supabase Realtime | Agenda, início e salas atualizados em tempo real |
 
 ## Como rodar
 
@@ -95,7 +114,8 @@ macOS + assinatura Apple.
 ```
 app/                  Rotas (Expo Router): login, recuperação, abas
 src/components/       BeUI Native (copiado p/ o repo) + Logo, MaterialSymbol…
-src/lib/              config, cliente Supabase, auth, tema, tipos do domínio
+src/lib/              config, Supabase, auth, tema, tipos, datas, dados da agenda
+src/hooks/            use-agenda-data (consulta + cache + Realtime)
 src/styles/theme.css  Tokens da identidade (claro/escuro)
 assets/logo.svg       Marca (PNGs são gerados localmente, não commitados)
 supabase/migrations/  Schema, RLS, RPCs e seed das modalidades
@@ -122,9 +142,10 @@ scripts/              gerar-icones.mjs (SVG → PNG local)
 ## Fases do MVP
 
 1. **Fundação** — Expo, TypeScript, Expo Router, tema, BeUI. ✅
-2. **Backend** — Supabase: schema, auth, RLS, dados iniciais. ✅ (arquivos;
-   aplicar no projeto — ver docs/backend.md)
-3. **Agenda** — dashboard, calendário, filtros, disponibilidade.
+2. **Backend** — Supabase: schema, auth, RLS, dados iniciais. ✅ (aplicado
+   no projeto; admin criada — ver docs/backend.md)
+3. **Agenda** — dashboard, calendário, filtros, disponibilidade. ✅
+   (somente leitura)
 4. **Reservas** — criar/editar/cancelar, conflitos, recorrências.
 5. **Trocas** — solicitação, aprovação, operação transacional.
 6. **Administração** — profissionais, salas, modalidades, bloqueios.

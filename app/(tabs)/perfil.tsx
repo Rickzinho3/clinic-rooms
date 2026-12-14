@@ -1,14 +1,19 @@
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
 import { Button } from "../../src/components/button";
+import { Input } from "../../src/components/input";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
+import { traduzErroDados } from "../../src/lib/agenda-data";
 import { useAuth } from "../../src/lib/auth";
 import { APP_NAME, APP_VERSION, CLINIC_TIME_ZONE } from "../../src/lib/config";
+import { supabase } from "../../src/lib/supabase";
 
+/** Perfil (fase 3): nome de exibição, troca de senha e informações da conta. */
 export default function Perfil() {
-  const { profile, profileError, session, signOut } = useAuth();
+  const { profile, profileError, session, signOut, refreshProfile } = useAuth();
 
   async function onSignOut() {
     await signOut();
@@ -39,11 +44,21 @@ export default function Perfil() {
         </View>
         {profileError ? (
           <Text className="mt-4 text-center text-xs leading-5 text-muted">
-            Perfil do banco ainda não carregou ({profileError}). Se a
-            migration acabou de ser aplicada, saia e entre de novo.
+            Seu perfil ainda não carregou. Puxe a tela para atualizar ou saia e
+            entre de novo; se continuar, fale com a administração.
           </Text>
         ) : null}
       </View>
+
+      {profile ? (
+        <DisplayNameForm
+          key={`${profile.id}-${profile.display_name}`}
+          initialName={profile.display_name}
+          onSaved={refreshProfile}
+        />
+      ) : null}
+
+      <PasswordForm />
 
       <View className="rounded-3xl bg-surface p-5">
         <Text className="text-sm text-muted">Fuso da clínica</Text>
@@ -61,4 +76,206 @@ export default function Perfil() {
       </Button>
     </Screen>
   );
+}
+
+function DisplayNameForm({
+  initialName,
+  onSaved,
+}: {
+  initialName: string;
+  onSaved: () => Promise<void>;
+}) {
+  const [name, setName] = useState(initialName);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const changed = name.trim() !== initialName.trim();
+
+  async function onSave() {
+    const trimmed = name.trim();
+    if (trimmed.length < 2) {
+      setError("Use pelo menos 2 caracteres.");
+      return;
+    }
+    if (trimmed.length > 80) {
+      setError("Use no máximo 80 caracteres.");
+      return;
+    }
+    if (!supabase) {
+      toast("Supabase não configurado", { status: "error" });
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc("update_my_display_name", {
+      p_display_name: trimmed,
+    });
+    if (rpcError) {
+      setSaving(false);
+      toast("Não foi possível salvar o nome", {
+        description: traduzErroDados(rpcError),
+        status: "error",
+      });
+      return;
+    }
+    await onSaved();
+    setSaving(false);
+    toast("Nome atualizado", { status: "success" });
+  }
+
+  return (
+    <View className="rounded-3xl bg-surface p-5">
+      <Text className="text-base font-semibold text-foreground">
+        Nome de exibição
+      </Text>
+      <Text className="mt-0.5 text-sm leading-5 text-muted">
+        É o nome que aparece na agenda compartilhada.
+      </Text>
+      <View className="mt-4">
+        <Input
+          label="Nome"
+          value={name}
+          onChangeText={setName}
+          placeholder="Seu nome"
+          autoCapitalize="words"
+          autoComplete="name"
+          textContentType="name"
+          error={error ?? undefined}
+          reserveErrorLine
+          leftIcon={({ size, color }) => (
+            <MaterialSymbol name="person" size={size} color={color} />
+          )}
+        />
+      </View>
+      <Button size="lg" onPress={onSave} disabled={saving || !changed}>
+        {saving ? "Salvando…" : "Salvar nome"}
+      </Button>
+    </View>
+  );
+}
+
+function PasswordForm() {
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function onSave() {
+    if (password.length < 6) {
+      setError("A nova senha precisa de pelo menos 6 caracteres.");
+      return;
+    }
+    if (password !== confirmation) {
+      setError("As senhas não são iguais. Confira e tente de novo.");
+      return;
+    }
+    if (!supabase) {
+      toast("Supabase não configurado", { status: "error" });
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const { error: updateError } = await supabase.auth.updateUser({ password });
+    setSaving(false);
+    if (updateError) {
+      toast("Não foi possível trocar a senha", {
+        description: traduzErroSenha(updateError.message),
+        status: "error",
+      });
+      return;
+    }
+    setPassword("");
+    setConfirmation("");
+    toast("Senha atualizada", {
+      description: "Use a nova senha no próximo acesso.",
+      status: "success",
+    });
+  }
+
+  const eyeButton = (
+    <Pressable
+      onPress={() => setShowPassword((v) => !v)}
+      accessibilityRole="button"
+      accessibilityLabel={showPassword ? "Ocultar senhas" : "Mostrar senhas"}
+      hitSlop={8}
+    >
+      <MaterialSymbol
+        name={showPassword ? "visibility_off" : "visibility"}
+        size={20}
+      />
+    </Pressable>
+  );
+
+  return (
+    <View className="rounded-3xl bg-surface p-5">
+      <Text className="text-base font-semibold text-foreground">
+        Trocar senha
+      </Text>
+      <Text className="mt-0.5 text-sm leading-5 text-muted">
+        Pelo menos 6 caracteres. Você continua conectada neste aparelho.
+      </Text>
+      <View className="mt-4 gap-3">
+        <Input
+          label="Nova senha"
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Nova senha"
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          leftIcon={({ size, color }) => (
+            <MaterialSymbol name="lock" size={size} color={color} />
+          )}
+          rightIcon={eyeButton}
+        />
+        <Input
+          label="Confirmar nova senha"
+          value={confirmation}
+          onChangeText={setConfirmation}
+          placeholder="Repita a nova senha"
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          error={error ?? undefined}
+          reserveErrorLine
+          leftIcon={({ size, color }) => (
+            <MaterialSymbol name="lock" size={size} color={color} />
+          )}
+          onSubmitEditing={onSave}
+          returnKeyType="go"
+        />
+      </View>
+      <Button
+        size="lg"
+        onPress={onSave}
+        disabled={saving || !password || !confirmation}
+      >
+        {saving ? "Trocando…" : "Trocar senha"}
+      </Button>
+    </View>
+  );
+}
+
+function traduzErroSenha(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes("password should be at least") || m.includes("weak")) {
+    return "Senha fraca demais para as regras do servidor. Use uma senha mais longa.";
+  }
+  if (m.includes("same as") || m.includes("different from")) {
+    return "A nova senha precisa ser diferente da atual.";
+  }
+  if (
+    m.includes("reauthentication") ||
+    m.includes("session") ||
+    m.includes("jwt") ||
+    m.includes("token")
+  ) {
+    return "Sua sessão expirou. Saia, entre de novo e tente outra vez.";
+  }
+  if (m.includes("rate limit") || m.includes("too many")) {
+    return "Muitas tentativas. Aguarde um pouco e tente de novo.";
+  }
+  return "Não foi possível trocar a senha agora. Tente de novo em instantes.";
 }

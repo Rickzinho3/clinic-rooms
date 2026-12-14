@@ -1,67 +1,223 @@
-import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, Text, useColorScheme, View } from "react-native";
 
-import { EmptyState } from "../../src/components/EmptyState";
+import {
+  BlockRow,
+  BookingRow,
+  Chip,
+  ErrorCard,
+  NoRoomsState,
+  RoomDot,
+  SkeletonCards,
+} from "../../src/components/agenda-ui";
+import {
+  BottomSheet,
+  BottomSheetHeader,
+  BottomSheetScrollView,
+} from "../../src/components/bottom-sheet";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
-import { supabase } from "../../src/lib/supabase";
-import type { Room } from "../../src/lib/types";
+import { useAgendaData } from "../../src/hooks/use-agenda-data";
+import type { RoomWithTypes } from "../../src/lib/agenda-data";
+import {
+  blocksOnDay,
+  bookingsOnDay,
+  roomStatusNow,
+  type RoomNowStatus,
+} from "../../src/lib/availability";
+import { addDays, dayRangeUtc, todayKey } from "../../src/lib/dates";
+import { palette } from "../../src/lib/theme";
 
+/** Salas (fase 3): lista real com disponibilidade de agora e detalhe do dia. */
 export default function Salas() {
-  const [salas, setSalas] = useState<Room[] | null>(null);
-  const [erroBanco, setErroBanco] = useState(false);
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const [selectedRoom, setSelectedRoom] = useState<RoomWithTypes | null>(null);
 
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      if (!supabase) return;
-      const { data, error } = await supabase
-        .from("rooms")
-        .select("*")
-        .order("name");
-      if (!ativo) return;
-      if (error) setErroBanco(true);
-      else setSalas((data as Room[]) ?? []);
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, []);
+  const today = todayKey();
+  const range = useMemo(() => dayRangeUtc(today, addDays(today, 1)), [today]);
+  const { data, loading, refreshing, error, refresh, retry } = useAgendaData(
+    range.start,
+    range.end,
+  );
+
+  const now = new Date();
+  // Mantém o detalhe aberto em sincronia com dados novos (Realtime).
+  const detailRoom =
+    selectedRoom && data
+      ? (data.rooms.find((r) => r.id === selectedRoom.id) ?? selectedRoom)
+      : selectedRoom;
+  const detailBookings =
+    detailRoom && data
+      ? bookingsOnDay(data.bookings, today).filter(
+          (b) => b.room_id === detailRoom.id,
+        )
+      : [];
+  const detailBlocks =
+    detailRoom && data
+      ? blocksOnDay(data.blocks, today).filter((b) => b.room_id === detailRoom.id)
+      : [];
 
   return (
-    <Screen title="Salas" subtitle="Os ambientes da clínica e o que cada um atende.">
-      {salas && salas.length > 0 ? (
-        salas.map((sala) => (
-          <View
-            key={sala.id}
-            className="flex-row items-center gap-4 rounded-3xl bg-surface p-5"
-          >
-            <MaterialSymbol name="meeting_room" size={28} />
-            <View className="flex-1">
-              <Text className="text-base font-semibold text-foreground">
-                {sala.name}
-              </Text>
-              {sala.description ? (
-                <Text className="mt-0.5 text-sm text-muted">{sala.description}</Text>
-              ) : null}
-            </View>
-            <Text className="text-xs font-medium text-muted">
-              {sala.is_active ? "Ativa" : "Inativa"}
-            </Text>
-          </View>
-        ))
+    <Screen
+      title="Salas"
+      subtitle="Os ambientes da clínica e o que cada um atende."
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+    >
+      {loading && !data ? (
+        <SkeletonCards />
+      ) : error && !data ? (
+        <ErrorCard message={error} onRetry={() => void retry()} />
+      ) : !data || data.rooms.length === 0 ? (
+        <NoRoomsState />
       ) : (
-        <EmptyState
-          icon="door_open"
-          title={erroBanco ? "Banco ainda não aplicado" : "Nenhuma sala cadastrada ainda"}
-          description={
-            erroBanco
-              ? "A estrutura do Supabase ainda não foi aplicada neste projeto. Veja docs/backend.md."
-              : "A administração cadastra as salas e liga cada uma às modalidades que ela atende. Assim que existirem salas, elas aparecem aqui."
-          }
-          phase={erroBanco ? "Fase 2 · aplicar migration" : "Cadastro pela administração"}
-        />
+        data.rooms.map((room) => {
+          const status = roomStatusNow(room.id, data.bookings, data.blocks, now);
+          return (
+            <Pressable
+              key={room.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${room.name}. ${status.label}. Ver detalhes`}
+              onPress={() => setSelectedRoom(room)}
+              className="rounded-3xl bg-surface p-5 active:opacity-70"
+            >
+              <View className="flex-row items-center gap-2.5">
+                <RoomDot color={room.color} />
+                <Text className="flex-1 text-base font-bold text-foreground">
+                  {room.name}
+                </Text>
+                <MaterialSymbol
+                  name="chevron_right"
+                  size={22}
+                  color={colors.muted}
+                />
+              </View>
+              {room.description ? (
+                <Text className="mt-1.5 text-sm leading-5 text-muted">
+                  {room.description}
+                </Text>
+              ) : null}
+              {room.capacity ? (
+                <Text className="mt-1 text-xs text-muted">
+                  Capacidade: {room.capacity}{" "}
+                  {room.capacity === 1 ? "pessoa" : "pessoas"}
+                </Text>
+              ) : null}
+              {room.roomTypes.length > 0 ? (
+                <View className="mt-3 flex-row flex-wrap gap-1.5">
+                  {room.roomTypes.map((type) => (
+                    <Chip key={type.id} label={type.name} />
+                  ))}
+                </View>
+              ) : (
+                <Text className="mt-3 text-xs text-muted">
+                  Sem modalidades ligadas ainda — a administração define quais
+                  atendimentos esta sala aceita.
+                </Text>
+              )}
+              <StatusPill status={status} />
+            </Pressable>
+          );
+        })
       )}
+
+      <BottomSheet
+        open={detailRoom !== null}
+        onClose={() => setSelectedRoom(null)}
+        accessibilityLabel="Detalhes da sala"
+        labels={{ close: "Fechar", handle: "Alça da folha" }}
+      >
+        {detailRoom ? (
+          <>
+            <BottomSheetHeader
+              title={detailRoom.name}
+              description={detailRoom.description ?? undefined}
+            />
+            <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+              {data ? (
+                <StatusPill
+                  status={roomStatusNow(
+                    detailRoom.id,
+                    data.bookings,
+                    data.blocks,
+                    now,
+                  )}
+                />
+              ) : null}
+              <Text className="mt-4 text-sm font-semibold text-foreground">
+                Modalidades atendidas
+              </Text>
+              {detailRoom.roomTypes.length > 0 ? (
+                <View className="mt-2 flex-row flex-wrap gap-1.5">
+                  {detailRoom.roomTypes.map((type) => (
+                    <Chip key={type.id} label={type.name} />
+                  ))}
+                </View>
+              ) : (
+                <Text className="mt-2 text-sm text-muted">
+                  Nenhuma modalidade ligada ainda.
+                </Text>
+              )}
+
+              <Text className="mt-5 text-sm font-semibold text-foreground">
+                Reservas de hoje
+              </Text>
+              {detailBookings.length === 0 ? (
+                <Text className="mt-2 text-sm text-muted">
+                  Nenhuma reserva hoje nesta sala.
+                </Text>
+              ) : (
+                <View className="mt-2 gap-2">
+                  {detailBookings.map((booking) => (
+                    <BookingRow key={booking.id} booking={booking} showRoom={false} />
+                  ))}
+                </View>
+              )}
+
+              {detailBlocks.length > 0 ? (
+                <>
+                  <Text className="mt-5 text-sm font-semibold text-foreground">
+                    Bloqueios de hoje
+                  </Text>
+                  <View className="mt-2 gap-2">
+                    {detailBlocks.map((block) => (
+                      <BlockRow key={block.id} block={block} showRoom={false} />
+                    ))}
+                  </View>
+                </>
+              ) : null}
+            </BottomSheetScrollView>
+          </>
+        ) : null}
+      </BottomSheet>
     </Screen>
+  );
+}
+
+function StatusPill({ status }: { status: RoomNowStatus }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const icon =
+    status.kind === "livre"
+      ? "door_open"
+      : status.kind === "ocupada"
+        ? "event_busy"
+        : "block";
+  const color =
+    status.kind === "livre"
+      ? colors.primary
+      : status.kind === "ocupada"
+        ? colors.accentStrong
+        : colors.muted;
+  return (
+    <View
+      className={`mt-3 flex-row items-center gap-2 self-start rounded-full px-3 py-1.5 ${
+        status.kind === "livre" ? "bg-primary-soft" : "bg-surface-muted"
+      }`}
+    >
+      <MaterialSymbol name={icon} size={16} color={color} />
+      <Text className="text-xs font-semibold text-foreground">{status.label}</Text>
+    </View>
   );
 }

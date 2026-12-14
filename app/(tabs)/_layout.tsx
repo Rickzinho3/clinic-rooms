@@ -1,7 +1,7 @@
 import { Redirect, Tabs } from "expo-router";
-import { useColorScheme, View, type ColorValue } from "react-native";
+import { useColorScheme, type ColorValue } from "react-native";
 
-import { Loader } from "../../src/components/loader";
+import { BootScreen } from "../../src/components/BootScreen";
 import { MaterialSymbol, type MaterialSymbolName } from "../../src/components/MaterialSymbol";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
@@ -17,13 +17,7 @@ export default function TabsLayout() {
   const colors = palette[scheme];
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
-  if (loading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <Loader variant="spinner" size={36} label="Carregando" color={colors.primary} />
-      </View>
-    );
-  }
+  if (loading) return <BootScreen />;
   if (!session) return <Redirect href="/(auth)/login" />;
 
   return (

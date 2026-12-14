@@ -57,21 +57,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) return;
     let mounted = true;
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      await loadProfile(data.session?.user.id);
+    // Rede de segurança: se a restauração da sessão travar (rede, storage),
+    // o gate libera para a tela de login em vez de ficar carregando para
+    // sempre. Se a sessão chegar depois, o onAuthStateChange corrige a rota.
+    const timeout = setTimeout(() => {
       if (mounted) setLoading(false);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      async (_event, nextSession) => {
-        setSession(nextSession);
-        await loadProfile(nextSession?.user.id);
+    }, 8000);
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        setSession(data.session);
+        // Libera a tela já com a sessão; o perfil carrega em segundo plano
+        // (antes, uma consulta de perfil lenta travava o app no loading).
         setLoading(false);
+        void loadProfile(data.session?.user.id);
+      })
+      .catch(() => {
+        if (mounted) setLoading(false);
+      });
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession);
+        setLoading(false);
+        void loadProfile(nextSession?.user.id);
       },
     );
     return () => {
       mounted = false;
+      clearTimeout(timeout);
       listener.subscription.unsubscribe();
     };
   }, [loadProfile]);
