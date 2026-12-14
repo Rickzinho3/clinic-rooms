@@ -124,7 +124,17 @@ O que já existe:
   pelo app (Administração → Profissionais → Nova profissional), via Edge
   Function `criar-profissional` que valida a admin ativa no servidor —
   **requer implantar a função uma vez** (passo em `docs/backend.md`); a
-  chave secreta nunca entra no celular.
+  chave secreta nunca entra no celular. Na 0.19.0 (commits do
+  Henrique): nova cara dos botões em tela cheia e logo da Nexus Connect
+  no repo. Na 0.20.0: a logo volta a aparecer em Configurações →
+  Sobre e a abertura fica igual à do Orbit — splash nativa e tela
+  seguinte com a logo preta centralizada sobre fundo branco e, no
+  rodapé da tela de abertura, "Powered by Nexus Connect" com a logo da
+  Nexus (a splash nativa não tem rodapé: ela é logo + branco, e o
+  rodapé entra na tela seguinte). A splash nativa usa
+  `assets/splash-icon.png` (gerado de `assets/logo-black.svg` por
+  `scripts/gerar-icones.mjs`); sem esse PNG no repo, o Expo Go abre
+  normalmente e só a build nativa precisa dele.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com

@@ -1,55 +1,57 @@
-import { ActivityIndicator, Text, useColorScheme, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { Image, Text, View } from "react-native";
 
-import { APP_NAME, APP_TAGLINE } from "../lib/config";
-import { palette } from "../lib/theme";
 import { Logo } from "./Logo";
 
 /**
- * Tela de carregamento inicial: logo + spinner sobre o fundo da identidade
- * (areia no claro, #101613 no escuro) — nunca verde integral.
+ * Tela de abertura, igual à do Orbit: logo preta do Entre Salas
+ * centralizada sobre fundo branco (nos dois temas) e, no rodapé,
+ * "Powered by [logo Nexus] Nexus Connect".
  *
- * Usa estilos inline e o ActivityIndicator nativo de propósito: é a primeira
- * tela do app e não pode depender de Uniwind nem de animação em JS para
- * aparecer. Se algo falhar no caminho inicial, esta tela (e não a splash
- * verde) é o que fica visível.
+ * Estilos inline e nenhum carregamento de fonte/animação de propósito:
+ * é a primeira tela do app e precisa aparecer sempre, sem depender de
+ * Uniwind, de splash presa ou de hideAsync. Quem chama decide quando
+ * sair dela (sessão/fonte com timeout no layout raiz) — ela nunca
+ * bloqueia a abertura por conta própria.
  */
 export function BootScreen() {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
   return (
     <View
       style={{
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.background,
+        backgroundColor: "#ffffff",
         paddingHorizontal: 24,
       }}
     >
-      <Logo size={84} />
-      <Text
+      {/* Fundo branco pede ícones escuros na barra de status, mesmo
+          com o aparelho no tema escuro. */}
+      <StatusBar style="dark" />
+      <Logo size={140} />
+      <View
         style={{
-          marginTop: 20,
-          fontSize: 28,
-          fontWeight: "700",
-          color: colors.foreground,
+          position: "absolute",
+          bottom: 40,
+          left: 0,
+          right: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
         }}
       >
-        {APP_NAME}
-      </Text>
-      <Text style={{ marginTop: 4, fontSize: 14, color: colors.muted }}>
-        {APP_TAGLINE}
-      </Text>
-      <ActivityIndicator
-        size="large"
-        color={colors.primary}
-        style={{ marginTop: 32 }}
-        accessibilityLabel="Carregando"
-      />
-      {/* Texto estático: aparece mesmo se nenhuma animação rodar. */}
-      <Text style={{ marginTop: 16, fontSize: 14, color: colors.muted }}>
-        Carregando…
-      </Text>
+        <Text style={{ fontSize: 13, color: "#5f6368" }}>Powered by</Text>
+        <Image
+          source={require("../../assets/nexus_connect_logo.png")}
+          style={{ width: 20, height: 20 }}
+          resizeMode="contain"
+          accessibilityLabel="Nexus Connect"
+        />
+        <Text style={{ fontSize: 13, fontWeight: "600", color: "#1c1c1e" }}>
+          Nexus Connect
+        </Text>
+      </View>
     </View>
   );
 }

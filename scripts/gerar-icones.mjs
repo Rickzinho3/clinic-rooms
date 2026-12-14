@@ -25,7 +25,7 @@ const svg = await readFile(new URL("../assets/logo-black.svg", import.meta.url))
 const saidas = [
   ["icon.png", 1024],
   ["adaptive-icon.png", 1024],
-  ["splash-icon.png", 512],
+  ["splash-icon.png", 1024],
   ["favicon.png", 64],
 ];
 for (const [nome, tamanho] of saidas) {

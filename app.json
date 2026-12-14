@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.18.0",
+    "version": "0.20.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -26,8 +26,11 @@
       [
         "expo-splash-screen",
         {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
           "backgroundColor": "#FFFFFF",
           "dark": {
+            "image": "./assets/splash-icon.png",
             "backgroundColor": "#FFFFFF"
           }
         }
