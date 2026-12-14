@@ -901,7 +901,8 @@ export function BookingForm({
                 onSlideComplete={() => void handleConfirm()}
               />
               <Button
-                variant="ghost"
+                variant="outline"
+                className="w-full"
                 size="lg"
                 disabled={submitting}
                 onPress={() => router.back()}

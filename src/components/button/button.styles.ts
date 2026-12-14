@@ -19,6 +19,10 @@ export const variants: Record<
     container: "bg-transparent border-border",
     label: "text-foreground",
   },
+  destructive: {
+    container: "border border-red-400 active:bg-red-400/5",
+    label: "text-red-400"
+  }
 };
 
 /**

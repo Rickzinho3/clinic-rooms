@@ -218,6 +218,7 @@ export function BookingDetailSheet({
                   <View className="mt-5 gap-2">
                     <Button
                       size="lg"
+                      className="w-full"
                       onPress={() => {
                         const id = booking.id;
                         onClose();
@@ -228,6 +229,7 @@ export function BookingDetailSheet({
                     </Button>
                     <Button
                       variant="outline"
+                      className="w-full"
                       size="lg"
                       onPress={() => setConfirmingCancel(true)}
                     >

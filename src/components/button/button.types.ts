@@ -7,7 +7,7 @@ import type {
 } from "react-native";
 import type { IconProps, IconSource } from "../../primitives/render-icon";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "destructive";
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
 export type ButtonIconProps = IconProps;
 /** A component receiving `{ size, color }` (such as a lucide icon), or a prebuilt node. */

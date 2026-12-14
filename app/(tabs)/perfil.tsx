@@ -79,7 +79,7 @@ export default function Perfil() {
         </Text>
       </View>
 
-      <Button variant="outline" size="lg" onPress={onSignOut}>
+      <Button variant="destructive" className="w-full" size="lg" onPress={onSignOut}>
         Sair da conta
       </Button>
     </Screen>

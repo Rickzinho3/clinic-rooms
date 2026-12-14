@@ -658,7 +658,7 @@ export type BottomSheetHeaderProps = {
 export function BottomSheetHeader({
   title,
   description,
-  showClose = true,
+  showClose = false,
   className = "",
 }: BottomSheetHeaderProps) {
   const { close, closeLabel } = useSheetContext("BottomSheetHeader");
