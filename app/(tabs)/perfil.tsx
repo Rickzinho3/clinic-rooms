@@ -12,6 +12,7 @@ import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
 import { APP_VERSION } from "../../src/lib/config";
+import { Divider } from "../../src/components/divider/Divider";
 
 /**
  * Configurações (lapidação 0.8.0): card da usuária no topo e módulos
@@ -107,6 +108,8 @@ export default function Configuracoes() {
           onPress={() => router.push("/configuracoes/sobre")}
         />
       </GroupedSection>
+
+      <Divider />
 
       <GroupedCard>
         <GroupedRow

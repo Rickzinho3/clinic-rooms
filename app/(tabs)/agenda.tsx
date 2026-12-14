@@ -180,7 +180,7 @@ export default function Agenda() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
-      <Button
+      {/* <Button
         size="lg"
         onPress={() =>
           router.push({
@@ -190,7 +190,7 @@ export default function Agenda() {
         }
       >
         Nova reserva
-      </Button>
+      </Button> */}
 
       {/* Alternância Dia/Semana */}
       <View className="flex-row rounded-full bg-surface-muted p-1">

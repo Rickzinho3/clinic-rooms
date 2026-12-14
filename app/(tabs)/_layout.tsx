@@ -1,7 +1,6 @@
 import { Redirect, Tabs, useRouter } from "expo-router";
 import { Pressable, Text, useColorScheme, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { BootScreen } from "../../src/components/BootScreen";
 import {
   MaterialSymbol,
@@ -116,11 +115,12 @@ export default function TabsLayout() {
                       height: 40,
                       alignItems: "center",
                       justifyContent: "center",
-                      borderRadius: 20,
+                      // borderRadius: 20,
                       backgroundColor: focused
                         ? colors.primarySoft
                         : "transparent",
                     }}
+                    className="rounded-3xl"
                   >
                     <MaterialSymbol
                       name={meta.icon}

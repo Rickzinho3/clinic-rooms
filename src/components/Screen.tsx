@@ -47,7 +47,7 @@ export function Screen({
   // rolar até ficar bem acima da dock. O espaçamento superior vai como
   // padding (pt-[116px]), nunca margem: margem no contentContainer não
   // entra na área rolável e come o fim da rolagem (bug da 0.8.2).
-  const bottomPadding = 64 + Math.max(insets.bottom, 12) + 56;
+  const bottomPadding = 32 + Math.max(insets.bottom, 12) + 56;
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <ScrollView
@@ -71,7 +71,7 @@ export function Screen({
               accessibilityRole="button"
               accessibilityLabel="Voltar"
               onPress={onBack}
-              className="absolute left-0 top-1 z-10 h-10 w-10 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+              className="absolute left-0 top-[-100] z-10 h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
             >
               <MaterialSymbol
                 name="arrow_back"
