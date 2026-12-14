@@ -83,6 +83,11 @@ jobs:
       - name: Ajustar Gradle (memória e arquitetura)
         working-directory: android
         run: |
+          # O gradle.properties do prebuild termina sem quebra de linha
+          # (última linha: expo.inlineModules.watchedDirectories=[]).
+          # Sem o echo abaixo, o append cola na mesma linha e quebra o
+          # JSON que o autolinking lê (erro na task generateInlineModules).
+          echo "" >> gradle.properties
           cat >> gradle.properties <<'PROPS'
           org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8
           org.gradle.workers.max=2
