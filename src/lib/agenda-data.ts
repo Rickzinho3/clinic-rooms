@@ -1,3 +1,4 @@
+import { fetchAvatarPaths } from "./avatar";
 import { supabase } from "./supabase";
 import type {
   Booking,
@@ -25,6 +26,7 @@ export interface BookingDetailed extends Booking {
   roomTypeName: string;
   professionalName: string;
   professionalEmail: string;
+  professionalAvatarPath: string | null;
 }
 
 export interface BlockDetailed extends RoomBlock {
@@ -34,7 +36,9 @@ export interface BlockDetailed extends RoomBlock {
 export interface AgendaData {
   rooms: RoomWithTypes[];
   roomTypes: RoomType[];
-  professionals: Pick<Profile, "id" | "display_name" | "email" | "role">[];
+  professionals: (Pick<Profile, "id" | "display_name" | "email" | "role"> & {
+    avatar_path: string | null;
+  })[];
   bookings: BookingDetailed[];
   blocks: BlockDetailed[];
 }
@@ -161,6 +165,10 @@ export async function fetchAgendaData(
     }),
   );
 
+  // Fotos em consulta separada: sem a migration da foto, volta vazia e
+  // a agenda segue com iniciais (nada quebra).
+  const avatarPaths = await fetchAvatarPaths();
+
   const bookings: BookingDetailed[] = (
     (bookingsRes.data as BookingRow[] | null) ?? []
   ).map((row) => {
@@ -172,6 +180,9 @@ export async function fetchAgendaData(
       roomTypeName: roomType?.name ?? "Modalidade removida",
       professionalName: professional?.display_name ?? "Profissional",
       professionalEmail: professional?.email ?? "",
+      professionalAvatarPath: professional
+        ? (avatarPaths.get(professional.id) ?? null)
+        : null,
     };
   });
 
@@ -185,8 +196,12 @@ export async function fetchAgendaData(
   return {
     rooms,
     roomTypes,
-    professionals:
-      (profilesRes.data as AgendaData["professionals"] | null) ?? [],
+    professionals: (
+      (profilesRes.data as AgendaData["professionals"] | null) ?? []
+    ).map((professional) => ({
+      ...professional,
+      avatar_path: avatarPaths.get(professional.id) ?? null,
+    })),
     bookings,
     blocks,
   };

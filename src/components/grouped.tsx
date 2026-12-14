@@ -8,6 +8,7 @@ import {
 import { Pressable, Text, useColorScheme, View } from "react-native";
 
 import { palette } from "../lib/theme";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 
 /**
@@ -157,23 +158,21 @@ export function UserCard({
   name,
   email,
   role,
+  avatarPath,
+  onPress,
 }: {
   name: string;
   email?: string;
   role?: string;
+  avatarPath?: string | null;
+  /** Quando presente, o card inteiro vira o botão de editar o perfil. */
+  onPress?: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
-  const initial = name.trim().charAt(0).toUpperCase();
-  return (
+  const content = (
     <View className="flex-row items-center gap-4 rounded-[28px] border border-border bg-surface px-5 py-5">
-      <View className="h-16 w-16 items-center justify-center rounded-full bg-primary-soft">
-        {initial ? (
-          <Text className="text-2xl font-bold text-primary">{initial}</Text>
-        ) : (
-          <MaterialSymbol name="person" size={32} color={colors.primary} filled />
-        )}
-      </View>
+      <ProfileAvatar name={name} avatarPath={avatarPath} size={64} />
       <View className="flex-1">
         <Text className="text-lg font-semibold text-foreground" numberOfLines={1}>
           {name || "—"}
@@ -189,6 +188,20 @@ export function UserCard({
           </View>
         ) : null}
       </View>
+      {onPress ? (
+        <MaterialSymbol name="chevron_right" size={22} color={colors.muted} />
+      ) : null}
     </View>
+  );
+  if (!onPress) return content;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Editar perfil de ${name}`}
+      onPress={onPress}
+      className="active:opacity-70"
+    >
+      {content}
+    </Pressable>
   );
 }

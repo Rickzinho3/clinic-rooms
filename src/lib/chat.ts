@@ -1,4 +1,5 @@
 import { traduzErroDados } from "./agenda-data";
+import { fetchAvatarPaths } from "./avatar";
 import { supabase } from "./supabase";
 import type { ChatMessage, Profile } from "./types";
 
@@ -14,10 +15,12 @@ export interface ChatPerson {
   display_name: string;
   email: string;
   role: Profile["role"];
+  avatar_path: string | null;
 }
 
 export interface ChatMessageDetailed extends ChatMessage {
   senderName: string;
+  senderAvatarPath: string | null;
 }
 
 function requireSupabase() {
@@ -57,7 +60,11 @@ export async function fetchChatPeople(): Promise<ChatPerson[]> {
     .eq("status", "ativo")
     .order("display_name");
   if (error) throw error;
-  return (data as ChatPerson[] | null) ?? [];
+  const avatarPaths = await fetchAvatarPaths();
+  return ((data as ChatPerson[] | null) ?? []).map((person) => ({
+    ...person,
+    avatar_path: avatarPaths.get(person.id) ?? null,
+  }));
 }
 
 export async function ensureTeamChat(): Promise<string> {
@@ -80,9 +87,16 @@ type MessageRow = ChatMessage & {
   sender: { display_name: string } | null;
 };
 
-function detailed(row: MessageRow): ChatMessageDetailed {
+function detailed(
+  row: MessageRow,
+  avatarPaths: Map<string, string | null>,
+): ChatMessageDetailed {
   const { sender, ...message } = row;
-  return { ...message, senderName: sender?.display_name ?? "Profissional" };
+  return {
+    ...message,
+    senderName: sender?.display_name ?? "Profissional",
+    senderAvatarPath: avatarPaths.get(message.sender_id) ?? null,
+  };
 }
 
 export async function fetchChatMessages(
@@ -97,7 +111,10 @@ export async function fetchChatMessages(
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
-  return ((data as MessageRow[] | null) ?? []).map(detailed).reverse();
+  const avatarPaths = await fetchAvatarPaths();
+  return ((data as MessageRow[] | null) ?? [])
+    .map((row) => detailed(row, avatarPaths))
+    .reverse();
 }
 
 export async function sendChatMessage(
@@ -117,7 +134,8 @@ export async function sendChatMessage(
     .select("*, sender:profiles!chat_messages_sender_id_fkey(display_name)")
     .single();
   if (error) throw error;
-  return detailed(data as MessageRow);
+  const avatarPaths = await fetchAvatarPaths();
+  return detailed(data as MessageRow, avatarPaths);
 }
 
 export async function markChatRead(

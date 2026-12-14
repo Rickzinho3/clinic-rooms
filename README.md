@@ -79,9 +79,19 @@ O que já existe:
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
   o fundo na cor do tema (sem flash branco).
+- ✅ **Perfil completo** (0.12.0): tocar no card da usuária nas
+  Configurações abre **Editar perfil** — foto de perfil (adicionar,
+  trocar, remover; bucket privado `avatars` com URL assinada, foto
+  aparece no card, na agenda, no chat e na administração, com iniciais
+  de fallback), nome de exibição e e-mail/papel/status em somente
+  leitura. O módulo "Nome de exibição" saiu. **Requer a migration**
+  `supabase/migrations/20261214110000_perfil_foto.sql` rodada no SQL
+  Editor do Supabase; sem ela, nome ainda salva e a foto avisa o caminho.
+  Na Agenda semana, nova reserva é o botão circular no canto superior
+  direito (único botão de adicionar da semana).
 - ✅ **Configurações** (lapidação de design 0.8.0): card da usuária no
-  topo e módulos agrupados, cada um com sua página — **Conta** (nome de
-  exibição, senha), **Administração** (só admin ativa: salas,
+  topo e módulos agrupados, cada um com sua página — **Conta** (senha),
+  **Administração** (só admin ativa: salas,
   modalidades, profissionais e bloqueios, direto nas páginas existentes)
   e **Sobre** (versão e fuso da clínica). Sair da conta é linha
   destrutiva no fim. Nenhum módulo inventado: só o que o app tem. Toda
@@ -138,7 +148,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.11.1**.
+Versão atual: **0.12.0**.
 
 ## Stack
 

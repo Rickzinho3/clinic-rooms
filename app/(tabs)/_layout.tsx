@@ -258,6 +258,7 @@ function Dock({
                 {modules.map((item) => (
                   <Pressable
                     key={item.key}
+                    android_ripple={{ color: "transparent" }}
                     accessibilityRole="button"
                     className="flex flex-row gap-2"
                     accessibilityLabel={`${item.label}. ${item.detail}`}
@@ -266,6 +267,7 @@ function Dock({
                       width: "48%",
                       flexGrow: 1,
                       borderRadius: 20,
+                      overflow: "hidden",
                       borderWidth: 1,
                       borderColor: colors.border,
                       backgroundColor: colors.background,
@@ -359,20 +361,27 @@ function Dock({
                       }
                     }}
                     onLongPress={() => emitTabLongPress(route.key)}
+                    // Sem o ripple padrão do Android: ele é retangular
+                    // sobre a área de toque inteira e fazia o fundo do
+                    // item ativo parecer quadrado ao navegar (0.12.0).
+                    android_ripple={{ color: "transparent" }}
                     style={{
                       flex: 1,
                       height: 48,
                       alignItems: "center",
                       justifyContent: "center",
+                      borderRadius: 24,
+                      overflow: "hidden",
                     }}
                   >
                     <View
                       style={{
-                        minWidth: 52,
+                        width: 52,
                         height: 40,
                         alignItems: "center",
                         justifyContent: "center",
                         borderRadius: 20,
+                        overflow: "hidden",
                         backgroundColor: focused
                           ? colors.primarySoft
                           : "transparent",
@@ -422,6 +431,7 @@ function Dock({
                 modulesOpen ? "Fechar módulos" : "Abrir módulos do app"
               }
               accessibilityState={{ expanded: modulesOpen }}
+              android_ripple={{ color: "transparent" }}
               onPress={() => setModulesOpen((open) => !open)}
               style={({ pressed }) => ({
                 width: 52,
@@ -429,6 +439,7 @@ function Dock({
                 alignItems: "center",
                 justifyContent: "center",
                 borderRadius: 26,
+                overflow: "hidden",
                 backgroundColor: colors.primary,
                 opacity: pressed ? 0.85 : 1,
               })}

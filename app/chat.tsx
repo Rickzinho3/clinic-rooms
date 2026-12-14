@@ -25,6 +25,7 @@ import {
   MessageHeader,
 } from "../src/components/message";
 import { MessageBubble } from "../src/components/message-bubble";
+import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { PromptInput } from "../src/components/prompt-input";
 import { toast } from "../src/components/toast";
 import { useAuth } from "../src/lib/auth";
@@ -131,6 +132,9 @@ export default function Chat() {
             senderName:
               peopleById.current.get(message.sender_id)?.display_name ??
               "Profissional",
+            senderAvatarPath:
+              peopleById.current.get(message.sender_id)?.avatar_path ??
+              null,
           },
         ];
       });
@@ -232,7 +236,8 @@ export default function Chat() {
             <ConversationChip
               key={person.id}
               label={firstName(person.display_name)}
-              initials={initials(person.display_name)}
+              personName={person.display_name}
+              avatarPath={person.avatar_path}
               selected={
                 target.kind === "direta" && target.person.id === person.id
               }
@@ -294,7 +299,13 @@ export default function Chat() {
                     animateIn
                   >
                     {mine ? null : (
-                      <MessageAvatar>{initials(message.senderName)}</MessageAvatar>
+                      <MessageAvatar>
+                        <ProfileAvatar
+                          name={message.senderName}
+                          avatarPath={message.senderAvatarPath}
+                          size={28}
+                        />
+                      </MessageAvatar>
                     )}
                     <MessageContent>
                       {mine || target.kind === "direta" ? null : (
@@ -348,13 +359,15 @@ export default function Chat() {
 function ConversationChip({
   label,
   icon,
-  initials: initialsText,
+  personName,
+  avatarPath,
   selected,
   onPress,
 }: {
   label: string;
   icon?: "groups_2";
-  initials?: string;
+  personName?: string;
+  avatarPath?: string | null;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -380,19 +393,13 @@ function ConversationChip({
           filled={selected}
         />
       ) : (
-        <View
-          className={`h-6 w-6 items-center justify-center rounded-full ${
-            selected ? "bg-on-primary/20" : "bg-primary-soft"
-          }`}
-        >
-          <Text
-            className={`text-[10px] font-bold ${
-              selected ? "text-on-primary" : "text-primary"
-            }`}
-          >
-            {initialsText}
-          </Text>
-        </View>
+        <ProfileAvatar
+          name={personName ?? label}
+          avatarPath={avatarPath}
+          size={24}
+          fallbackBackground={selected ? "rgba(255,255,255,0.2)" : undefined}
+          fallbackForeground={selected ? colors.onPrimary : undefined}
+        />
       )}
       <Text
         className={`text-sm font-semibold ${
@@ -409,10 +416,3 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  const first = parts[0][0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
-  return `${first}${last}`.toUpperCase();
-}

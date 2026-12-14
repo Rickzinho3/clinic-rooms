@@ -20,6 +20,7 @@ import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
+import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
 import {
   Select,
@@ -633,7 +634,20 @@ export default function Agenda() {
                 color={colors.foreground}
               />
             </Pressable>
-            <NewButton onPress={newBooking} />
+            {/* Nova reserva: circular igual ao botão de voltar (comentado
+                acima), no canto superior direito (0.12.0). */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Nova reserva"
+              onPress={newBooking}
+              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+            >
+              <MaterialSymbol
+                name="add"
+                size={22}
+                color={colors.foreground}
+              />
+            </Pressable>
           </View>
 
           {/* Faixa da semana da foto: selecionado preto e sublinhado. */}
@@ -707,7 +721,6 @@ export default function Agenda() {
             expanded={showFilters}
             filtersActive={filtersActive}
             onToggle={() => setShowFilters((v) => !v)}
-            onNew={newBooking}
           />
           {filtersPanel}
           {content}
@@ -740,7 +753,8 @@ function SectionHeader({
   expanded: boolean;
   filtersActive: boolean;
   onToggle: () => void;
-  onNew: () => void;
+  /** Sem onNew, a seção não mostra o botão "+" (semana, 0.12.0). */
+  onNew?: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
@@ -771,7 +785,7 @@ function SectionHeader({
           />
         ) : null}
       </Pressable>
-      <NewButton onPress={onNew} />
+      {onNew ? <NewButton onPress={onNew} /> : null}
     </View>
   );
 }
@@ -1146,17 +1160,13 @@ function TimelineBookingCard({
         >
           {formatTimeRange(booking.starts_at, booking.ends_at)}
         </Text>
-        <View
-          className="h-7 w-7 items-center justify-center rounded-full"
-          style={{ backgroundColor: colors.foreground }}
-        >
-          <Text
-            className="text-[11px] font-bold"
-            style={{ color: colors.background }}
-          >
-            {initials(booking.professionalName)}
-          </Text>
-        </View>
+        <ProfileAvatar
+          name={booking.professionalName}
+          avatarPath={booking.professionalAvatarPath}
+          size={28}
+          fallbackBackground={colors.foreground}
+          fallbackForeground={colors.background}
+        />
       </View>
     </Pressable>
   );
@@ -1234,10 +1244,3 @@ function pastel(hex: string, scheme: "light" | "dark"): string {
   return `${hex}${scheme === "dark" ? "38" : "24"}`;
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  const first = parts[0][0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
-  return `${first}${last}`.toUpperCase();
-}

@@ -12,11 +12,10 @@ import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
 import { APP_VERSION } from "../../src/lib/config";
-import { Divider } from "../../src/components/divider/Divider";
 
 /**
  * Configurações (lapidação 0.8.0): card da usuária no topo e módulos
- * agrupados, cada um com sua página — Conta (nome, senha), Administração
+ * agrupados, cada um com sua página — Conta (senha; foto e nome no card acima), Administração
  * (só admin ativa, direto nas páginas existentes) e Sobre. Nenhum módulo
  * inventado: só o que o app realmente tem. A rota continua perfil.tsx
  * para não quebrar links.
@@ -46,6 +45,10 @@ export default function Configuracoes() {
         name={profile?.display_name ?? session?.user.email ?? ""}
         email={profile?.email ?? session?.user.email ?? undefined}
         role={papel}
+        avatarPath={profile?.avatar_path}
+        onPress={
+          profile ? () => router.push("/configuracoes/perfil") : undefined
+        }
       />
       {profileError ? (
         <Text className="px-1 text-center text-xs leading-5 text-muted">
@@ -55,13 +58,6 @@ export default function Configuracoes() {
       ) : null}
 
       <GroupedSection label="Conta">
-        <GroupedRow
-          icon="badge"
-          label="Nome de exibição"
-          value={profile?.display_name}
-          chevron
-          onPress={() => router.push("/configuracoes/nome")}
-        />
         <GroupedRow
           icon="lock"
           label="Senha"
@@ -108,8 +104,6 @@ export default function Configuracoes() {
           onPress={() => router.push("/configuracoes/sobre")}
         />
       </GroupedSection>
-
-      <Divider />
 
       <GroupedCard>
         <GroupedRow

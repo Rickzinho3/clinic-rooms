@@ -109,6 +109,7 @@ export function ProfileForm({
       <UserCard
         name={`${profile.display_name}${isSelf ? " (você)" : ""}`}
         email={profile.email}
+        avatarPath={profile.avatar_path}
         role={`${profile.role === "admin" ? "Administração" : "Profissional"} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
       />
       <Text className="px-1 text-center text-xs leading-4 text-muted">

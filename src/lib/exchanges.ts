@@ -203,6 +203,8 @@ function mapBookingRow(row: BookingRow): BookingDetailed {
     roomTypeName: roomType?.name ?? "Modalidade removida",
     professionalName: professional?.display_name ?? "Profissional",
     professionalEmail: professional?.email ?? "",
+    // Trocas não exibem foto; a agenda busca os caminhos à parte.
+    professionalAvatarPath: null,
   };
 }
 

@@ -1,10 +1,11 @@
 import { useRouter } from "expo-router";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { AdminGate, InfoCard } from "../../src/components/admin/admin-ui";
 import { ErrorCard, SkeletonCards } from "../../src/components/agenda-ui";
 import { EmptyState } from "../../src/components/EmptyState";
 import { GroupedCard, GroupedRow, SectionLabel } from "../../src/components/grouped";
+import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
 import { useAdminData } from "../../src/hooks/use-admin-data";
 import type { Profile } from "../../src/lib/types";
@@ -67,11 +68,11 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
                 <GroupedRow
                   key={profile.id}
                   leading={
-                    <View className="h-11 w-11 items-center justify-center rounded-full bg-primary-soft">
-                      <Text className="text-base font-bold text-primary">
-                        {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
-                      </Text>
-                    </View>
+                    <ProfileAvatar
+                      name={profile.display_name}
+                      avatarPath={profile.avatar_path}
+                      size={44}
+                    />
                   }
                   label={`${profile.display_name}${isSelf ? " (você)" : ""}`}
                   detail={detail}

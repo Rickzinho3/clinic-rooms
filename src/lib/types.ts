@@ -11,6 +11,8 @@ export interface Profile {
   id: string;
   email: string;
   display_name: string;
+  /** Caminho da foto no bucket privado `avatars` (null = sem foto). */
+  avatar_path: string | null;
   role: UserRole;
   status: ProfileStatus;
   created_at: string;
