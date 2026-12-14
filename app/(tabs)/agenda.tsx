@@ -529,7 +529,7 @@ export default function Agenda() {
         <>
           {/* Topo da foto (direita): voltar, "Esta semana" + data, "+". */}
           <View className="flex-row items-center gap-3">
-            <Pressable
+            {/* <Pressable
               accessibilityRole="button"
               accessibilityLabel="Voltar para o mês"
               onPress={() => setView("mes")}
@@ -540,7 +540,7 @@ export default function Agenda() {
                 size={22}
                 color={colors.foreground}
               />
-            </Pressable>
+            </Pressable> */}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Abrir o calendário do mês"
