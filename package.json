@@ -1,6 +1,6 @@
 {
   "name": "entre-salas",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/material-symbols-rounded": "^0.4.69",
@@ -48,3 +48,4 @@
   "private": true,
   "description": "Entre Salas — agendamento e gerenciamento compartilhado de salas para clínica (React Native + Expo + Supabase)"
 }
+

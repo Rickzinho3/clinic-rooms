@@ -134,7 +134,11 @@ O que já existe:
   rodapé entra na tela seguinte). A splash nativa usa
   `assets/splash-icon.png` (gerado de `assets/logo-black.svg` por
   `scripts/gerar-icones.mjs`); sem esse PNG no repo, o Expo Go abre
-  normalmente e só a build nativa precisa dele.
+  normalmente e só a build nativa precisa dele. Na 0.20.1: o
+  `assets/splash-icon.png` sai do `.gitignore` (a regra era da
+  fundação, quando os PNGs eram só gerados localmente) para poder
+  ser commitado, já que o `app.json` referencia ele e a build do
+  GitHub Actions não gera os ícones.
 - ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
   direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
   páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
@@ -406,3 +410,4 @@ scripts/              gerar-icones.mjs (SVG → PNG local)
 - [Identidade](docs/identidade.md) — nome, marca, paleta, ícones.
 - [Backend](docs/backend.md) — aplicar a migration, convites, salas,
   segurança e testes do anti-conflito.
+
