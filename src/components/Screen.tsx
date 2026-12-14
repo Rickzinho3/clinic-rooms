@@ -12,7 +12,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { palette } from "../lib/theme";
 import { MaterialSymbol } from "./MaterialSymbol";
 
-/** Moldura comum das abas: título, subtítulo e rolagem com respiro. */
+/**
+ * Moldura comum de toda tela (padrão do Henrique): espaçamento superior
+ * generoso, título grande centralizado e subtítulo curto centralizado.
+ * O botão de voltar das telas internas flutua à esquerda sem tirar o
+ * título do centro. O respiro inferior é grande o bastante para a
+ * barra inferior flutuante (+ FAB) nunca cobrir o fim do conteúdo.
+ */
 export function Screen({
   title,
   subtitle,
@@ -26,7 +32,7 @@ export function Screen({
   /** Pull-to-refresh (opcional): passe junto com `onRefresh`. */
   refreshing?: boolean;
   onRefresh?: () => void;
-  /** Botão de voltar (opcional), para telas fora das abas — ex.: administração. */
+  /** Botão de voltar (opcional), para telas fora das abas. */
   onBack?: () => void;
   children: ReactNode;
 }) {
@@ -35,7 +41,7 @@ export function Screen({
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <ScrollView
-        contentContainerClassName="px-5 pb-10 pt-4 mt-25"
+        contentContainerClassName="px-5 pb-32 pt-4 mt-25"
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (
@@ -48,32 +54,38 @@ export function Screen({
           ) : undefined
         }
       >
-        {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            onPress={onBack}
-            className="mb-2 h-10 w-10 items-center justify-center rounded-full bg-surface active:opacity-70"
+        <View className="relative">
+          {onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Voltar"
+              onPress={onBack}
+              className="absolute left-0 top-1 z-10 h-10 w-10 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+            >
+              <MaterialSymbol
+                name="arrow_back"
+                size={22}
+                color={colors.foreground}
+              />
+            </Pressable>
+          ) : null}
+          <Text
+            className={`text-center text-[48px] font-bold text-foreground ${
+              onBack ? "px-12" : ""
+            }`}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
           >
-            <MaterialSymbol
-              name="arrow_back"
-              size={22}
-              color={colors.foreground}
-            />
-          </Pressable>
-        ) : null}
-        <Text
-          className="text-[48px] mx-auto font-bold text-foreground"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.65}
-        >
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text className="mt-1 mx-auto text-center text-sm text-muted">{subtitle}</Text>
-        ) : null}
-        <View className="mt-6 mb-20 gap-4">{children}</View>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text className="mx-auto mt-1 max-w-[320px] text-center text-sm leading-5 text-muted">
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        <View className="mt-7 gap-5">{children}</View>
       </ScrollView>
     </SafeAreaView>
   );

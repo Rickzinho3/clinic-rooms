@@ -125,8 +125,8 @@ export function RoomTypeForm({
       title={isEdit ? "Editar modalidade" : "Nova modalidade"}
       subtitle={
         isEdit
-          ? "Nome, descrição e status da modalidade."
-          : "Depois de cadastrar, ligue a modalidade nas salas que a atendem."
+          ? "Nome, descrição e status."
+          : "Depois, ligue nas salas que a atendem."
       }
       onBack={saving || deleting ? undefined : () => router.back()}
     >
@@ -177,9 +177,8 @@ export function RoomTypeForm({
         {isEdit && roomType ? (
           <Text className="mt-4 text-sm leading-5 text-muted">
             Ligada em {roomType.roomCount}{" "}
-            {roomType.roomCount === 1 ? "sala" : "salas"}. Para mudar quais
-            salas atendem esta modalidade, edite cada sala em Administração →
-            Salas.
+            {roomType.roomCount === 1 ? "sala" : "salas"}. Para mudar, edite
+            cada sala em Configurações → Salas.
           </Text>
         ) : null}
       </FormSection>

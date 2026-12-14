@@ -89,7 +89,7 @@ function AdminBloqueiosContent() {
   return (
     <Screen
       title="Bloqueios"
-      subtitle="Períodos em que uma sala sai da agenda."
+      subtitle="Sala fora da agenda por um período."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       onBack={() => router.back()}
@@ -110,13 +110,13 @@ function AdminBloqueiosContent() {
         <EmptyState
           icon="block"
           title="Nenhum bloqueio atual ou futuro"
-          description="Quando uma sala precisar sair da agenda — manutenção, feriado, uso externo — crie um bloqueio. Ele aparece na agenda de todas na hora e nenhuma reserva entra por cima."
+          description="Manutenção, feriado, uso externo: crie um bloqueio e a sala sai da agenda na hora."
         />
       ) : (
         data.blocks.map((block) => {
           const ongoing = new Date(block.starts_at).getTime() <= nowMs;
           return (
-            <View key={block.id} className="rounded-3xl bg-surface p-5">
+            <View key={block.id} className="rounded-[28px] border border-border bg-surface p-5">
               <View className="flex-row items-center gap-2.5">
                 <RoomDot color={block.roomColor} />
                 <Text className="flex-1 text-base font-bold text-foreground">

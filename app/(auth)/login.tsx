@@ -58,7 +58,7 @@ export default function Login() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerClassName="flex-grow justify-center px-6 py-10"
+          contentContainerClassName="flex-grow px-6 pb-10 pt-4 mt-25"
           keyboardShouldPersistTaps="handled"
         >
           <View className="items-center">
@@ -77,7 +77,7 @@ export default function Login() {
             </Text>
           </View>
 
-          <View className="mt-10 gap-4">
+          <View className="mt-10 gap-4 rounded-[28px] border border-border bg-surface p-5">
             <Input
               label="E-mail"
               value={email}
@@ -115,6 +115,7 @@ export default function Login() {
                   <MaterialSymbol
                     name={showPassword ? "visibility_off" : "visibility"}
                     size={20}
+                    color={colors.muted}
                   />
                 </Pressable>
               }
@@ -133,9 +134,8 @@ export default function Login() {
             </Link>
           </View>
 
-          <Text className="mt-8 text-center text-xs leading-5 text-muted">
-            O acesso é só por convite da administração da clínica.
-            Não há cadastro público.
+          <Text className="mt-6 text-center text-xs leading-5 text-muted">
+            Acesso só por convite da administração.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

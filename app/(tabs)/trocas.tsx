@@ -99,37 +99,32 @@ export default function Trocas() {
   return (
     <Screen
       title="Trocas"
-      subtitle="Pedidos de troca de sala entre profissionais, sempre com aprovação."
+      subtitle="Trocar de sala, com a aprovação da outra."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
-      <View className="flex-row items-start gap-3 rounded-3xl bg-primary-soft p-4">
+      <View className="flex-row items-center gap-3 rounded-[24px] bg-primary-soft p-4">
         <MaterialSymbol name="swap_horiz" size={22} color={colors.primary} />
-        <View className="flex-1 gap-2">
-          <Text className="text-sm leading-5 text-foreground">
-            Para pedir uma troca, abra a sua reserva futura na Agenda e toque
-            em <Text className="font-semibold">Pedir troca de sala</Text>. A
-            reserva original fica intacta enquanto o pedido estiver pendente
-            — as salas só invertem se a outra profissional aceitar.
-          </Text>
-          <Button
-            variant="outline"
-            size="lg"
-            className="w-full"
-            onPress={() => router.push("/(tabs)/agenda")}
-          >
-            Abrir a Agenda
-          </Button>
-        </View>
+        <Text className="flex-1 text-sm leading-5 text-foreground">
+          Para pedir, abra sua reserva futura na Agenda e toque em{" "}
+          <Text className="font-semibold">Pedir troca de sala</Text>.
+        </Text>
+        <Button
+          variant="outline"
+          size="sm"
+          onPress={() => router.push("/(tabs)/agenda")}
+        >
+          Agenda
+        </Button>
       </View>
 
       {loading && !data ? (
-        <View className="items-center gap-3 rounded-3xl bg-surface px-6 py-10">
+        <View className="items-center gap-3 rounded-[28px] border border-border bg-surface px-6 py-10">
           <Loader variant="spinner" size={36} color={colors.primary} label="Carregando trocas e avisos" />
           <Text className="text-sm text-muted">Carregando trocas e avisos…</Text>
         </View>
       ) : error && !data ? (
-        <View className="gap-3 rounded-3xl bg-surface p-5">
+        <View className="gap-3 rounded-[28px] border border-border bg-surface p-5">
           <View className="flex-row items-start gap-2.5">
             <MaterialSymbol name="warning" size={20} color={colors.destructive} />
             <Text className="flex-1 text-sm leading-5 text-foreground">
@@ -151,7 +146,7 @@ export default function Trocas() {
             }
           >
             {notifications.length === 0 ? (
-              <ExchangeEmpty text="Nenhum aviso por aqui. Pedidos de troca e respostas aparecem nesta lista." />
+              <ExchangeEmpty text="Nenhum aviso por aqui." />
             ) : (
               <>
                 {notifications.map((notification) => (
@@ -176,12 +171,9 @@ export default function Trocas() {
             )}
           </ExchangeSection>
 
-          <ExchangeSection
-            title="Recebidas"
-            description="Pedidos esperando a sua decisão."
-          >
+          <ExchangeSection title="Recebidas">
             {sections.received.length === 0 ? (
-              <ExchangeEmpty text="Nenhum pedido recebido aguardando resposta." />
+              <ExchangeEmpty text="Nada esperando sua decisão." />
             ) : (
               sections.received.map((exchange) => (
                 <ExchangeCard
@@ -196,12 +188,9 @@ export default function Trocas() {
             )}
           </ExchangeSection>
 
-          <ExchangeSection
-            title="Enviadas"
-            description="Pedidos que você fez e ainda aguardam resposta."
-          >
+          <ExchangeSection title="Enviadas">
             {sections.sent.length === 0 ? (
-              <ExchangeEmpty text="Você não tem pedidos de troca aguardando resposta." />
+              <ExchangeEmpty text="Nenhum pedido seu aguardando resposta." />
             ) : (
               sections.sent.map((exchange) => (
                 <ExchangeCard
@@ -219,10 +208,10 @@ export default function Trocas() {
           {isAdmin ? (
             <ExchangeSection
               title="De outras profissionais"
-              description="Pedidos entre outras profissionais, visíveis para você porque é administração. Você pode aceitar, recusar ou cancelar por elas."
+              description="Você pode decidir por elas."
             >
               {sections.others.length === 0 ? (
-                <ExchangeEmpty text="Nenhum pedido pendente entre outras profissionais." />
+                <ExchangeEmpty text="Nenhum pedido pendente entre elas." />
               ) : (
                 sections.others.map((exchange) => (
                   <ExchangeCard
@@ -238,12 +227,9 @@ export default function Trocas() {
             </ExchangeSection>
           ) : null}
 
-          <ExchangeSection
-            title="Histórico"
-            description="Pedidos já aceitos, recusados ou cancelados."
-          >
+          <ExchangeSection title="Histórico">
             {sections.history.length === 0 ? (
-              <ExchangeEmpty text="Nenhuma troca decidida ainda. Quando um pedido for aceito, recusado ou cancelado, ele fica registrado aqui." />
+              <ExchangeEmpty text="Nenhuma troca decidida ainda." />
             ) : (
               sections.history.map((exchange) => (
                 <ExchangeCard

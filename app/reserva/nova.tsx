@@ -1,16 +1,17 @@
-import { Redirect, useLocalSearchParams } from "expo-router";
-import { Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 
 import { BookingForm } from "../../src/components/booking-form";
 import { BootScreen } from "../../src/components/BootScreen";
 import { Button } from "../../src/components/button";
+import { EmptyState } from "../../src/components/EmptyState";
+import { Screen } from "../../src/components/Screen";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
 import type { DayKey } from "../../src/lib/dates";
 
 /** Nova reserva (fase 4). Aceita ?dia=YYYY-MM-DD e ?sala=<id> da agenda. */
 export default function NovaReserva() {
+  const router = useRouter();
   const { loading, session, profile, profileError, refreshProfile } = useAuth();
   const params = useLocalSearchParams<{ dia?: string; sala?: string }>();
 
@@ -19,28 +20,26 @@ export default function NovaReserva() {
   if (!session) return <Redirect href="/(auth)/login" />;
   if (!profile) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-1 justify-center px-5">
-          <Text className="text-center text-base font-semibold text-foreground">
-            {profileError
-              ? "Não foi possível carregar seu perfil."
-              : "Carregando seu perfil…"}
-          </Text>
-          {profileError ? (
-            <>
-              <Text className="mt-2 text-center text-sm leading-5 text-muted">
-                Sem o perfil não dá para reservar em seu nome. Tente de novo
-                ou fale com a administração.
-              </Text>
-              <View className="mt-4">
-                <Button size="lg" onPress={() => void refreshProfile()}>
-                  Tentar de novo
-                </Button>
-              </View>
-            </>
-          ) : null}
-        </View>
-      </SafeAreaView>
+      <Screen
+        title="Nova reserva"
+        subtitle="Modalidade, sala, dia e horário."
+        onBack={() => router.back()}
+      >
+        <EmptyState
+          icon="badge"
+          title={profileError ? "Perfil não carregado" : "Carregando seu perfil…"}
+          description={
+            profileError
+              ? "Sem o perfil não dá para reservar em seu nome."
+              : "Um instante."
+          }
+        />
+        {profileError ? (
+          <Button size="lg" className="w-full" onPress={() => void refreshProfile()}>
+            Tentar de novo
+          </Button>
+        ) : null}
+      </Screen>
     );
   }
 

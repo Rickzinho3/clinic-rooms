@@ -12,6 +12,7 @@ import {
 import { useAuth } from "../../lib/auth";
 import type { Profile, ProfileStatus, UserRole } from "../../lib/types";
 import { Button } from "../button";
+import { UserCard } from "../grouped";
 import { Input } from "../input";
 import { MaterialSymbol } from "../MaterialSymbol";
 import { Screen } from "../Screen";
@@ -23,7 +24,7 @@ import {
   SelectValue,
 } from "../select";
 import { toast } from "../toast";
-import { ActivePill, FormError, FormSection, InfoCard, useFocusedRef } from "./admin-ui";
+import { FormError, FormSection, InfoCard, useFocusedRef } from "./admin-ui";
 
 /**
  * Editar profissional (fase 6): nome de exibição, papel e status do perfil
@@ -105,28 +106,15 @@ export function ProfileForm({
       subtitle={isSelf ? "Seu perfil na clínica." : "Nome, papel e status do acesso."}
       onBack={saving ? undefined : () => router.back()}
     >
-      <View className="items-center rounded-3xl bg-surface px-6 py-8">
-        <View className="h-16 w-16 items-center justify-center rounded-full bg-primary-soft">
-          <MaterialSymbol name="person" size={34} filled />
-        </View>
-        <Text className="mt-3 text-lg font-semibold text-foreground">
-          {profile.display_name}
-          {isSelf ? " (você)" : ""}
-        </Text>
-        <Text className="mt-0.5 text-sm text-muted">{profile.email}</Text>
-        <View className="mt-3 flex-row items-center gap-2">
-          <View className="rounded-full bg-surface-muted px-3 py-1">
-            <Text className="text-xs font-medium text-muted">
-              {profile.role === "admin" ? "Administração" : "Profissional"}
-            </Text>
-          </View>
-          <ActivePill active={profile.status === "ativo"} />
-        </View>
-        <Text className="mt-3 text-center text-xs leading-4 text-muted">
-          O e-mail é a identidade da conta e não muda por aqui. Senha esquecida
-          se resolve pelo &ldquo;Esqueci minha senha&rdquo; na tela de login.
-        </Text>
-      </View>
+      <UserCard
+        name={`${profile.display_name}${isSelf ? " (você)" : ""}`}
+        email={profile.email}
+        role={`${profile.role === "admin" ? "Administração" : "Profissional"} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
+      />
+      <Text className="px-1 text-center text-xs leading-4 text-muted">
+        O e-mail é a identidade da conta e não muda por aqui. Senha esquecida
+        se resolve no &ldquo;Esqueci minha senha&rdquo; do login.
+      </Text>
 
       <FormSection title="Dados do perfil">
         <Input
@@ -173,17 +161,14 @@ export function ProfileForm({
         </Select>
 
         <Text className="mt-2 text-xs leading-4 text-muted">
-          Profissional vê a agenda e mexe nas próprias reservas. Administração
-          também gerencia salas, modalidades, profissionais e bloqueios.
           Inativa perde o acesso; o histórico fica.
         </Text>
 
         {isSelf ? (
           <View className="mt-4">
             <InfoCard icon="lock">
-              Você não pode tirar o próprio papel de administração nem
-              desativar a própria conta — é a proteção para não se trancar
-              para fora. Aqui você só troca o nome de exibição.
+              Você não tira o próprio papel nem se desativa — proteção para
+              não se trancar para fora. Aqui, só o nome muda.
             </InfoCard>
           </View>
         ) : null}

@@ -3,7 +3,7 @@ import { Text, useColorScheme, View } from "react-native";
 import { palette } from "../lib/theme";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 
-/** Estado vazio honesto das telas de fundação (fases 3+ trazem o conteúdo). */
+/** Estado vazio honesto, no card do sistema agrupado. */
 export function EmptyState({
   icon,
   title,
@@ -18,12 +18,12 @@ export function EmptyState({
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   return (
-    <View className="items-center rounded-3xl bg-surface px-6 py-10">
+    <View className="items-center rounded-[28px] border border-border bg-surface px-6 py-8">
       <View
-        className="mb-4 h-16 w-16 items-center justify-center rounded-full"
+        className="mb-4 h-14 w-14 items-center justify-center rounded-full"
         style={{ backgroundColor: colors.primarySoft }}
       >
-        <MaterialSymbol name={icon} size={32} color={colors.primary} />
+        <MaterialSymbol name={icon} size={28} color={colors.primary} />
       </View>
       <Text className="text-center text-lg font-semibold text-foreground">
         {title}

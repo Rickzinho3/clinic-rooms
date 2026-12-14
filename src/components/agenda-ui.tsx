@@ -16,6 +16,7 @@ import {
 } from "./bottom-sheet";
 import { Button } from "./button";
 import { EmptyState } from "./EmptyState";
+import { GroupedCard, GroupedRow } from "./grouped";
 import { MaterialSymbol } from "./MaterialSymbol";
 
 /** Peças visuais compartilhadas por Início, Agenda e Salas. O detalhe da reserva (editar/cancelar) vive em booking-detail-sheet.tsx. */
@@ -45,16 +46,30 @@ export function RoomDot({ color }: { color: string | null }) {
 export function BookingRow({
   booking,
   showRoom = true,
+  grouped = false,
+  divider = false,
   onPress,
 }: {
   booking: BookingDetailed;
   showRoom?: boolean;
+  /** Dentro de um GroupedCard: sem card próprio, divisor entre linhas. */
+  grouped?: boolean;
+  /** Injetado pelo GroupedCard. */
+  divider?: boolean;
   onPress?: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const content = (
-    <View className="flex-row items-center gap-3 rounded-2xl bg-surface px-4 py-3">
+    <View
+      className={`flex-row items-center gap-3 px-4 py-3 ${
+        grouped
+          ? divider
+            ? "border-b border-border"
+            : ""
+          : "rounded-[20px] border border-border bg-surface"
+      }`}
+    >
       <View className="w-[104px]">
         <Text
           className="text-sm font-semibold text-foreground"
@@ -97,16 +112,30 @@ export function BookingRow({
 export function BlockRow({
   block,
   showRoom = true,
+  grouped = false,
+  divider = false,
   onPress,
 }: {
   block: BlockDetailed;
   showRoom?: boolean;
+  /** Dentro de um GroupedCard: sem card próprio, divisor entre linhas. */
+  grouped?: boolean;
+  /** Injetado pelo GroupedCard. */
+  divider?: boolean;
   onPress?: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const content = (
-    <View className="flex-row items-center gap-3 rounded-2xl bg-surface-muted px-4 py-3">
+    <View
+      className={`flex-row items-center gap-3 px-4 py-3 ${
+        grouped
+          ? divider
+            ? "border-b border-border"
+            : ""
+          : "rounded-[20px] bg-surface-muted"
+      }`}
+    >
       <View className="w-[104px]">
         <Text
           className="text-sm font-semibold text-foreground"
@@ -150,7 +179,7 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
   return (
     <View className="gap-4" accessibilityLabel="Carregando">
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} className="rounded-3xl bg-surface p-5">
+        <View key={i} className="rounded-[28px] border border-border bg-surface p-5">
           <View className="h-4 w-2/5 rounded-full bg-surface-muted" />
           <View className="mt-3 h-3 w-3/5 rounded-full bg-surface-muted" />
           <View className="mt-2 h-3 w-1/3 rounded-full bg-surface-muted" />
@@ -186,22 +215,15 @@ export function NoRoomsState() {
   return (
     <EmptyState
       icon="door_open"
-      title="Nenhuma sala ativa no momento"
-      description="A administração cadastra as salas, liga cada uma às modalidades que ela atende e pode reativar salas desativadas. Assim que houver sala ativa, a agenda aparece aqui."
+      title="Nenhuma sala ativa"
+      description="A administração cadastra as salas e liga as modalidades de cada uma. Com sala ativa, a agenda aparece aqui."
       phase="Cadastro pela administração"
     />
   );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-row items-start justify-between gap-4 py-2">
-      <Text className="text-sm text-muted">{label}</Text>
-      <Text className="flex-1 text-right text-sm font-medium text-foreground">
-        {value}
-      </Text>
-    </View>
-  );
+  return <GroupedRow label={label} value={value} />;
 }
 
 /** Detalhe somente leitura de um bloqueio de sala. */
@@ -225,7 +247,8 @@ export function BlockDetailSheet({
             title={`${block.roomName} bloqueada`}
             description={block.reason ?? "Sem motivo informado"}
           />
-          <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+          <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
+            <GroupedCard>
             <DetailRow
               label="Início"
               value={`${formatDayLong(dayKeyOf(new Date(block.starts_at)))}, ${formatTime(block.starts_at)}`}
@@ -237,8 +260,9 @@ export function BlockDetailSheet({
             {block.reason ? (
               <DetailRow label="Motivo" value={block.reason} />
             ) : null}
+            </GroupedCard>
             <Text className="mt-4 text-xs leading-5 text-muted">
-              Bloqueios são criados e removidos pela administração, em Perfil → Administração → Bloqueios.
+              Bloqueios são criados e removidos pela administração, em Configurações → Bloqueios.
             </Text>
           </BottomSheetScrollView>
         </>

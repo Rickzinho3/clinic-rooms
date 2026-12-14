@@ -127,7 +127,7 @@ export function BlockForm({
   return (
     <Screen
       title="Novo bloqueio"
-      subtitle="Manutenção, feriado, uso externo — a sala sai da agenda no período."
+      subtitle="A sala sai da agenda no período."
       onBack={saving ? undefined : () => router.back()}
     >
       {rooms.length === 0 ? (
@@ -135,7 +135,7 @@ export function BlockForm({
           <EmptyState
             icon="door_open"
             title="Nenhuma sala cadastrada ainda"
-            description="Cadastre as salas primeiro; depois dá para bloquear períodos de cada uma."
+            description="Cadastre as salas primeiro."
             phase="Cadastro pela administração"
           />
           <Button
@@ -172,7 +172,7 @@ export function BlockForm({
 
           <FormSection
             title="Período"
-            hint="Pode atravessar dias (feriado, reforma). Horário de 10 em 10 minutos, no fuso da clínica."
+            hint="Pode atravessar dias. Horário de 10 em 10 minutos."
           >
             <Text className="mb-1.5 text-xs font-medium text-muted">
               Dia inicial

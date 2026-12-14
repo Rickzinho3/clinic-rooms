@@ -26,6 +26,7 @@ import {
   BottomSheetScrollView,
 } from "./bottom-sheet";
 import { Button } from "./button";
+import { SectionLabel } from "./grouped";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 import { toast } from "./toast";
 
@@ -58,11 +59,11 @@ export function ExchangeSection({
   children: ReactNode;
 }) {
   return (
-    <View className="gap-3">
+    <View className="gap-2.5">
       <View>
-        <Text className="text-lg font-semibold text-foreground">{title}</Text>
+        <SectionLabel>{title}</SectionLabel>
         {description ? (
-          <Text className="mt-0.5 text-sm leading-5 text-muted">
+          <Text className="-mt-1 mb-1 px-1 text-sm leading-5 text-muted">
             {description}
           </Text>
         ) : null}
@@ -74,7 +75,7 @@ export function ExchangeSection({
 
 export function ExchangeEmpty({ text }: { text: string }) {
   return (
-    <View className="rounded-3xl bg-surface px-5 py-5">
+    <View className="rounded-[24px] border border-border bg-surface px-5 py-4">
       <Text className="text-sm leading-5 text-muted">{text}</Text>
     </View>
   );
@@ -207,7 +208,7 @@ export function ExchangeCard({
       : `${meta.label} em ${formatWhen(exchange.decided_at ?? exchange.updated_at)}`;
 
   return (
-    <View className="gap-3 rounded-3xl bg-surface p-4">
+    <View className="gap-3 rounded-[28px] border border-border bg-surface p-4">
       <View className="flex-row items-center gap-2">
         <MaterialSymbol name={meta.icon} size={20} color={statusColor} filled />
         <Text className="text-sm font-semibold" style={{ color: statusColor }}>
@@ -321,8 +322,8 @@ export function NotificationRow({
       accessibilityLabel={`${notification.title}${unread ? ", não lido" : ""}`}
       accessibilityHint={unread ? "Toque para marcar como lido" : undefined}
       onPress={() => onPress(notification)}
-      className={`flex-row items-start gap-3 rounded-3xl p-4 active:opacity-70 ${
-        unread ? "bg-primary-soft" : "bg-surface"
+      className={`flex-row items-start gap-3 rounded-[24px] p-4 active:opacity-70 ${
+        unread ? "bg-primary-soft" : "border border-border bg-surface"
       }`}
     >
       <MaterialSymbol
@@ -460,7 +461,7 @@ export function ExchangeConfirmSheet({
             title={copy.title}
             description={`${exchange.requesterName} ↔ ${exchange.targetName}`}
           />
-          <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+          <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
             <View className="flex-row items-stretch gap-2">
               <BookingSummary
                 label="Reserva de quem pediu"
@@ -483,10 +484,10 @@ export function ExchangeConfirmSheet({
 
             <Text className="mt-4 text-sm leading-5 text-foreground">
               {pending.action === "aceitar"
-                ? "Aceitar troca as salas das duas reservas na hora. Os dias, horários e modalidades ficam como estão — só as salas invertem. Se algo tiver mudado (conflito, cancelamento), o servidor barra e nada é alterado."
+                ? "As salas invertem na hora; dias, horários e modalidades ficam. Se algo tiver mudado, o servidor barra e nada muda."
                 : pending.action === "recusar"
-                  ? "Recusar mantém tudo como está: nenhuma sala muda e quem pediu recebe um aviso aqui no app."
-                  : "Cancelar mantém tudo como está: nenhuma sala muda e quem recebeu o pedido recebe um aviso aqui no app."}
+                  ? "Nada muda nas reservas. Quem pediu recebe um aviso aqui no app."
+                  : "Nada muda nas reservas. Quem recebeu o pedido recebe um aviso aqui no app."}
             </Text>
 
             {error ? (

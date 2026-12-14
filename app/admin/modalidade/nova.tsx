@@ -17,7 +17,7 @@ function NovaModalidadeContent() {
 
   if (!data) {
     return (
-      <Screen title="Nova modalidade" onBack={() => router.back()}>
+      <Screen title="Nova modalidade" subtitle="Depois, ligue nas salas que a atendem." onBack={() => router.back()}>
         {loading ? (
           <SkeletonCards />
         ) : (

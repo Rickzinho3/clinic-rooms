@@ -1,25 +1,28 @@
-import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Text } from "react-native";
 
 import { isAdminProfile } from "../../src/components/admin/admin-ui";
-import { Button } from "../../src/components/button";
-import { Input } from "../../src/components/input";
 import {
-  MaterialSymbol,
-  type MaterialSymbolName,
-} from "../../src/components/MaterialSymbol";
+  GroupedCard,
+  GroupedRow,
+  GroupedSection,
+  UserCard,
+} from "../../src/components/grouped";
 import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
-import { traduzErroDados } from "../../src/lib/agenda-data";
 import { useAuth } from "../../src/lib/auth";
-import { APP_NAME, APP_VERSION, CLINIC_TIME_ZONE } from "../../src/lib/config";
-import { supabase } from "../../src/lib/supabase";
-import { palette } from "../../src/lib/theme";
+import { APP_VERSION } from "../../src/lib/config";
 
-/** Perfil: nome de exibição, troca de senha, administração (admin) e conta. */
-export default function Perfil() {
-  const { profile, profileError, session, signOut, refreshProfile } = useAuth();
+/**
+ * Configurações (lapidação 0.8.0): card da usuária no topo e módulos
+ * agrupados, cada um com sua página — Conta (nome, senha), Administração
+ * (só admin ativa, direto nas páginas existentes) e Sobre. Nenhum módulo
+ * inventado: só o que o app realmente tem. A rota continua perfil.tsx
+ * para não quebrar links.
+ */
+export default function Configuracoes() {
+  const router = useRouter();
+  const { profile, profileError, session, signOut } = useAuth();
 
   async function onSignOut() {
     await signOut();
@@ -31,37 +34,68 @@ export default function Perfil() {
       ? "Administração"
       : profile?.role === "profissional"
         ? "Profissional"
-        : "—";
+        : undefined;
 
   return (
-    <Screen title="Perfil">
-      <View className="items-center rounded-3xl bg-surface px-6 py-8">
-        <View className="h-16 w-16 items-center justify-center rounded-full bg-primary-soft">
-          <MaterialSymbol name="person" size={34} filled />
-        </View>
-        <Text className="mt-3 text-lg font-semibold text-foreground">
-          {profile?.display_name ?? session?.user.email ?? "—"}
+    <Screen
+      title="Configurações"
+      subtitle="Sua conta e a clínica, num lugar só."
+    >
+      <UserCard
+        name={profile?.display_name ?? session?.user.email ?? ""}
+        email={profile?.email ?? session?.user.email ?? undefined}
+        role={papel}
+      />
+      {profileError ? (
+        <Text className="px-1 text-center text-xs leading-5 text-muted">
+          Seu perfil ainda não carregou. Saia e entre de novo; se continuar,
+          fale com a administração.
         </Text>
-        <Text className="mt-0.5 text-sm text-muted">
-          {profile?.email ?? session?.user.email ?? ""}
-        </Text>
-        <View className="mt-3 rounded-full bg-surface-muted px-3 py-1">
-          <Text className="text-xs font-medium text-muted">{papel}</Text>
-        </View>
-        {profileError ? (
-          <Text className="mt-4 text-center text-xs leading-5 text-muted">
-            Seu perfil ainda não carregou. Puxe a tela para atualizar ou saia e
-            entre de novo; se continuar, fale com a administração.
-          </Text>
-        ) : null}
-      </View>
+      ) : null}
 
-      {profile ? (
-        <DisplayNameForm
-          key={`${profile.id}-${profile.display_name}`}
-          initialName={profile.display_name}
-          onSaved={refreshProfile}
+      <GroupedSection label="Conta">
+        <GroupedRow
+          icon="badge"
+          label="Nome de exibição"
+          value={profile?.display_name}
+          chevron
+          onPress={() => router.push("/configuracoes/nome")}
         />
+        <GroupedRow
+          icon="lock"
+          label="Senha"
+          chevron
+          onPress={() => router.push("/configuracoes/senha")}
+        />
+      </GroupedSection>
+
+      {isAdminProfile(profile) ? (
+        <GroupedSection label="Administração">
+          <GroupedRow
+            icon="meeting_room"
+            label="Salas"
+            chevron
+            onPress={() => router.push("/admin/salas")}
+          />
+          <GroupedRow
+            icon="category"
+            label="Modalidades"
+            chevron
+            onPress={() => router.push("/admin/modalidades")}
+          />
+          <GroupedRow
+            icon="group"
+            label="Profissionais"
+            chevron
+            onPress={() => router.push("/admin/profissionais")}
+          />
+          <GroupedRow
+            icon="block"
+            label="Bloqueios"
+            chevron
+            onPress={() => router.push("/admin/bloqueios")}
+          />
+        </GroupedSection>
       ) : null}
 
       <PasswordForm />
@@ -85,7 +119,7 @@ export default function Perfil() {
     </Screen>
   );
 }
-  
+
 function DisplayNameForm({
   initialName,
   onSaved,

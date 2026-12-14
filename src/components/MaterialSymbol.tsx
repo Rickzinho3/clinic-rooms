@@ -58,6 +58,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   "person_add",
   "search",
   "cancel",
+  "badge",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

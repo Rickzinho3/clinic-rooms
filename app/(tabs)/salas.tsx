@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Text, useColorScheme, View } from "react-native";
 
 import {
   BlockRow,
@@ -18,6 +18,7 @@ import {
 } from "../../src/components/bottom-sheet";
 import { isAdminProfile } from "../../src/components/admin/admin-ui";
 import { Button } from "../../src/components/button";
+import { GroupedCard, GroupedRow, SectionLabel } from "../../src/components/grouped";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
@@ -37,8 +38,6 @@ export default function Salas() {
   const router = useRouter();
   const { profile } = useAuth();
   const isAdmin = isAdminProfile(profile);
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
   const [selectedRoom, setSelectedRoom] = useState<RoomWithTypes | null>(null);
 
   const today = todayKey();
@@ -68,7 +67,7 @@ export default function Salas() {
   return (
     <Screen
       title="Salas"
-      subtitle="Os ambientes da clínica e o que cada um atende."
+      subtitle="Quem atende onde, e o que está livre agora."
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
@@ -100,54 +99,43 @@ export default function Salas() {
           ) : null}
         </>
       ) : (
-        data.rooms.map((room) => {
-          const status = roomStatusNow(room.id, data.bookings, data.blocks, now);
-          return (
-            <Pressable
-              key={room.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${room.name}. ${status.label}. Ver detalhes`}
-              onPress={() => setSelectedRoom(room)}
-              className="rounded-3xl bg-surface p-5 active:opacity-70"
-            >
-              <View className="flex-row items-center gap-2.5">
-                <RoomDot color={room.color} />
-                <Text className="flex-1 text-base font-bold text-foreground">
-                  {room.name}
-                </Text>
-                <MaterialSymbol
-                  name="chevron_right"
-                  size={22}
-                  color={colors.muted}
+        <View>
+          <SectionLabel>
+            {data.rooms.length === 1 ? "1 sala" : `${data.rooms.length} salas`}
+          </SectionLabel>
+          <GroupedCard>
+            {data.rooms.map((room) => {
+              const status = roomStatusNow(room.id, data.bookings, data.blocks, now);
+              const detail = [
+                room.description,
+                room.roomTypes.length > 0
+                  ? room.roomTypes.map((type) => type.name).join(" · ")
+                  : "Sem modalidades ligadas ainda",
+                room.capacity
+                  ? `Capacidade: ${room.capacity} ${room.capacity === 1 ? "pessoa" : "pessoas"}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join("\n");
+              return (
+                <GroupedRow
+                  key={room.id}
+                  leading={
+                    <View className="w-6 items-center">
+                      <RoomDot color={room.color} />
+                    </View>
+                  }
+                  label={room.name}
+                  detail={detail}
+                  value={status.label}
+                  chevron
+                  accessibilityLabel={`${room.name}. ${status.label}. Ver detalhes`}
+                  onPress={() => setSelectedRoom(room)}
                 />
-              </View>
-              {room.description ? (
-                <Text className="mt-1.5 text-sm leading-5 text-muted">
-                  {room.description}
-                </Text>
-              ) : null}
-              {room.capacity ? (
-                <Text className="mt-1 text-xs text-muted">
-                  Capacidade: {room.capacity}{" "}
-                  {room.capacity === 1 ? "pessoa" : "pessoas"}
-                </Text>
-              ) : null}
-              {room.roomTypes.length > 0 ? (
-                <View className="mt-3 flex-row flex-wrap gap-1.5">
-                  {room.roomTypes.map((type) => (
-                    <Chip key={type.id} label={type.name} />
-                  ))}
-                </View>
-              ) : (
-                <Text className="mt-3 text-xs text-muted">
-                  Sem modalidades ligadas ainda — a administração define quais
-                  atendimentos esta sala aceita.
-                </Text>
-              )}
-              <StatusPill status={status} />
-            </Pressable>
-          );
-        })
+              );
+            })}
+          </GroupedCard>
+        </View>
       )}
 
       <BottomSheet
@@ -162,7 +150,7 @@ export default function Salas() {
               title={detailRoom.name}
               description={detailRoom.description ?? undefined}
             />
-            <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+            <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
               {data ? (
                 <StatusPill
                   status={roomStatusNow(
@@ -173,9 +161,9 @@ export default function Salas() {
                   )}
                 />
               ) : null}
-              <Text className="mt-4 text-sm font-semibold text-foreground">
-                Modalidades atendidas
-              </Text>
+              <View className="mt-5">
+                <SectionLabel>Modalidades atendidas</SectionLabel>
+              </View>
               {detailRoom.roomTypes.length > 0 ? (
                 <View className="mt-2 flex-row flex-wrap gap-1.5">
                   {detailRoom.roomTypes.map((type) => (
@@ -188,31 +176,31 @@ export default function Salas() {
                 </Text>
               )}
 
-              <Text className="mt-5 text-sm font-semibold text-foreground">
-                Reservas de hoje
-              </Text>
+              <View className="mt-5">
+                <SectionLabel>Reservas de hoje</SectionLabel>
+              </View>
               {detailBookings.length === 0 ? (
                 <Text className="mt-2 text-sm text-muted">
                   Nenhuma reserva hoje nesta sala.
                 </Text>
               ) : (
-                <View className="mt-2 gap-2">
+                <GroupedCard>
                   {detailBookings.map((booking) => (
-                    <BookingRow key={booking.id} booking={booking} showRoom={false} />
+                    <BookingRow key={booking.id} booking={booking} showRoom={false} grouped />
                   ))}
-                </View>
+                </GroupedCard>
               )}
 
               {detailBlocks.length > 0 ? (
                 <>
-                  <Text className="mt-5 text-sm font-semibold text-foreground">
-                    Bloqueios de hoje
-                  </Text>
-                  <View className="mt-2 gap-2">
-                    {detailBlocks.map((block) => (
-                      <BlockRow key={block.id} block={block} showRoom={false} />
-                    ))}
+                  <View className="mt-5">
+                    <SectionLabel>Bloqueios de hoje</SectionLabel>
                   </View>
+                  <GroupedCard>
+                    {detailBlocks.map((block) => (
+                      <BlockRow key={block.id} block={block} showRoom={false} grouped />
+                    ))}
+                  </GroupedCard>
                 </>
               ) : null}
             </BottomSheetScrollView>
