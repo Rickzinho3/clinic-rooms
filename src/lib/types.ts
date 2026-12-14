@@ -129,3 +129,29 @@ export interface ActivityLog {
   metadata: Record<string, unknown>;
   created_at: string;
 }
+
+export type ChatConversationKind = "equipe" | "direta";
+
+export interface ChatConversation {
+  id: string;
+  kind: ChatConversationKind;
+  direct_key: string | null;
+  created_by: string | null;
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 'troca' é o futuro pedido de troca pelo chat (ainda não implementado). */
+export type ChatMessageKind = "texto" | "troca";
+
+export interface ChatMessage {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  kind: ChatMessageKind;
+  body: string | null;
+  exchange_id: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+}

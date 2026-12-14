@@ -1,6 +1,14 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, Text, useColorScheme, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeInLeft,
+  FadeInRight,
+  FadeOut,
+  FadeOutLeft,
+  FadeOutRight,
+} from "react-native-reanimated";
 
 import {
   BlockDetailSheet,
@@ -21,6 +29,7 @@ import {
   SelectValue,
 } from "../../src/components/select";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
+import { useReducedMotionPreference } from "../../src/hooks/use-reduced-motion";
 import type {
   BlockDetailed,
   BookingDetailed,
@@ -84,7 +93,23 @@ export default function Agenda() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
 
-  const [view, setView] = useState<ViewMode>("mes");
+  // Padrão (0.11.0): abre na semana; o mês fica a um toque na data.
+  const [view, setView] = useState<ViewMode>("semana");
+  // Direção da última navegação, para a transição deslizar do lado certo:
+  // avançar (próxima semana/mês, mês→semana) entra da direita; voltar, da esquerda.
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const reducedMotion = useReducedMotionPreference();
+
+  function changeView(next: ViewMode) {
+    setDirection(next === "semana" ? 1 : -1);
+    setView(next);
+  }
+  function movePeriod(amount: 1 | -1) {
+    setDirection(amount);
+    setSelectedDay((day) =>
+      view === "mes" ? addMonths(day, amount) : addDays(day, amount * 7),
+    );
+  }
   const [selectedDay, setSelectedDay] = useState<DayKey>(() => todayKey());
   const [showFilters, setShowFilters] = useState(false);
   const [roomFilter, setRoomFilter] = useState(ALL);
@@ -104,6 +129,7 @@ export default function Agenda() {
     setAppliedDia(params.dia);
     if (params.dia && /^\d{4}-\d{2}-\d{2}$/.test(params.dia)) {
       setSelectedDay(params.dia as DayKey);
+      setDirection(1);
       setView("semana");
     }
   }
@@ -383,6 +409,24 @@ export default function Agenda() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
+      <Animated.View
+        key={`${view}-${view === "mes" ? selectedDay.slice(0, 7) : startOfWeek(selectedDay)}`}
+        entering={
+          reducedMotion
+            ? FadeIn.duration(120)
+            : direction === 1
+              ? FadeInRight.duration(280)
+              : FadeInLeft.duration(280)
+        }
+        exiting={
+          reducedMotion
+            ? FadeOut.duration(100)
+            : direction === 1
+              ? FadeOutLeft.duration(200)
+              : FadeOutRight.duration(200)
+        }
+        className="gap-5"
+      >
       {view === "mes" ? (
         <>
           {/* Topo da foto (esquerda): data + dia da semana, setas de mês. */}
@@ -390,7 +434,7 @@ export default function Agenda() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Abrir a linha do tempo da semana"
-              onPress={() => setView("semana")}
+              onPress={() => changeView("semana")}
               className="flex-1 flex-row items-center gap-1 active:opacity-70"
             >
               <Text className="text-[15px] text-muted" numberOfLines={1}>
@@ -410,7 +454,7 @@ export default function Agenda() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Mês anterior"
-                onPress={() => setSelectedDay(addMonths(selectedDay, -1))}
+                onPress={() => movePeriod(-1)}
                 className="h-9 w-9 items-center justify-center active:opacity-60"
               >
                 <MaterialSymbol
@@ -422,7 +466,7 @@ export default function Agenda() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Próximo mês"
-                onPress={() => setSelectedDay(addMonths(selectedDay, 1))}
+                onPress={() => movePeriod(1)}
                 className="h-9 w-9 items-center justify-center active:opacity-60"
               >
                 <MaterialSymbol
@@ -532,7 +576,7 @@ export default function Agenda() {
             {/* <Pressable
               accessibilityRole="button"
               accessibilityLabel="Voltar para o mês"
-              onPress={() => setView("mes")}
+              onPress={() => changeView("mes")}
               className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
             >
               <MaterialSymbol
@@ -544,7 +588,7 @@ export default function Agenda() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Abrir o calendário do mês"
-              onPress={() => setView("mes")}
+              onPress={() => changeView("mes")}
               className="flex-1 active:opacity-70"
             >
               <Text className="text-xs text-muted">
@@ -568,7 +612,7 @@ export default function Agenda() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Semana anterior"
-              onPress={() => setSelectedDay(addDays(selectedDay, -7))}
+              onPress={() => movePeriod(-1)}
               className="h-9 w-8 items-center justify-center active:opacity-60"
             >
               <MaterialSymbol
@@ -580,7 +624,7 @@ export default function Agenda() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Próxima semana"
-              onPress={() => setSelectedDay(addDays(selectedDay, 7))}
+              onPress={() => movePeriod(1)}
               className="h-9 w-8 items-center justify-center active:opacity-60"
             >
               <MaterialSymbol
@@ -669,6 +713,7 @@ export default function Agenda() {
           {content}
         </>
       )}
+      </Animated.View>
 
       <BookingDetailSheet
         booking={selectedBooking}

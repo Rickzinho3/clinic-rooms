@@ -38,7 +38,7 @@ O que já existe:
   propósito).
 - ✅ **Início**: salas livres/ocupadas/bloqueadas agora, próximas reservas
   de hoje e amanhã, botão **Nova reserva** e atalhos para Agenda e Salas.
-- ✅ **Agenda** (desenho da foto de referência, 0.10.0): modo **mês**
+- ✅ **Agenda** (desenho da foto de referência, 0.10.0): modo **semana** por padrão e modo **mês**
   com calendário mensal (dia selecionado em círculo preto, pontinhos
   nas cores das salas) e lista "Reservas do dia"; tocar na data abre o
   modo **semana** — faixa da semana com dia selecionado em quadrado
@@ -63,9 +63,22 @@ O que já existe:
   e as futuras ou encerrar a série inteira. Reservas passadas/em andamento
   são só consulta. Sem salas ativas cadastradas, o formulário mostra o
   estado vazio honesto (e, para a administração, o atalho de cadastro).
-- ✅ **Salas**: lista real com modalidades compatíveis, disponibilidade
-  agora e detalhe do dia (reservas e bloqueios de hoje). Para a
-  administração, botão **Gerenciar salas**.
+- ✅ **Salas** (cards elaborados, 0.11.0): cada sala num card com a cor
+  dela, situação agora, modalidades, capacidade, reservas de hoje,
+  próxima reserva e janelas livres; botões **Reservar** (já na sala) e
+  **Detalhes de hoje**. Para a administração, botão **Gerenciar salas**.
+- ✅ **Chat da equipe** (0.11.0): conversa da equipe + conversas diretas
+  com cada profissional, em tempo real, com os componentes beUI Native
+  `message`, `message-bubble` e `prompt-input`. Acesso pelo botão **+**
+  da dock, que agora expande os módulos do app para cima (Nova reserva,
+  Chat, abas e Administração para a admin). Estrutura preparada para o
+  futuro pedido de troca pelo chat — ainda não implementado. **Requer a
+  migration** `supabase/migrations/20261214101500_chat.sql` rodada no
+  SQL Editor do Supabase; sem ela, o chat mostra o aviso honesto.
+- ✅ **Transições** (0.11.0): Agenda abre na **semana** e desliza na
+  direção certa ao trocar mês↔semana e ao passar/voltar semanas/meses;
+  páginas deslizam ao ir/voltar e abas trocam com transição, sempre com
+  o fundo na cor do tema (sem flash branco).
 - ✅ **Configurações** (lapidação de design 0.8.0): card da usuária no
   topo e módulos agrupados, cada um com sua página — **Conta** (nome de
   exibição, senha), **Administração** (só admin ativa: salas,
@@ -125,7 +138,7 @@ livres são desenhadas entre **06:00 e 22:00 só para exibição** — o horári
 Todos os horários são exibidos no fuso da clínica (`America/Sao_Paulo`),
 independentemente do fuso do aparelho.
 
-Versão atual: **0.10.0**.
+Versão atual: **0.11.0**.
 
 ## Stack
 

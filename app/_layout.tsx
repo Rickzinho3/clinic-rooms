@@ -7,7 +7,7 @@ import {
   MaterialSymbolsRounded_400Regular_Filled,
 } from "@expo-google-fonts/material-symbols-rounded/400Regular_Filled";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useColorScheme, View } from "react-native";
@@ -46,18 +46,43 @@ export default function RootLayout() {
   // e diagnosticável, em vez de uma tela travada para sempre.
   const ready = fontsLoaded || Boolean(fontError) || fontTimedOut;
 
+  // Tema da navegação na cor do app: sem isso o fundo padrão (branco)
+  // aparece como flash durante as transições, principalmente no escuro.
+  const baseTheme = scheme === "dark" ? DarkTheme : DefaultTheme;
+  const navigationTheme = {
+    ...baseTheme,
+    colors: {
+      ...baseTheme.colors,
+      primary: colors.primary,
+      background: colors.background,
+      card: colors.surface,
+      text: colors.foreground,
+      border: colors.border,
+      notification: colors.accent,
+    },
+  };
+
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       <SafeAreaProvider>
         <AuthProvider>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           {ready ? (
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.background },
-              }}
-            />
+            <ThemeProvider value={navigationTheme}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  // Transição de página em todo o app: desliza da direita
+                  // ao ir e volta pelo mesmo caminho (gesto incluído).
+                  animation: "slide_from_right",
+                  animationDuration: 280,
+                  gestureEnabled: true,
+                  contentStyle: { backgroundColor: colors.background },
+                }}
+              />
+            </ThemeProvider>
           ) : (
             <View style={{ flex: 1, backgroundColor: colors.background }}>
               <BootScreen />

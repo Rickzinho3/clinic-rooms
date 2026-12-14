@@ -60,6 +60,11 @@ export const MATERIAL_SYMBOL_NAMES = [
   "search",
   "cancel",
   "badge",
+  "forum",
+  "chat_bubble",
+  "send",
+  "groups_2",
+  "event_note",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];
