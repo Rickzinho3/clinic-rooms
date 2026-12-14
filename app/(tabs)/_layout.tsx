@@ -131,7 +131,7 @@ function Dock({
   const modules: ModuleItem[] = [
     {
       key: "nova-reserva",
-      icon: "event_note",
+      icon: "add",
       label: "Nova reserva",
       detail: "Reservar uma sala",
       href: "/reserva/nova",
@@ -246,7 +246,7 @@ function Dock({
                   marginBottom: 10,
                 }}
               >
-                Módulos
+                Ações rápidas
               </Text>
               <View
                 style={{
@@ -259,6 +259,7 @@ function Dock({
                   <Pressable
                     key={item.key}
                     accessibilityRole="button"
+                    className="flex flex-row gap-2"
                     accessibilityLabel={`${item.label}. ${item.detail}`}
                     onPress={() => openModule(item)}
                     style={({ pressed }) => ({
@@ -299,7 +300,7 @@ function Dock({
                     >
                       {item.label}
                     </Text>
-                    <Text
+                    {/* <Text
                       style={{
                         marginTop: 2,
                         fontSize: 12,
@@ -307,7 +308,7 @@ function Dock({
                       }}
                     >
                       {item.detail}
-                    </Text>
+                    </Text> */}
                   </Pressable>
                 ))}
               </View>
