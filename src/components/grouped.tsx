@@ -9,6 +9,7 @@ import { Pressable, Text, useColorScheme, View } from "react-native";
 import { Image, type ImageSourcePropType } from "react-native";
 
 import { palette } from "../lib/theme";
+import { GradientName } from "./GradientName";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 
@@ -167,12 +168,18 @@ export function UserCard({
   email,
   role,
   avatarPath,
+  gradientName = false,
+  nameSuffix,
   onPress,
 }: {
   name: string;
+  /** Trecho após o nome, fora do gradiente (ex.: " (você)"). */
+  nameSuffix?: string;
   email?: string;
   role?: string;
   avatarPath?: string | null;
+  /** Nome em gradiente índigo → rosé (cargo Desenvolvedor). */
+  gradientName?: boolean;
   /** Quando presente, o card inteiro vira o botão de editar o perfil. */
   onPress?: () => void;
 }) {
@@ -182,9 +189,17 @@ export function UserCard({
     <View className="flex-row items-center gap-4 rounded-[28px] border border-border bg-surface px-5 py-5">
       <ProfileAvatar name={name} avatarPath={avatarPath} size={64} />
       <View className="flex-1">
-        <Text className="text-lg font-semibold text-foreground" numberOfLines={1}>
-          {name || "—"}
-        </Text>
+        {gradientName && name ? (
+          <GradientName
+            name={name}
+            suffix={nameSuffix}
+            className="text-lg font-semibold"
+          />
+        ) : (
+          <Text className="text-lg font-semibold text-foreground" numberOfLines={1}>
+            {name ? `${name}${nameSuffix ?? ""}` : "—"}
+          </Text>
+        )}
         {email ? (
           <Text className="mt-0.5 text-sm text-muted" numberOfLines={1}>
             {email}

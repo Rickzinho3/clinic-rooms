@@ -41,6 +41,7 @@ export default function Configuracoes() {
         email={profile?.email ?? session?.user.email ?? undefined}
         role={papel}
         avatarPath={profile?.avatar_path}
+        gradientName={profile?.role === "desenvolvedor"}
         onPress={
           profile ? () => router.push("/configuracoes/perfil") : undefined
         }

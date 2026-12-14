@@ -523,7 +523,27 @@ export function validateProfileChange(
   const target = profiles.find((p) => p.id === targetId);
   if (!target) return "Este perfil não foi encontrado. Volte à lista e confira.";
 
-  if (targetId === currentUserId) {
+  // Papel/status do desenvolvedor: só ele mesmo altera (o banco barra
+  // também, via trigger). Promover alguém a desenvolvedor, idem.
+  const current = profiles.find((p) => p.id === currentUserId);
+  if (
+    target.role === "desenvolvedor" &&
+    targetId !== currentUserId &&
+    (next.role !== target.role || next.status !== target.status)
+  ) {
+    return "Papel e status do desenvolvedor só ele mesmo altera.";
+  }
+  if (
+    next.role === "desenvolvedor" &&
+    target.role !== "desenvolvedor" &&
+    current?.role !== "desenvolvedor"
+  ) {
+    return "Só o desenvolvedor pode promover alguém a desenvolvedor.";
+  }
+
+  // O desenvolvedor pode mudar o próprio papel/status (inclusive se
+  // desativar), respeitada a proteção de última administração abaixo.
+  if (targetId === currentUserId && target.role !== "desenvolvedor") {
     if (isAdminRole(target.role) && !isAdminRole(next.role)) {
       return "Você não pode tirar o próprio papel de administração. Peça para outra administração fazer isso, se houver.";
     }

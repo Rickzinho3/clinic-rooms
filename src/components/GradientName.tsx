@@ -17,14 +17,17 @@ function colorAt(t: number): string {
 export function GradientName({
   name,
   suffix,
+  className = "text-base",
 }: {
   name: string;
   /** Trecho fora do gradiente (ex.: " (você)"). */
   suffix?: string;
+  /** Tamanho/peso do nome (padrão: linha da lista de profissionais). */
+  className?: string;
 }) {
   const chars = [...name];
   return (
-    <Text className="text-base" numberOfLines={1}>
+    <Text className={className} numberOfLines={1}>
       {chars.map((char, index) => (
         <Text
           key={index}

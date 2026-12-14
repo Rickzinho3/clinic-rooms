@@ -50,6 +50,11 @@ export function ProfileForm({
   const focusedRef = useFocusedRef();
   const { refreshProfile } = useAuth();
   const isSelf = profile.id === currentUser.id;
+  const isDeveloper = profile.role === "desenvolvedor";
+  // Cargo/status do desenvolvedor: só ele mesmo muda. Para os outros,
+  // os seletores ficam desativados (e o banco barra também, via trigger).
+  const roleStatusLocked = isDeveloper && !isSelf;
+  const canGrantDeveloper = currentUser.role === "desenvolvedor";
 
   const [displayName, setDisplayName] = useState(profile.display_name);
   const [role, setRole] = useState<UserRole>(profile.role);
@@ -111,9 +116,11 @@ export function ProfileForm({
       onBack={saving ? undefined : () => router.back()}
     >
       <UserCard
-        name={`${profile.display_name}${isSelf ? " (você)" : ""}`}
+        name={profile.display_name}
+        nameSuffix={isSelf ? " (você)" : undefined}
         email={profile.email}
         avatarPath={profile.avatar_path}
+        gradientName={isDeveloper}
         role={`${roleLabel(profile.role)} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
       />
       <Text className="px-1 text-center text-xs leading-4 text-muted">
@@ -140,6 +147,7 @@ export function ProfileForm({
         <Text className="mb-1.5 mt-4 text-xs font-medium text-muted">Papel</Text>
         <Select
           value={role}
+          disabled={roleStatusLocked}
           onValueChange={(value) => setRole(value as UserRole)}
         >
           <SelectTrigger accessibilityLabel="Papel" className="rounded-2xl">
@@ -148,13 +156,16 @@ export function ProfileForm({
           <SelectContent>
             <SelectItem value="profissional">Profissional</SelectItem>
             <SelectItem value="admin">Administração</SelectItem>
-            <SelectItem value="desenvolvedor">Desenvolvedor</SelectItem>
+            {canGrantDeveloper || isDeveloper ? (
+              <SelectItem value="desenvolvedor">Desenvolvedor</SelectItem>
+            ) : null}
           </SelectContent>
         </Select>
 
         <Text className="mb-1.5 mt-4 text-xs font-medium text-muted">Status</Text>
         <Select
           value={status}
+          disabled={roleStatusLocked}
           onValueChange={(value) => setStatus(value as ProfileStatus)}
         >
           <SelectTrigger accessibilityLabel="Status" className="rounded-2xl">
@@ -170,11 +181,25 @@ export function ProfileForm({
           Inativa perde o acesso; o histórico fica.
         </Text>
 
-        {isSelf ? (
+        {roleStatusLocked ? (
+          <View className="mt-4">
+            <InfoCard icon="lock">
+              Papel e status do desenvolvedor só ele mesmo altera. Aqui, só
+              o nome muda.
+            </InfoCard>
+          </View>
+        ) : isSelf && !isDeveloper ? (
           <View className="mt-4">
             <InfoCard icon="lock">
               Você não tira o próprio papel nem se desativa — proteção para
               não se trancar para fora. Aqui, só o nome muda.
+            </InfoCard>
+          </View>
+        ) : isSelf && isDeveloper ? (
+          <View className="mt-4">
+            <InfoCard icon="lock">
+              Só você altera o próprio papel e status. Se se desativar ou
+              sair do cargo, perde o acesso de administração na hora.
             </InfoCard>
           </View>
         ) : null}

@@ -124,7 +124,10 @@ conferência no fim) e **reimplante a Edge Function `criar-profissional`**
 (colando o `index.ts` atualizado), para ela aceitar desenvolvedor ativo
 cadastrando profissionais. Cadastro novo continua nascendo profissional ou
 administração — desenvolvedor só por edição de perfil existente ou pela
-migration.
+migration. Papel e status do desenvolvedor só ele mesmo altera (seletores
+desativados para os outros no app e trigger no banco, migration
+`20261214230000_protecao_desenvolvedor.sql`, rodada depois da do cargo);
+promover alguém a desenvolvedor também só um desenvolvedor ativo.
 
 ## Criar a conta da admin (painel)
 
