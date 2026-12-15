@@ -9,6 +9,7 @@ import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
 import { palette } from "../../src/lib/theme";
+import { Divider } from "../../src/components/divider/Divider";
 
 export default function RecuperarSenha() {
   const { requestPasswordReset } = useAuth();
@@ -69,14 +70,16 @@ export default function RecuperarSenha() {
                 <MaterialSymbol name="mail" size={size} color={color} />
               )}
             />
-            <Button size="lg" onPress={onSubmit} disabled={submitting}>
+            <Divider />
+            <Button size="lg" className="w-full" onPress={onSubmit} disabled={submitting}>
               {submitting ? "Enviando…" : "Enviar link"}
             </Button>
           </View>
         )}
 
         <Link href="/(auth)/login" asChild>
-          <Pressable className="mt-6 items-center py-2" accessibilityRole="link">
+          <Pressable className="mt-6 items-center py-2 flex-row gap-2 mx-auto" accessibilityRole="link">
+            <MaterialSymbol name="chevron_left" color={colors.primary}/>
             <Text className="text-sm font-medium text-primary">
               Voltar para o login
             </Text>

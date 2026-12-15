@@ -19,6 +19,7 @@ import { toast } from "../../src/components/toast";
 import { palette } from "../../src/lib/theme";
 import { useAuth } from "../../src/lib/auth";
 import { APP_NAME, APP_TAGLINE, isSupabaseConfigured } from "../../src/lib/config";
+import { Divider } from "../../src/components/divider/Divider";
 
 export default function Login() {
   const { session, signIn } = useAuth();
@@ -77,7 +78,7 @@ export default function Login() {
             </Text>
           </View>
 
-          <View className="mt-10 gap-4 rounded-[28px] border border-border bg-surface p-5">
+          <View className="mt-10 gap-4 rounded-[28px] border-2 border-border border-dashed bg-surface p-5">
             <Input
               label="E-mail"
               value={email}
@@ -122,12 +123,13 @@ export default function Login() {
               onSubmitEditing={onSubmit}
               returnKeyType="go"
             />
-            <Button size="lg" onPress={onSubmit} disabled={submitting}>
+            <Divider />
+            <Button size="lg" className="mx-auto w-full" onPress={onSubmit} disabled={submitting}>
               {submitting ? "Entrando…" : "Entrar"}
             </Button>
             <Link href="/(auth)/recuperar-senha" asChild>
-              <Pressable className="items-center py-2" accessibilityRole="link">
-                <Text className="text-sm font-medium text-primary">
+              <Pressable className="items-center" accessibilityRole="link">
+                <Text className="text-sm font-medium text-muted border-b-2 border-muted border-dotted">
                   Esqueci minha senha
                 </Text>
               </Pressable>
