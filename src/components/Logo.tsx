@@ -28,7 +28,9 @@ export function Logo({ size = 56, variant = "light", color }: LogoProps) {
     <Svg
       width={size}
       height={size}
-      viewBox="0 0 512 512"
+      // O desenho passa um pouco dos 512 (chega a ~521 e a -4): sem
+      // essa folga no viewBox as bordas da logo ficam cortadas.
+      viewBox="-16 -16 544 544"
       accessibilityLabel="Entre Salas"
     >
       <Path

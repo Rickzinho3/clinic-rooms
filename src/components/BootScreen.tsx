@@ -28,7 +28,7 @@ export function BootScreen() {
       {/* Fundo branco pede ícones escuros na barra de status, mesmo
           com o aparelho no tema escuro. */}
       <StatusBar style="dark" />
-      <Logo size={168} color="#0a0a0a" />
+      <Logo size={132} color="#0a0a0a" />
       <View
         style={{
           position: "absolute",

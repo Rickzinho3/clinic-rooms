@@ -1,0 +1,48 @@
+/**
+ * Changelog do Superar — fonte única das novidades por versão,
+ * exibido em Configurações → Changelog (mesma premissa do Orbit).
+ *
+ * Regra: toda entrega que sobe a versão adiciona uma entrada aqui,
+ * no mesmo commit do bump, com o que a equipe percebe de novo em
+ * pt-BR. Versão mais recente primeiro. Nada de item que não existe.
+ */
+export type ChangelogEntry = {
+  version: string;
+  /** Data do lançamento, quando conhecida (AAAA-MM-DD). */
+  date?: string;
+  items: string[];
+};
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "1.2.0",
+    date: "2026-12-15",
+    items: [
+      "Novo módulo Changelog nas Configurações, com as novidades de cada versão.",
+      "Correção na reserva: o campo Profissional responsável mostra o nome, não mais o código interno.",
+      "Logo da tela de abertura menor e sem corte nas bordas.",
+    ],
+  },
+  {
+    version: "1.1.2",
+    date: "2026-12-15",
+    items: [
+      "Perfil com menu na tela inicial: ver perfil e sair pelo avatar.",
+      "Sair de uma conversa do chat agora desliza de volta para a lista.",
+      "Configurações reorganizadas na ordem do Orbit.",
+      "Apagar arquivos de atualização em Configurações → Armazenamento.",
+      "Folga da barra inferior só nas telas onde ela aparece.",
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-12-15",
+    items: [
+      "Lançamento oficial para a equipe.",
+      "Agenda em semana e mês, em tempo real, com reservas sem conflito e recorrências.",
+      "Trocas de sala com aprovação e avisos dentro do app.",
+      "Chat da equipe, com conversas em grupo e diretas.",
+      "Atualização dentro do app: aviso ao abrir e download em Configurações → Atualizações.",
+    ],
+  },
+];

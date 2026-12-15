@@ -115,6 +115,12 @@ export default function Configuracoes() {
           onPress={() => router.push("/configuracoes/atualizacoes")}
         />
         <GroupedRow
+          icon="history"
+          label="Changelog"
+          chevron
+          onPress={() => router.push("/configuracoes/changelog")}
+        />
+        <GroupedRow
           icon="info"
           label="Sobre o App"
           // value={APP_VERSION}

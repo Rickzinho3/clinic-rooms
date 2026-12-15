@@ -583,12 +583,20 @@ export function BookingForm({
                       <SelectValue placeholder="Escolha a profissional" />
                     </SelectTrigger>
                     <SelectContent>
-                      {effective.professionals.map((professional) => (
-                        <SelectItem key={professional.id} value={professional.id}>
-                          {professional.display_name}
-                          {professional.id === profile?.id ? " (você)" : ""}
-                        </SelectItem>
-                      ))}
+                      {effective.professionals.map((professional) => {
+                        const label = `${professional.display_name}${
+                          professional.id === profile?.id ? " (você)" : ""
+                        }`;
+                        return (
+                          <SelectItem
+                            key={professional.id}
+                            value={professional.id}
+                            label={label}
+                          >
+                            {label}
+                          </SelectItem>
+                        );
+                      })}
                       {effectiveProfessionalId && !selectedProfessional ? (
                         <SelectItem value={effectiveProfessionalId}>
                           Profissional atual (inativa)
