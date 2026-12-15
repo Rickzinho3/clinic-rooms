@@ -12,8 +12,6 @@ import { Screen } from "../../src/components/Screen";
 import { useAdminData } from "../../src/hooks/use-admin-data";
 import { roleLabel, type Profile } from "../../src/lib/types";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
-import { primaryColors } from "../../src/lib/theme";
-import { useAppTheme } from "../../src/lib/theme-provider";
 
 /**
  * Administração → Profissionais: perfis existentes, com papel e status
@@ -30,6 +28,7 @@ export default function AdminProfissionais() {
 
 function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
   const router = useRouter();
+  const { colors } = useAppTheme();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
     const { colors, preference, primaryColor, setPreference, setPrimaryColor } =
       useAppTheme();
@@ -51,7 +50,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
         <MaterialSymbol
           name="add"
           size={30}
-          style={{ color: colors.foreground }}
+          style={{ color: '#fff' }}
         />
         <Text className="text-foreground">Adicionar</Text>
       </Pressable>

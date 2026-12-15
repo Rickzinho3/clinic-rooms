@@ -82,13 +82,13 @@ export default function Dashboard() {
           <MaterialSymbol
             name="notifications"
             size={22}
-            color={colors.foreground}
+            color={colors.primary}
             filled={unreadCount > 0}
           />
           {unreadCount > 0 ? (
             <View
               className="absolute -right-1 -top-1 min-w-[18px] items-center justify-center rounded-full px-1"
-              style={{ height: 18, backgroundColor: colors.accent }}
+              style={{ height: 18, backgroundColor: colors.primary }}
             >
               <Text
                 className="text-[11px] font-bold"

@@ -105,7 +105,7 @@ export function GroupedRow({
   divider = false,
 }: GroupedRowProps) {
   const { colors } = useAppTheme();
-  const iconColor = destructive ? colors.destructive : colors.muted;
+  const iconColor = destructive ? colors.destructive : colors.primary;
 
   const content = (
     <View
@@ -204,8 +204,16 @@ export function UserCard({
           </Text>
         ) : null}
         {role ? (
-          <View className="mt-2 self-start rounded-full bg-surface-muted px-2.5 py-0.5">
-            <Text className="text-xs font-medium text-muted">{role}</Text>
+          <View
+            className="mt-2 self-start rounded-full px-2.5 py-0.5"
+            style={{ backgroundColor: colors.primarySoft }}
+          >
+            <Text
+              className="text-xs font-medium"
+              style={{ color: colors.primary }}
+            >
+              {role}
+            </Text>
           </View>
         ) : null}
       </View>

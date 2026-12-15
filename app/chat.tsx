@@ -2179,9 +2179,9 @@ export default function Chat() {
             <MaterialSymbol
               name="chevron_left"
               size={30}
-              color={colors.foreground}
+              color={colors.primary}
             />
-            <Text className="text-foreground">Voltar</Text>
+            <Text className="font-medium text-primary">Voltar</Text>
           </Pressable>
 
           {listOffline ? (

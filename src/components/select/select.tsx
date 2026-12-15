@@ -476,7 +476,7 @@ export function SelectItem({
 }: SelectItemProps) {
   const context = useSelect("SelectItem");
   const registering = useContext(RegistrationContext);
-  const { color: foreground } = useResolveClassNames("text-foreground");
+  const { color: foreground } = useResolveClassNames("text-primary");
   const drawn = useSharedValue(1);
   const selected = context.value === value;
   const label = labelProp ?? (typeof children === "string" ? children : value);
@@ -498,11 +498,11 @@ export function SelectItem({
     >
       {({ pressed }) => (
         <View
-          className={`min-h-10 flex-row items-center justify-between gap-2 rounded-lg px-2.5 py-2 ${selected || pressed ? "bg-surface" : ""} ${disabled ? "opacity-50" : ""} ${className}`}
+          className={`min-h-10 flex-row items-center justify-between gap-2 rounded-lg px-2.5 py-2 ${selected ? "bg-primary-soft" : pressed ? "bg-surface" : ""} ${disabled ? "opacity-50" : ""} ${className}`}
         >
           {typeof children === "string" ? (
             <Text
-              className={`flex-1 text-sm ${selected ? "text-foreground" : "text-muted"}`}
+              className={`flex-1 text-sm ${selected ? "font-semibold text-primary" : "text-muted"}`}
             >
               {children}
             </Text>
