@@ -179,13 +179,13 @@ function Dock({
   return (
     <>
       {/* Véu atrás da dock expandida; tocar fora morfa de volta. */}
-      <Animated.View
+      {/* <Animated.View
         pointerEvents={modulesOpen ? "auto" : "none"}
         style={[
           scrimStyle,
           {
             position: "absolute",
-            left: -16,
+            // left: -16,
             bottom: -Math.max(insets.bottom, 12),
             width: windowWidth,
             height: windowHeight,
@@ -200,7 +200,7 @@ function Dock({
           onPress={() => setModulesOpen(false)}
           style={{ flex: 1 }}
         />
-      </Animated.View>
+      </Animated.View> */}
 
       <View
         pointerEvents="box-none"

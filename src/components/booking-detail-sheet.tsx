@@ -238,13 +238,13 @@ export function BookingDetailSheet({
                         Pedir troca de sala
                       </Button>
                     ) : !isOwner ? (
-                      <Text className="text-xs leading-5 text-muted">
+                      <Text className="text-xs leading-5 text-destructive text-center border border-destructive border-dashed p-1 rounded-full">
                         Troca só a dona pede. Como administração, edite a
                         reserva para mudar a sala.
                       </Text>
                     ) : null}
                     <Button
-                      variant="outline"
+                      variant="destructive"
                       className="w-full"
                       size="lg"
                       onPress={() => setConfirmingCancel(true)}
@@ -337,6 +337,8 @@ export function BookingDetailSheet({
                 <View className="mt-5 gap-2">
                   <Button
                     size="lg"
+                    variant="destructive"
+                    className="w-full"
                     disabled={cancelling}
                     onPress={() => void handleCancel()}
                   >
@@ -350,6 +352,7 @@ export function BookingDetailSheet({
                   </Button>
                   <Button
                     variant="ghost"
+                    className="w-full"
                     size="lg"
                     disabled={cancelling}
                     onPress={() => setConfirmingCancel(false)}

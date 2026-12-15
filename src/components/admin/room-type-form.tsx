@@ -123,11 +123,6 @@ export function RoomTypeForm({
   return (
     <Screen
       title={isEdit ? "Editar modalidade" : "Nova modalidade"}
-      subtitle={
-        isEdit
-          ? "Nome, descrição e status."
-          : "Depois, ligue nas salas que a atendem."
-      }
       onBack={saving || deleting ? undefined : () => router.back()}
     >
       <FormSection title="Dados da modalidade">
@@ -158,12 +153,12 @@ export function RoomTypeForm({
           <SwitchRow
             icon="category"
             title="Modalidade ativa"
-            description="Modalidade inativa não aceita novas reservas e some das escolhas. As reservas já feitas continuam registradas."
+            description="Modalidade inativa não aceita novas reservas."
             checked={isActive}
             onCheckedChange={setIsActive}
           />
         </View>
-        {isEdit && roomType && !isActive && roomType.futureBookings > 0 ? (
+        {/* {isEdit && roomType && !isActive && roomType.futureBookings > 0 ? (
           <View className="mt-4">
             <InfoCard icon="warning">
               Esta modalidade tem {roomType.futureBookings}{" "}
@@ -180,7 +175,7 @@ export function RoomTypeForm({
             {roomType.roomCount === 1 ? "sala" : "salas"}. Para mudar, edite
             cada sala em Configurações → Salas.
           </Text>
-        ) : null}
+        ) : null} */}
       </FormSection>
 
       <FormError message={formError} />
@@ -217,7 +212,7 @@ export function RoomTypeForm({
               </Text>
               <View className="mt-4">
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   size="lg"
                   className="w-full"
                   disabled={saving || deleting}

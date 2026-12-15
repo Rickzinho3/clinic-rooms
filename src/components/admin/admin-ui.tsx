@@ -284,6 +284,7 @@ export function ConfirmSheet({
         <View className="gap-2">
           <Button
             size="lg"
+            variant="destructive"
             className="w-full"
             disabled={busy}
             onPress={onConfirm}
