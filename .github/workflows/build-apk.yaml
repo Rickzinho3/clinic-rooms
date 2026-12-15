@@ -186,5 +186,5 @@ jobs:
           else
             gh release create "$TAG" "$FILE" --title "Superar APK v${VERSAO}" --notes "$NOTES" --latest
           fi
-          gh release view "$TAG" --json tagName,name,isLatest,assets \
-            --jq '"Release \(.tagName) (latest: \(.isLatest)) com \(.assets | length) asset(s)"'
+          gh release view "$TAG" --json tagName,name,assets \
+            --jq '"Release \(.tagName) com \(.assets | length) asset(s)"'
