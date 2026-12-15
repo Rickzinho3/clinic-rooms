@@ -541,77 +541,107 @@ export function chatFileExtension(name: string): string {
 }
 
 /**
- * Lê os bytes de um arquivo local pela API legada do
- * expo-file-system (readAsStringAsync em base64 + decodeBase64,
- * mesmo caminho comprovado da foto). Histórico: a API nova
- * (`new File(uri).arrayBuffer()`) reiniciava o app no Expo Go
- * (0.29.0) e XMLHttpRequest sobre o uri do DocumentPicker falhava
- * com onerror no Android (0.29.1, DOCX de 1 MB). XHR fica só como
- * reserva curta se a leitura legada falhar. Qualquer falha vira
- * rejeição tratada (bolha "não enviada"), nunca crash.
+ * Sobe o arquivo para o bucket privado chat-arquivos SEM ler bytes
+ * em JS (0.29.3). Histórico no Expo Go Android dele: a API nova
+ * (`new File(uri).arrayBuffer()`) reiniciava o app (0.29.0),
+ * XMLHttpRequest sobre o uri do DocumentPicker falhava (0.29.1) e
+ * a leitura legada em base64 também não enviou (0.29.2). Agora quem
+ * lê do disco é a rede nativa do React Native: FormData com o
+ * objeto { uri, name, type } enviado por XHR PUT para a URL
+ * assinada de upload. A URL assinada nasce pelo cliente Supabase
+ * logado, então as policies do bucket continuam valendo (insert só
+ * de participante, caminho <conversa>/<uid>/arquivo); nenhuma chave
+ * secreta entra. Erros carregam a etapa ("preparar arquivo" /
+ * "subir arquivo") para o toast não ser genérico.
  */
-async function readLocalFileBytes(uri: string): Promise<Uint8Array> {
-  try {
-    const FileSystem = await import("expo-file-system/legacy");
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    if (!base64) throw new Error("vazio");
-    const bytes = decodeBase64(base64);
-    if (bytes.byteLength === 0) throw new Error("vazio");
-    return bytes;
-  } catch {
-    return readLocalFileBytesXhr(uri);
-  }
-}
-
-function readLocalFileBytesXhr(uri: string): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("GET", uri, true);
-    request.responseType = "arraybuffer";
-    request.onload = () => {
-      if (request.status !== 0 && request.status !== 200) {
-        reject(new Error("Não deu para ler o arquivo escolhido."));
-        return;
-      }
-      const buffer = request.response as ArrayBuffer | null;
-      if (!buffer || buffer.byteLength === 0) {
-        reject(new Error("Não deu para ler o arquivo escolhido."));
-        return;
-      }
-      resolve(new Uint8Array(buffer));
-    };
-    request.onerror = () =>
-      reject(new Error("Não deu para ler o arquivo escolhido."));
-    request.send();
-  });
-}
-
-/** Sobe o arquivo para o bucket privado chat-arquivos. */
 export async function uploadChatFile(
   conversationId: string,
   senderId: string,
   uri: string,
   name: string,
   mimeType: string,
+  knownSize = 0,
 ): Promise<{ path: string; size: number }> {
   const client = requireSupabase();
-  const bytes = await readLocalFileBytes(uri);
-  if (bytes.byteLength > CHAT_FILE_MAX_BYTES) {
-    throw new Error("O arquivo passa do limite de 10 MB do chat.");
+  // file_size: tamanho do seletor; se ele não informar, só o
+  // metadado via getInfoAsync legado (sem ler o conteúdo).
+  let size = knownSize;
+  if (!size || size <= 0) {
+    try {
+      const FileSystem = await import("expo-file-system/legacy");
+      const info = await FileSystem.getInfoAsync(uri);
+      size = info.exists && !info.isDirectory ? info.size : 0;
+    } catch (e) {
+      throw new Error(
+        `preparar arquivo: não deu para confirmar o tamanho (${e instanceof Error ? e.message : "erro desconhecido"})`,
+      );
+    }
+  }
+  if (!size || size <= 0) {
+    throw new Error(
+      "preparar arquivo: o tamanho do arquivo não foi informado pelo aparelho",
+    );
+  }
+  if (size > CHAT_FILE_MAX_BYTES) {
+    throw new Error("preparar arquivo: o arquivo passa do limite de 10 MB do chat");
   }
   const path = `${conversationId}/${senderId}/${Date.now()}-${Math.random()
     .toString(36)
     .slice(2, 10)}.${chatFileExtension(name)}`;
-  const { error } = await client.storage
+  const { data, error } = await client.storage
     .from(CHAT_FILES_BUCKET)
-    .upload(path, bytes, { contentType: mimeType, upsert: false });
-  if (error) throw error;
-  // Tamanho real dos bytes lidos: o seletor nem sempre informa o
-  // tamanho (ex. DOCX de alguns gerenciadores) e o banco exige
-  // file_size >= 1.
-  return { path, size: bytes.byteLength };
+    .createSignedUploadUrl(path);
+  if (error || !data?.signedUrl) {
+    throw new Error(
+      `subir arquivo: não deu para autorizar o upload (${error?.message ?? "sem URL assinada"})`,
+    );
+  }
+  await putFileFormData(data.signedUrl, uri, name, mimeType);
+  return { path, size };
+}
+
+/** PUT multipart nativo: o React Native lê o uri do disco. */
+function putFileFormData(
+  signedUrl: string,
+  uri: string,
+  name: string,
+  mimeType: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("cacheControl", "3600");
+    // Objeto de arquivo do React Native: não é Blob da web; a rede
+    // nativa abre o uri e monta a parte multipart com nome e tipo.
+    form.append("file", {
+      uri,
+      name,
+      type: mimeType,
+    } as unknown as Blob);
+    const request = new XMLHttpRequest();
+    request.open("PUT", signedUrl, true);
+    request.setRequestHeader("x-upsert", "false");
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve();
+        return;
+      }
+      const body = (request.responseText ?? "").slice(0, 160);
+      reject(
+        new Error(
+          `subir arquivo: o servidor recusou o upload (HTTP ${request.status}${body ? ` — ${body}` : ""})`,
+        ),
+      );
+    };
+    request.onerror = () =>
+      reject(
+        new Error(
+          "subir arquivo: falha de rede ao enviar o arquivo do aparelho",
+        ),
+      );
+    request.ontimeout = () =>
+      reject(new Error("subir arquivo: o upload demorou demais e expirou"));
+    request.send(form);
+  });
 }
 
 export async function removeChatFile(path: string): Promise<void> {

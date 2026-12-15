@@ -239,6 +239,9 @@ function nameColor(senderId: string, scheme: "light" | "dark"): string {
   return colors[hash % colors.length];
 }
 
+/** Folga entre a base do input e o topo do teclado (0.29.3). */
+const KEYBOARD_GAP = 10;
+
 interface PendingFile {
   uri: string;
   name: string;
@@ -457,8 +460,12 @@ export default function Chat() {
           0,
           fullWindowHeight.current - Dimensions.get("window").height,
         );
+        // + folga (0.29.3): sem ela a base do input colava no topo
+        // do teclado no aparelho dele. Na build nativa com resize o
+        // cálculo zera e sobra só a folga; ao fechar volta a 0.
         move(
-          Math.max(0, event.endCoordinates.height - shrunk - insets.bottom),
+          Math.max(0, event.endCoordinates.height - shrunk - insets.bottom) +
+            KEYBOARD_GAP,
           event.duration,
         );
         if (nearBottom.current) {
@@ -1396,6 +1403,7 @@ export default function Chat() {
                   file.uri,
                   file.name,
                   file.mimeType,
+                  file.size,
                 );
                 uploadedNow = uploaded.path;
                 uploadedFileSize = uploaded.size;
@@ -1404,8 +1412,9 @@ export default function Chat() {
                 path: pending.uploadedPath ?? uploadedNow!,
                 name: file.name,
                 mimeType: file.mimeType,
-                // Tamanho real lido no upload manda sobre o do
-                // seletor (que pode vir 0, ex. DOCX).
+                // Tamanho confirmado no preparo do upload (seletor
+                // ou metadado) manda sobre o do seletor, que pode
+                // vir 0 em alguns gerenciadores.
                 size: uploadedFileSize ?? file.size,
               };
             })()
@@ -1420,7 +1429,16 @@ export default function Chat() {
         pending.text,
         pending.quoting?.id ?? null,
         attachment,
-      );
+      ).catch((e: unknown) => {
+        // Etapa distinguível no toast (0.29.3): o arquivo já subiu,
+        // quem falhou foi o registro da mensagem no banco.
+        if (attachment && !("width" in attachment)) {
+          throw new Error(
+            `registrar mensagem: o arquivo subiu, mas a mensagem não foi gravada (${e instanceof Error ? e.message : "erro desconhecido"})`,
+          );
+        }
+        throw e;
+      });
       if (pending.serverId && pending.serverId !== sent.id) {
         // O eco de uma tentativa anterior já reconciliou esta bolha;
         // não mostrar a duplicata localmente.
@@ -1473,8 +1491,13 @@ export default function Chat() {
         patchPendingMessage(pending, { attachment_path: null });
       }
       patchPendingMessage(pending, { deliveryState: "falhou" });
+      const stageDetail =
+        e instanceof Error &&
+        /^(preparar arquivo|subir arquivo|registrar mensagem):/.test(e.message)
+          ? `${e.message}.`
+          : traduzErroChat(e);
       toast("Mensagem não enviada", {
-        description: `${traduzErroChat(e)} Toque na mensagem para tentar de novo.`,
+        description: `${stageDetail} Toque na mensagem para tentar de novo.`,
         status: "error",
       });
     } finally {
@@ -1723,6 +1746,11 @@ export default function Chat() {
     };
     try {
       const DocumentPicker = await import("expo-document-picker");
+      // copyToCacheDirectory: o uri já aponta para uma cópia no
+      // cache do app, válida enquanto o envio pendente vive (ele é
+      // só de sessão). Não copiamos de novo com copyAsync: seria
+      // reintroduzir o módulo legado no caminho que já falhou três
+      // vezes no aparelho; o upload lê esse uri pela rede nativa.
       const result = await DocumentPicker.getDocumentAsync({
         type: "*/*",
         multiple: false,
