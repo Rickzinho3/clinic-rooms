@@ -423,15 +423,18 @@ export default function Chat() {
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
-  // Teclado (0.29.1): o KeyboardAvoidingView não subia o input no
-  // Expo Go Android edge-to-edge (a janela não encolhe e o padding
-  // dele não se aplicava dentro do Animated.View/SafeArea). Quem
-  // manda agora é o evento do Keyboard: paddingBottom animado no
-  // container da conversa igual à parte do teclado que cobre a
-  // janela, menos o inset inferior que o SafeArea já reserva —
-  // sem dobrar se a janela encolher (adjustResize na build nativa,
-  // onde a sobreposição calculada é zero).
+  // Teclado (0.29.2): KeyboardAvoidingView (0.29.0) e o cálculo
+  // overlap = janela - screenY (0.29.1) falharam no Expo Go dele:
+  // no evento, a altura da janela já reflete o resize, então o
+  // overlap dava ~0 e o padding nunca subia. Agora a base é a
+  // altura direta do teclado (endCoordinates.height), descontando
+  // só o quanto a janela de fato encolheu em relação à altura sem
+  // teclado (build nativa com resize: encolhe tudo, padding ~0,
+  // sem dobrar; Expo Go edge-to-edge: não encolhe, padding cheio)
+  // e o inset inferior que o SafeArea já reserva.
   const keyboardPadding = useSharedValue(0);
+  const fullWindowHeight = useRef(Dimensions.get("window").height);
+  const keyboardOpen = useRef(false);
   const keyboardPaddingStyle = useAnimatedStyle(() => ({
     paddingBottom: keyboardPadding.value,
   }));
@@ -443,12 +446,21 @@ export default function Chat() {
         easing: Easing.out(Easing.cubic),
       });
     };
+    const dimensions = Dimensions.addEventListener("change", ({ window }: { window: { height: number } }) => {
+      if (!keyboardOpen.current) fullWindowHeight.current = window.height;
+    });
     const show = Keyboard.addListener(
       ios ? "keyboardWillShow" : "keyboardDidShow",
       (event) => {
-        const overlap =
-          Dimensions.get("window").height - event.endCoordinates.screenY;
-        move(Math.max(0, overlap - insets.bottom), event.duration);
+        keyboardOpen.current = true;
+        const shrunk = Math.max(
+          0,
+          fullWindowHeight.current - Dimensions.get("window").height,
+        );
+        move(
+          Math.max(0, event.endCoordinates.height - shrunk - insets.bottom),
+          event.duration,
+        );
         if (nearBottom.current) {
           setTimeout(
             () => scrollRef.current?.scrollToEnd({ animated: true }),
@@ -459,9 +471,13 @@ export default function Chat() {
     );
     const hide = Keyboard.addListener(
       ios ? "keyboardWillHide" : "keyboardDidHide",
-      (event) => move(0, event.duration),
+      (event) => {
+        keyboardOpen.current = false;
+        move(0, event.duration);
+      },
     );
     return () => {
+      dimensions.remove();
       show.remove();
       hide.remove();
       keyboardPadding.value = 0;

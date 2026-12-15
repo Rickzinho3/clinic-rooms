@@ -541,26 +541,43 @@ export function chatFileExtension(name: string): string {
 }
 
 /**
- * Lê os bytes de um arquivo local via XMLHttpRequest (responseType
- * arraybuffer) — caminho clássico do React Native para file:// e
- * content://, sem depender da API nova do expo-file-system
- * (`new File(uri).arrayBuffer()` reiniciava o app no Expo Go ao
- * enviar arquivo, mesmo de 1 MB — 0.29.1). Qualquer falha vira
- * rejeição tratada por quem chama (bolha "não enviada"), nunca crash.
+ * Lê os bytes de um arquivo local pela API legada do
+ * expo-file-system (readAsStringAsync em base64 + decodeBase64,
+ * mesmo caminho comprovado da foto). Histórico: a API nova
+ * (`new File(uri).arrayBuffer()`) reiniciava o app no Expo Go
+ * (0.29.0) e XMLHttpRequest sobre o uri do DocumentPicker falhava
+ * com onerror no Android (0.29.1, DOCX de 1 MB). XHR fica só como
+ * reserva curta se a leitura legada falhar. Qualquer falha vira
+ * rejeição tratada (bolha "não enviada"), nunca crash.
  */
-function readLocalFileBytes(uri: string): Promise<Uint8Array> {
+async function readLocalFileBytes(uri: string): Promise<Uint8Array> {
+  try {
+    const FileSystem = await import("expo-file-system/legacy");
+    const base64 = await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    if (!base64) throw new Error("vazio");
+    const bytes = decodeBase64(base64);
+    if (bytes.byteLength === 0) throw new Error("vazio");
+    return bytes;
+  } catch {
+    return readLocalFileBytesXhr(uri);
+  }
+}
+
+function readLocalFileBytesXhr(uri: string): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open("GET", uri, true);
     request.responseType = "arraybuffer";
     request.onload = () => {
       if (request.status !== 0 && request.status !== 200) {
-        reject(new Error(`Não deu para ler o arquivo (${request.status}).`));
+        reject(new Error("Não deu para ler o arquivo escolhido."));
         return;
       }
       const buffer = request.response as ArrayBuffer | null;
       if (!buffer || buffer.byteLength === 0) {
-        reject(new Error("O arquivo escolhido está vazio ou ilegível."));
+        reject(new Error("Não deu para ler o arquivo escolhido."));
         return;
       }
       resolve(new Uint8Array(buffer));
