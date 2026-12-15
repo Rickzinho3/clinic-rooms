@@ -96,7 +96,6 @@ export default function Configuracoes() {
         <GroupedRow
           icon="storage"
           label="Armazenamento"
-          detail="Mensagens locais do chat"
           chevron
           onPress={() => router.push("/configuracoes/armazenamento")}
         />
