@@ -1027,7 +1027,7 @@ export function MenuContent({
     >
       <Animated.View
         style={[StyleSheet.absoluteFill, scrimStyle]}
-        className="bg-foreground/5"
+        className=""
       >
         <Pressable
           accessibilityLabel="Close menu"

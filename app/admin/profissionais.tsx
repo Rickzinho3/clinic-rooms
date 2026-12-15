@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { View } from "react-native";
+import { Pressable, View, Text } from "react-native";
 
 import { AdminGate, InfoCard } from "../../src/components/admin/admin-ui";
 import { ErrorCard, SkeletonCards } from "../../src/components/agenda-ui";
@@ -11,6 +11,7 @@ import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
 import { useAdminData } from "../../src/hooks/use-admin-data";
 import { roleLabel, type Profile } from "../../src/lib/types";
+import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 
 /**
  * Administração → Profissionais: perfis existentes, com papel e status
@@ -36,6 +37,20 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
       onRefresh={() => void refresh()}
       onBack={() => router.back()}
     >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Voltar"
+        // onPress={onBack}
+        onPress={() => router.push("/admin/profissional/nova")}
+        className="absolute right-0 top-[-70] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
+      >
+        <MaterialSymbol
+          name="add"
+          size={30}
+          style={{ color: '#fff' }}
+        />
+        <Text className="text-foreground">Adicionar</Text>
+      </Pressable>
       {loading && !data ? (
         <SkeletonCards />
       ) : error && !data ? (
@@ -47,6 +62,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
           description="Cadastre a primeira profissional pelo botão abaixo."
         />
       ) : (
+        
         <View>
           <SectionLabel>
             {data.profiles.length === 1
@@ -104,19 +120,16 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
         </View>
       )}
 
-      <Button
+      {/* <Button
         size="lg"
         className="w-full"
         onPress={() => router.push("/admin/profissional/nova")}
       >
         Nova profissional
-      </Button>
-      {/* <InfoCard icon="person_add">
-        O cadastro cria a conta e o perfil de uma vez, pelo servidor do
-        Supabase — a chave secreta nunca entra no celular. Combine a senha
-        inicial com a profissional e peça para ela trocar em Configurações
-        no primeiro acesso.
-      </InfoCard> */}
+      </Button> */}
+      <InfoCard icon="person_add">
+        Após realizar o cadastro de um novo profissional, envie a ele a senha de acesso e peça para que altere a senha nas configurações em Configurações &gt; Senha.
+      </InfoCard>
     </Screen>
   );
 }
