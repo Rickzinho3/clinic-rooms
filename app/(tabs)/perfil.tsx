@@ -34,9 +34,7 @@ export default function Configuracoes() {
   const papel = profile ? roleLabel(profile.role) : undefined;
 
   return (
-    <Screen
-      title="Configurações"
-    >
+    <Screen dockClearance title="Configurações">
       <UserCard
         name={profile?.display_name ?? session?.user.email ?? ""}
         email={profile?.email ?? session?.user.email ?? undefined}

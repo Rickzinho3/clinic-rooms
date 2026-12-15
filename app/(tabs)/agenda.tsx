@@ -421,6 +421,7 @@ export default function Agenda() {
 
   return (
     <Screen
+      dockClearance
       title="Agenda"
       refreshing={refreshing}
       onRefresh={() => void refresh()}

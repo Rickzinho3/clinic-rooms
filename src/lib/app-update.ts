@@ -194,6 +194,57 @@ export async function downloadAndInstallUpdate(
   });
 }
 
+export type DownloadedUpdateFiles = {
+  /** Quantos APKs de atualização estão guardados neste aparelho. */
+  count: number;
+  /** Soma dos tamanhos, em bytes. */
+  bytes: number;
+};
+
+/**
+ * APKs de atualização já baixados (mesmo comportamento do Orbit):
+ * ficam no cache com nome superar-app-<versão>.apk depois de instalar
+ * e só ocupam espaço. Lista o que há guardado para a tela de
+ * Armazenamento mostrar e apagar. Sem cache (web/Expo Go sem
+ * download), retorna vazio honesto.
+ */
+export async function getDownloadedUpdateFiles(): Promise<DownloadedUpdateFiles> {
+  const dir = FileSystem.cacheDirectory;
+  if (!dir) return { count: 0, bytes: 0 };
+  const names = await FileSystem.readDirectoryAsync(dir).catch(() => []);
+  const apks = names.filter(
+    (name) => name.startsWith("superar-app-") && name.endsWith(".apk"),
+  );
+  let bytes = 0;
+  for (const name of apks) {
+    const info = await FileSystem.getInfoAsync(`${dir}${name}`).catch(
+      () => null,
+    );
+    if (info?.exists && !info.isDirectory) bytes += info.size;
+  }
+  return { count: apks.length, bytes };
+}
+
+/** Apaga os APKs de atualização guardados; retorna quantos saíram. */
+export async function deleteDownloadedUpdateFiles(): Promise<number> {
+  const dir = FileSystem.cacheDirectory;
+  if (!dir) return 0;
+  const names = await FileSystem.readDirectoryAsync(dir).catch(() => []);
+  const apks = names.filter(
+    (name) => name.startsWith("superar-app-") && name.endsWith(".apk"),
+  );
+  let deleted = 0;
+  for (const name of apks) {
+    const ok = await FileSystem.deleteAsync(`${dir}${name}`, {
+      idempotent: true,
+    })
+      .then(() => true)
+      .catch(() => false);
+    if (ok) deleted += 1;
+  }
+  return deleted;
+}
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) {
     return `${Math.round(bytes / 1024)} KB`;

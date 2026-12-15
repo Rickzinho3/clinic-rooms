@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, Text, View, type ViewInstance } from "react-native";
 
 import {
   BookingRow,
@@ -10,9 +10,18 @@ import {
 } from "../../src/components/agenda-ui";
 import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
 import { Button } from "../../src/components/button";
+import { GradientName } from "../../src/components/GradientName";
 import { GroupedCard, SectionLabel } from "../../src/components/grouped";
 import { MaterialSymbol, type MaterialSymbolName } from "../../src/components/MaterialSymbol";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+} from "../../src/components/menu";
+import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
+import { toast } from "../../src/components/toast";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
 import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
 import type { BookingDetailed } from "../../src/lib/agenda-data";
@@ -20,6 +29,7 @@ import { bookingsOnDay, roomStatusNow } from "../../src/lib/availability";
 import { useAuth } from "../../src/lib/auth";
 import { addDays, dayRangeUtc, formatDayLong, todayKey } from "../../src/lib/dates";
 import { useAppTheme } from "../../src/lib/theme-provider";
+import { roleLabel } from "../../src/lib/types";
 
 /**
  * Início (fases 3–4): ocupação de agora, próximas reservas e nova
@@ -27,11 +37,19 @@ import { useAppTheme } from "../../src/lib/theme-provider";
  * canto superior direito (com selo de não lidos).
  */
 export default function Dashboard() {
-  const { profile, session } = useAuth();
+  const { profile, session, signOut } = useAuth();
   const router = useRouter();
   const { colors } = useAppTheme();
   const [selectedBooking, setSelectedBooking] =
     useState<BookingDetailed | null>(null);
+  // Menu do perfil no canto superior esquerdo (1.1.0), oposto aos avisos.
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuAnchor = useRef<ViewInstance>(null);
+
+  async function onSignOut() {
+    await signOut();
+    toast("Você saiu da conta", { status: "info" });
+  }
 
   const today = todayKey();
   const tomorrow = addDays(today, 1);
@@ -64,10 +82,86 @@ export default function Dashboard() {
 
   return (
     <Screen
+      dockClearance
       title={nome ? `Olá, ${nome.split(" ")[0]}` : "Olá"}
       subtitle={formatDayLong(today).replace(/^./, (c) => c.toUpperCase())}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
+      topLeftAction={
+        <Menu
+          open={profileMenuOpen}
+          onOpenChange={setProfileMenuOpen}
+          anchorRef={profileMenuAnchor}
+        >
+          <View ref={profileMenuAnchor} collapsable={false}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Perfil e sair"
+              onPress={() => setProfileMenuOpen(true)}
+              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+            >
+              <ProfileAvatar
+                name={nome}
+                avatarPath={profile?.avatar_path}
+                size={36}
+              />
+            </Pressable>
+          </View>
+          <MenuContent align="start" width={248}>
+            <MenuItem
+              accessibilityLabel={nome || "Perfil"}
+              icon={
+                <ProfileAvatar
+                  name={nome}
+                  avatarPath={profile?.avatar_path}
+                  size={22}
+                />
+              }
+              description={
+                profile
+                  ? roleLabel(profile.role)
+                  : (session?.user.email ?? undefined)
+              }
+              onSelect={() => router.push("/configuracoes/perfil")}
+            >
+              {profile?.role === "desenvolvedor" ? (
+                <GradientName
+                  name={nome}
+                  className="text-[15px] font-semibold"
+                />
+              ) : (
+                nome || "Perfil"
+              )}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              icon={
+                <MaterialSymbol
+                  name="person"
+                  size={18}
+                  color={colors.muted}
+                />
+              }
+              onSelect={() => router.push("/configuracoes/perfil")}
+            >
+              Ver Perfil
+            </MenuItem>
+            <MenuItem
+              destructive
+              icon={
+                <MaterialSymbol
+                  name="logout"
+                  size={18}
+                  color={colors.destructive}
+                />
+              }
+              onSelect={() => void onSignOut()}
+            >
+              Sair
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      }
       topRightAction={
         <Pressable
           accessibilityRole="button"

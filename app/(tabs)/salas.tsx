@@ -73,6 +73,7 @@ export default function Salas() {
 
   return (
     <Screen
+      dockClearance
       title="Salas"
       refreshing={refreshing}
       onRefresh={() => void refresh()}

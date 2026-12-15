@@ -38,6 +38,7 @@ import Animated, {
   LinearTransition,
   SlideInLeft,
   SlideInRight,
+  SlideOutRight,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -2149,16 +2150,10 @@ export default function Chat() {
       }}
       edges={["top", "bottom"]}
     >
-      {selected === null ? (
-        <Animated.View
-          key="lista"
-          style={{ flex: 1 }}
-          entering={
-            pageDirection === "back"
-              ? pageEntering("back", reducedMotion)
-              : undefined
-          }
-        >
+      {/* Lista sempre montada atrás da conversa (1.1.0): é ela que a
+          conversa revela ao sair deslizando para a direita, como no
+          WhatsApp — antes a troca por estado cortava a saída. */}
+      <Animated.View key="lista" style={{ flex: 1 }}>
           {/* Cabeçalho no padrão do app: voltar flutuante, título centralizado. */}
           <View className="relative px-5 pt-[76px]">
             <Text
@@ -2283,16 +2278,28 @@ export default function Chat() {
               </>
             )}
           </ScrollView>
-        </Animated.View>
-      ) : (
+      </Animated.View>
+      {selected !== null ? (
         <Animated.View
           key="conversa"
-          style={{ flex: 1, backgroundColor: wa.bg }}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            // Absolute ignora o padding da SafeAreaView: o respiro da
+            // barra de status/rodapé entra aqui, fundo cobrindo tudo.
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
+            backgroundColor: wa.bg,
+          }}
           entering={
             pageDirection === "forward"
               ? pageEntering("forward", reducedMotion)
               : undefined
           }
+          exiting={pageExiting(reducedMotion)}
         >
         <Animated.View
           style={[
@@ -3560,17 +3567,23 @@ function ConversationListRow({
 }
 
 /**
- * Transição de página do chat (0.27.0): entrar numa conversa empurra
- * da direita, voltar retorna da esquerda — mesmo vocabulário da
- * agenda (deslize curto com fade). Reduced motion vira fade curto.
- * A tela é uma só (lista/conversa por estado); a transição é a
- * entrada do contêiner de cada página, sem reescrever a navegação.
+ * Transição de página do chat (0.27.0, saída na 1.1.0): entrar numa
+ * conversa empurra da direita por cima da lista; voltar desliza a
+ * conversa de volta para a direita, revelando a lista atrás — mesmo
+ * vocabulário da agenda. Reduced motion vira fade curto. A lista fica
+ * montada atrás (sem reescrever a navegação) para a saída ter o que
+ * revelar; sem isso a conversa sumia num corte seco.
  */
 function pageEntering(direction: "forward" | "back", reducedMotion: boolean) {
   if (reducedMotion) return FadeIn.duration(120);
   return direction === "forward"
     ? SlideInRight.duration(300)
     : SlideInLeft.duration(300);
+}
+
+function pageExiting(reducedMotion: boolean) {
+  if (reducedMotion) return FadeOut.duration(120);
+  return SlideOutRight.duration(300);
 }
 
 /** Pílula central de não lidas ao abrir, como na foto do WhatsApp. */

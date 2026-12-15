@@ -62,6 +62,7 @@ export default function Trocas() {
 
   return (
     <Screen
+      dockClearance
       title="Trocas"
       refreshing={refreshing}
       onRefresh={() => void refresh()}
