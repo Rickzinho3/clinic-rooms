@@ -67,6 +67,14 @@ O que já existe:
   dela, situação agora, modalidades, capacidade, reservas de hoje,
   próxima reserva e janelas livres; botões **Reservar** (já na sala) e
   **Detalhes de hoje**. Para a administração, botão **Gerenciar salas**.
+- ✅ **Atualização no app** (0.35.0, mesmo sistema do Orbit, sem OTA): ao
+  abrir, se a release mais recente do GitHub (`app-v<versão>`) for mais nova
+  que a instalada, aparece o card para baixar agora ou depois; em
+  **Configurações → Atualizações** dá para verificar e baixar depois. O
+  download é do APK da release pública, com progresso, e a instalação abre
+  no instalador do Android. A build production do GitHub Actions publica a
+  release sozinha (tag `app-v<versão>`, asset `superar-app-<versão>.apk`,
+  Latest); a build dev gera só o artifact.
 - ✅ **Chat da equipe** (0.11.0): conversa da equipe + conversas diretas
   com cada profissional, em tempo real, com os componentes beUI Native
   `message`, `message-bubble` e `prompt-input`. Acesso pelo botão **+**

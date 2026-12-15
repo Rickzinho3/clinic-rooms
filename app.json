@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.34.0",
+    "version": "0.35.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -19,7 +19,10 @@
         "backgroundColor": "#FFFFFF"
       },
       "predictiveBackGestureEnabled": false,
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "web": {
       "bundler": "metro"

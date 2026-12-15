@@ -17,6 +17,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
+import { AppUpdateModal } from "../src/components/AppUpdateModal";
 import { BootScreen } from "../src/components/BootScreen";
 import { Toaster } from "../src/components/toast";
 import { AuthProvider } from "../src/lib/auth";
@@ -102,6 +103,7 @@ function RootContent() {
               <BootScreen />
             </View>
           )}
+          {ready ? <AppUpdateModal /> : null}
           <ToastsComSafeArea />
         </AuthProvider>
       </SafeAreaProvider>

@@ -105,6 +105,13 @@ export default function Configuracoes() {
           chevron
           onPress={() => router.push("/configuracoes/armazenamento")}
         />
+        <GroupedRow
+          icon="download"
+          label="Atualizações"
+          value={APP_VERSION}
+          chevron
+          onPress={() => router.push("/configuracoes/atualizacoes")}
+        />
       </GroupedSection>
 
       <GroupedSection label="Sobre">
