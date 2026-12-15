@@ -2911,7 +2911,7 @@ export default function Chat() {
           </View>
         </Animated.View>
         </Animated.View>
-      )}
+      ) : null}
       <Modal
         visible={Boolean(pendingBooking)}
         transparent
