@@ -14,6 +14,7 @@ import {
 
 import { palette } from "../lib/theme";
 import { MaterialSymbol } from "./MaterialSymbol";
+import { Divider } from "./divider/Divider";
 
 /**
  * Moldura comum de toda tela (padrão do Henrique): espaçamento superior
@@ -68,21 +69,7 @@ export function Screen({
           ) : undefined
         }
       >
-        <View className="relative">
-          {onBack ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              onPress={onBack}
-              className="absolute left-0 top-[-100] z-10 h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
-            >
-              <MaterialSymbol
-                name="arrow_back"
-                size={22}
-                color={colors.foreground}
-              />
-            </Pressable>
-          ) : null}
+        <View className="relative my-10">
           {topRightAction ? (
             <View className="absolute right-0 top-[-100] z-10">
               {topRightAction}
@@ -95,13 +82,30 @@ export function Screen({
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.6}
-          >
+            >
             {title}
           </Text>
           {subtitle ? (
             <Text className="mx-auto mt-1 max-w-[320px] text-center text-sm leading-5 text-muted">
               {subtitle}
             </Text>
+          ) : null}
+        </View>
+        <View>
+          {onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Voltar"
+              onPress={onBack}
+              className="flex-row w-26 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
+            >
+              <MaterialSymbol
+                name="chevron_left"
+                size={30}
+                color={colors.foreground}
+              />
+              <Text className="text-foreground">Voltar</Text>
+            </Pressable>
           ) : null}
         </View>
         <View className="mt-7 gap-5">{children}</View>

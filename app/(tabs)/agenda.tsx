@@ -59,6 +59,7 @@ import {
   type DayKey,
 } from "../../src/lib/dates";
 import { palette, type ThemeColors } from "../../src/lib/theme";
+import { Divider } from "../../src/components/divider/Divider";
 
 const ALL = "todas";
 type ViewMode = "mes" | "semana";
@@ -424,6 +425,19 @@ export default function Agenda() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Nova reserva"
+        onPress={newBooking}
+        className="ml-auto h-11 flex-row gap-2 px-2 pr-3 items-center justify-center rounded-full border-2 border-border border-dashed bg-surface active:opacity-70"
+      >
+        <MaterialSymbol
+          name="add"
+          size={24}
+          color={colors.foreground}
+        />
+        <Text className="text-foreground">Nova reserva</Text>
+      </Pressable>
       <View className="gap-5">
         {view === "mes" ? (
           <>
@@ -542,18 +556,18 @@ export default function Agenda() {
           </Pressable>
           {/* Nova reserva: circular igual ao botão de voltar (comentado
               acima), no canto superior direito (0.12.0). */}
-          <Pressable
+          {/* <Pressable
             accessibilityRole="button"
             accessibilityLabel="Nova reserva"
             onPress={newBooking}
-            className="absolute right-0 top-[-215] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+            className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
           >
             <MaterialSymbol
               name="add"
               size={24}
               color={colors.foreground}
             />
-          </Pressable>
+          </Pressable> */}
         </View>
           </>
         )}
@@ -797,25 +811,25 @@ function SectionHeader({
           />
         ) : null}
       </Pressable>
-      {onNew ? <NewButton onPress={onNew} /> : null}
+      {/* {onNew ? <NewButton onPress={onNew} /> : null} */}
     </View>
   );
 }
 
-function NewButton({ onPress }: { onPress: () => void }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Nova reserva"
-      onPress={onPress}
-      className="absolute right-0 top-[-571] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
-    >
-      <MaterialSymbol name="add" size={24} color={colors.foreground} />
-    </Pressable>
-  );
-}
+// function NewButton({ onPress }: { onPress: () => void }) {
+//   const scheme = useColorScheme() === "dark" ? "dark" : "light";
+//   const colors = palette[scheme];
+//   return (
+//     <Pressable
+//       accessibilityRole="button"
+//       accessibilityLabel="Nova reserva"
+//       onPress={onPress}
+//       className="absolute right-0 top-[-571] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+//     >
+//       <MaterialSymbol name="add" size={24} color={colors.foreground} />
+//     </Pressable>
+//   );
+// }
 
 type DayEntry =
   | { kind: "booking"; at: string; booking: BookingDetailed }

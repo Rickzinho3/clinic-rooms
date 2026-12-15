@@ -619,18 +619,6 @@ export default function Chat() {
       >
         {/* Cabeçalho no padrão do app: voltar flutuante, título centralizado. */}
         <View className="relative px-5 pt-[76px]">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-            onPress={() => router.back()}
-            className="absolute left-5 top-[36px] z-10 h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
-          >
-            <MaterialSymbol
-              name="arrow_back"
-              size={22}
-              color={colors.foreground}
-            />
-          </Pressable>
           <Text
             className="px-12 text-center text-[40px] font-bold text-foreground"
             numberOfLines={1}
@@ -639,17 +627,27 @@ export default function Chat() {
           >
             Chat
           </Text>
-          <Text className="mx-auto mt-1 max-w-[320px] text-center text-sm leading-5 text-muted">
-            A equipe da clínica, num lugar só.
-          </Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Voltar"
+          onPress={() => router.back()}
+          className="ml-5 h-11 w-25 flex-row gap-2 px-2 pr-3 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+        >
+          <MaterialSymbol
+            name="chevron_left"
+            size={30}
+            color={colors.foreground}
+          />
+          <Text className="text-foreground">Voltar</Text>
+        </Pressable>
 
         {/* Conversas: equipe + diretas com cada profissional ativa. */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ flexGrow: 0, flexShrink: 0, height: 52 }}
-          className="mt-5"
+          className="mt-5 border-b border-border"
           contentContainerClassName="gap-2 px-5"
           keyboardShouldPersistTaps="handled"
         >
