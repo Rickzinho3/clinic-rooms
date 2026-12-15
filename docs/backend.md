@@ -48,7 +48,15 @@ Regras garantidas **no banco**, mesmo se o app tiver bug:
   acessa nada.
 - **Troca de sala atômica** pela RPC `accept_room_exchange` (ver abaixo).
 - **Realtime** ligado para `bookings`, `room_exchanges`, `notifications`,
-  `rooms` e `room_blocks` (a RLS continua valendo para quem assina).
+  `rooms`, `room_blocks` e, no chat, `chat_messages` (mensagens/apagar)
+  e `chat_participants` (leitura/tick azul, migration
+  `20261214214500_chat_participants_realtime.sql`) — a RLS continua
+  valendo para quem assina: só participantes da conversa recebem os
+  eventos dela. O "digitando" do chat é Broadcast do Realtime por
+  conversa (canal `chat-typing-<conversationId>`, payload só
+  userId/nome/booleano, nada gravado); é canal público nomeado pelo
+  UUID da conversa, não canal privado com autorização — quem tiver o
+  UUID poderia ouvir/forjar um "digitando", sem acesso a mensagens.
 
 ## Como aplicar a migration
 

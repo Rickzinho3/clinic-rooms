@@ -27,9 +27,14 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
@@ -46,10 +51,12 @@ import { Menu, MenuContent, MenuItem } from "../src/components/menu";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { PromptInput } from "../src/components/prompt-input";
 import { toast } from "../src/components/toast";
+import { useReducedMotionPreference } from "../src/hooks/use-reduced-motion";
 import { useAuth } from "../src/lib/auth";
 import {
   CHAT_PHOTO_MAX_BYTES,
   bookingCardFromMessage,
+  createChatTypingChannel,
   bookingCardText,
   deleteChatMessage,
   ensureDirectChat,
@@ -76,6 +83,8 @@ import {
   type ChatConversationSummary,
   type ChatMessageDetailed,
   type ChatPerson,
+  type ChatTypingChannel,
+  type ChatTypingSignal,
 } from "../src/lib/chat";
 import { isSupabaseConfigured } from "../src/lib/config";
 import {
@@ -94,7 +103,8 @@ import { palette } from "../src/lib/theme";
 import { roleLabel } from "../src/lib/types";
 
 /**
- * Chat estilo WhatsApp (0.24.0): abre na lista de conversas (equipe +
+ * Chat estilo WhatsApp (0.24.0, realtime 0.25.0): abre na lista de
+ * conversas (equipe +
  * diretas, última mensagem, horário e bolha de não lidas) e a conversa
  * aberta tem balões, ticks de leitura, separadores de data e fundo no
  * padrão do WhatsApp. O cabeçalho da lista é o do redesign do Henrique
@@ -103,7 +113,12 @@ import { roleLabel } from "../src/lib/types";
  * (copiar, citar e, nas próprias, deletar); arrastar a bolha também
  * cita. Apagar é soft delete: vira "Mensagem apagada" para todas, ao
  * vivo. Botão + do prompt-input: foto da galeria, tirar foto e minha
- * próxima reserva (card de confirmação + card no chat). Push com o app
+ * próxima reserva (card de confirmação + card no chat). Na 0.25.0:
+ * leitura ao vivo (tick azul via chat_participants no Realtime, com a
+ * migration 20261214214500), bolha de "digitando" com Loader dots por
+ * Broadcast (sem texto no cabeçalho), entrada suave das mensagens
+ * novas e envio otimista — a bolha aparece na hora com relógio e é
+ * reconciliada com o servidor/eco sem duplicar. Push com o app
  * fechado continua futuro — nada aqui promete isso.
  *
  * Os balões são customizados nesta tela (não usam message/message-bubble
@@ -198,6 +213,73 @@ interface PendingPhoto {
 }
 type Target = { kind: "equipe" } | { kind: "direta"; person: ChatPerson };
 
+/** Envio otimista em andamento/falho, guardado fora do estado da tela. */
+interface PendingSend {
+  clientId: string;
+  conversationId: string;
+  text: string;
+  quoting: ChatMessageDetailed | null;
+  photo: PendingPhoto | null;
+  /** Bolha local (clientId estável) para reexibir ao reabrir a conversa. */
+  message: ChatMessageDetailed;
+  uploadedPath: string | null;
+  /** Preenchido pelo retorno do insert ou pelo eco do Realtime. */
+  serverId: string | null;
+  inFlight: boolean;
+}
+
+interface TypingUser {
+  name: string;
+  expiresAt: number;
+}
+
+/** Ordenação estável da conversa: horário do servidor, desempate por id. */
+function sortMessages(
+  list: ChatMessageDetailed[],
+): ChatMessageDetailed[] {
+  return [...list].sort(
+    (a, b) =>
+      a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+  );
+}
+
+/**
+ * Casa o eco do Realtime (ou uma linha recarregada) com a bolha
+ * otimista que ainda espera o servidor: mesma autora/conversa/corpo/
+ * citação/anexo, perto no tempo, a mais antiga primeiro. Sem isso, o
+ * eco chegando antes do retorno do insert duplicaria a mensagem.
+ */
+function findOptimisticMatch(
+  current: ChatMessageDetailed[],
+  incoming: {
+    conversation_id: string;
+    sender_id: string;
+    body: string | null;
+    reply_to_id?: string | null;
+    attachment_path?: string | null;
+    created_at: string;
+  },
+): ChatMessageDetailed | undefined {
+  return current.find(
+    (m) =>
+      m.clientId &&
+      m.deliveryState &&
+      m.conversation_id === incoming.conversation_id &&
+      m.sender_id === incoming.sender_id &&
+      (m.body ?? null) === (incoming.body ?? null) &&
+      (m.reply_to_id ?? null) === (incoming.reply_to_id ?? null) &&
+      (incoming.attachment_path
+        ? m.attachment_path === incoming.attachment_path ||
+          Boolean(m.localPhotoUri)
+        : !m.attachment_path && !m.localPhotoUri) &&
+      Math.abs(
+        new Date(incoming.created_at).getTime() -
+          new Date(m.created_at).getTime(),
+      ) <
+        5 * 60_000,
+  );
+}
+
 interface ListEntry {
   key: string;
   target: Target;
@@ -227,7 +309,10 @@ export default function Chat() {
   >({});
   const [draft, setDraft] = useState("");
   const [loadingChat, setLoadingChat] = useState(false);
-  const [sending, setSending] = useState(false);
+  // Quem está digitando, por conversa (Broadcast, expira sozinho).
+  const [typingByConversation, setTypingByConversation] = useState<
+    Record<string, Record<string, TypingUser>>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const peopleById = useRef(new Map<string, ChatPerson>());
@@ -256,8 +341,129 @@ export default function Chat() {
   const rowY = useRef(new Map<string, number>());
   const groupY = useRef(0);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reducedMotion = useReducedMotionPreference();
+  // Espelhos em ref para os callbacks de realtime/envio, que precisam
+  // do valor atual sem recriar assinaturas a cada render.
+  const messagesRef = useRef<ChatMessageDetailed[]>([]);
+  const conversationIdRef = useRef<string | null>(null);
+  // Mensagens que entram com animação (só as novas com a conversa
+  // aberta; histórico e "anteriores" nunca animam).
+  const [animatedIds, setAnimatedIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const markAnimated = useCallback((id: string) => {
+    setAnimatedIds((current) =>
+      current.has(id) ? current : new Set(current).add(id),
+    );
+  }, []);
+  const pendingSends = useRef(new Map<string, PendingSend>());
+  const clientSeq = useRef(0);
+  const typingChannels = useRef(new Map<string, ChatTypingChannel>());
+  const typingTimers = useRef(
+    new Map<string, ReturnType<typeof setTimeout>>(),
+  );
+  const lastTypingSentAt = useRef(0);
+  const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const myId = profile?.id ?? session?.user.id;
+  const myIdRef = useRef(myId);
+  const myNameRef = useRef(profile?.display_name ?? "Profissional");
+  useEffect(() => {
+    myIdRef.current = myId;
+    myNameRef.current = profile?.display_name ?? "Profissional";
+  }, [myId, profile?.display_name]);
+
+  /** setMessages mantendo o espelho em ref sempre atual. */
+  const updateMessages = useCallback(
+    (
+      next:
+        | ChatMessageDetailed[]
+        | ((current: ChatMessageDetailed[]) => ChatMessageDetailed[]),
+    ) => {
+      const value =
+        typeof next === "function" ? next(messagesRef.current) : next;
+      messagesRef.current = value;
+      setMessages(value);
+    },
+    [],
+  );
+
+  const clearTypingUser = useCallback(
+    (targetConversationId: string, userId: string) => {
+      const key = `${targetConversationId}:${userId}`;
+      const timer = typingTimers.current.get(key);
+      if (timer) clearTimeout(timer);
+      typingTimers.current.delete(key);
+      setTypingByConversation((current) => {
+        const users = current[targetConversationId];
+        if (!users?.[userId]) return current;
+        const nextUsers = { ...users };
+        delete nextUsers[userId];
+        const next = { ...current };
+        if (Object.keys(nextUsers).length === 0) {
+          delete next[targetConversationId];
+        } else {
+          next[targetConversationId] = nextUsers;
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const noteTypingSignal = useCallback(
+    (targetConversationId: string, signal: ChatTypingSignal) => {
+      if (signal.userId === myIdRef.current) return;
+      if (!signal.typing) {
+        clearTypingUser(targetConversationId, signal.userId);
+        return;
+      }
+      const key = `${targetConversationId}:${signal.userId}`;
+      const existing = typingTimers.current.get(key);
+      if (existing) clearTimeout(existing);
+      // Expira ~4 s depois do último sinal (quem digita renova a cada ~2 s).
+      typingTimers.current.set(
+        key,
+        setTimeout(
+          () => clearTypingUser(targetConversationId, signal.userId),
+          4000,
+        ),
+      );
+      setTypingByConversation((current) => ({
+        ...current,
+        [targetConversationId]: {
+          ...current[targetConversationId],
+          [signal.userId]: {
+            name: signal.name,
+            expiresAt: Date.now() + 4000,
+          },
+        },
+      }));
+    },
+    [clearTypingUser],
+  );
+
+  /** Emite (ou encerra) o meu "digitando" na conversa aberta. */
+  const emitTyping = useCallback(
+    (typing: boolean, targetConversationId?: string | null) => {
+      const target = targetConversationId ?? conversationIdRef.current;
+      const me = myIdRef.current;
+      if (!target || !me) return;
+      if (typingStopTimer.current) {
+        clearTimeout(typingStopTimer.current);
+        typingStopTimer.current = null;
+      }
+      if (!typing) lastTypingSentAt.current = 0;
+      typingChannels.current.get(target)?.send({
+        userId: me,
+        name: myNameRef.current,
+        typing,
+      });
+    },
+    [],
+  );
 
   const loadList = useCallback(
     async (mode: "initial" | "silent" | "refresh" = "silent") => {
@@ -323,14 +529,69 @@ export default function Chat() {
     };
   }, [loadList, myId]);
 
+  // Canais de "digitando" (Broadcast): um por conversa conhecida
+  // (resumos da lista + conversa aberta), para a bolha na conversa e
+  // o "digitando..." na lista. Canal que sai do conjunto é fechado.
+  const typingChannelIds = useMemo(() => {
+    const ids = new Set(summaries.map((summary) => summary.conversationId));
+    if (conversationId) ids.add(conversationId);
+    return [...ids].sort();
+  }, [conversationId, summaries]);
+  useEffect(() => {
+    const wanted = new Set(typingChannelIds);
+    for (const id of typingChannelIds) {
+      if (typingChannels.current.has(id)) continue;
+      try {
+        typingChannels.current.set(
+          id,
+          createChatTypingChannel(id, (signal) =>
+            noteTypingSignal(id, signal),
+          ),
+        );
+      } catch {
+        // Sem Supabase não há digitando; o resto do chat já avisa.
+      }
+    }
+    for (const [id, channel] of [...typingChannels.current]) {
+      if (wanted.has(id)) continue;
+      channel.close();
+      typingChannels.current.delete(id);
+      setTypingByConversation((current) => {
+        if (!current[id]) return current;
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }
+  }, [noteTypingSignal, typingChannelIds]);
+
+  // Fecha tudo ao sair da tela e avisa que parei de digitar.
+  useEffect(() => {
+    const channels = typingChannels.current;
+    const timers = typingTimers.current;
+    return () => {
+      emitTyping(false);
+      for (const channel of channels.values()) channel.close();
+      channels.clear();
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+    };
+    // Só no desmonte; emitTyping é estável.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openConversation = useCallback(
     async (next: Target, summary?: ChatConversationSummary | null) => {
       const seq = ++openSeq.current;
+      emitTyping(false);
+      conversationIdRef.current = null;
+      setAnimatedIds(new Set());
       setSelected(next);
       setLoadingChat(true);
       setError(null);
       setConversationId(null);
-      setMessages([]);
+      updateMessages([]);
       setParticipantsReadAt(summary?.participantsReadAt ?? {});
       setHasOlder(false);
       setReplyingTo(null);
@@ -353,8 +614,27 @@ export default function Chat() {
           ),
         ]);
         if (seq !== openSeq.current) return;
+        // Envios otimistas/falhos desta conversa que ainda não estão
+        // no servidor voltam para a tela (não somem ao trocar de aba).
+        const loadedIds = new Set(loaded.map((m) => m.id));
+        const stillPending = [...pendingSends.current.values()]
+          .filter(
+            (pending) =>
+              pending.conversationId === id &&
+              !(pending.serverId && loadedIds.has(pending.serverId)),
+          )
+          .map((pending) => pending.message)
+          .filter(
+            (message) =>
+              !loaded.some(
+                (m) =>
+                  findOptimisticMatch([message], m)?.clientId ===
+                  message.clientId,
+              ),
+          );
+        conversationIdRef.current = id;
         setConversationId(id);
-        setMessages(loaded);
+        updateMessages(sortMessages([...loaded, ...stillPending]));
         setParticipantsReadAt(readAt);
         setHasOlder(loaded.length >= 200);
         // Abrir zera as não lidas desta conversa (lista e selo).
@@ -367,32 +647,37 @@ export default function Chat() {
         if (myId && last) void markChatRead(id, myId, last.created_at);
       } catch (e) {
         if (seq !== openSeq.current) return;
+        conversationIdRef.current = null;
         setConversationId(null);
-        setMessages([]);
+        updateMessages([]);
         setError(traduzErroChat(e));
       } finally {
         if (seq === openSeq.current) setLoadingChat(false);
       }
     },
-    [myId],
+    [emitTyping, myId, updateMessages],
   );
 
   const backToList = useCallback(() => {
     openSeq.current += 1;
-    const last = messages[messages.length - 1];
+    emitTyping(false);
+    const serverMessages = messages.filter((m) => !m.deliveryState);
+    const last = serverMessages[serverMessages.length - 1];
     if (conversationId && myId && last) {
       void markChatRead(conversationId, myId, last.created_at);
     }
+    conversationIdRef.current = null;
+    setAnimatedIds(new Set());
     setSelected(null);
     setConversationId(null);
-    setMessages([]);
+    updateMessages([]);
     setError(null);
     setReplyingTo(null);
     setPendingPhoto(null);
     setPendingBooking(null);
     setHighlightedId(null);
     void loadList("silent");
-  }, [conversationId, loadList, messages, myId]);
+  }, [conversationId, emitTyping, loadList, messages, myId, updateMessages]);
 
   // Botão voltar do Android dentro da conversa volta para a lista,
   // como no WhatsApp — não sai do chat.
@@ -438,10 +723,13 @@ export default function Chat() {
         .then(mergeReadAt)
         .catch(() => {});
     };
+    let subscribedOnce = false;
     const unsubscribeMessages = subscribeChatMessages(
       conversationId,
       (message) => {
-        setMessages((current) => {
+        // Chegou mensagem de quem estava digitando: a bolha some.
+        clearTypingUser(conversationId, message.sender_id);
+        updateMessages((current) => {
           if (current.some((m) => m.id === message.id)) return current;
           const person = peopleById.current.get(message.sender_id);
           const quotedOriginal = message.reply_to_id
@@ -464,20 +752,37 @@ export default function Chat() {
               ? quotedFromMessage(quotedOriginal)
               : null,
           };
-          // Insere na posição certa: evento atrasado não vai pro fim.
-          const next = [...current, detailed].sort(
-            (a, b) =>
-              a.created_at.localeCompare(b.created_at) ||
-              a.id.localeCompare(b.id),
-          );
-          return next;
+          // Eco da minha própria mensagem otimista (chegou antes do
+          // retorno do insert): reconcilia na mesma bolha, sem
+          // duplicar e sem animar de novo.
+          const optimistic = findOptimisticMatch(current, detailed);
+          if (optimistic?.clientId) {
+            const pending = pendingSends.current.get(optimistic.clientId);
+            if (pending) pending.serverId = detailed.id;
+            return sortMessages(
+              current.map((m) =>
+                m.clientId === optimistic.clientId
+                  ? {
+                      ...detailed,
+                      clientId: optimistic.clientId,
+                      senderAvatarPath:
+                        optimistic.senderAvatarPath ??
+                        detailed.senderAvatarPath,
+                      quoted: detailed.quoted ?? optimistic.quoted,
+                    }
+                  : m,
+              ),
+            );
+          }
+          markAnimated(detailed.id);
+          return sortMessages([...current, detailed]);
         });
         if (message.reply_to_id) {
           // Citada fora do carregado: busca o resumo e completa a bolha.
           void fetchChatMessage(message.id)
             .then((full) => {
               if (!full?.quoted) return;
-              setMessages((current) =>
+              updateMessages((current) =>
                 current.map((m) =>
                   m.id === message.id && !m.quoted
                     ? { ...m, quoted: full.quoted }
@@ -493,21 +798,55 @@ export default function Chat() {
       },
       () => {
         // Socket (re)conectou: recarrega e funde sem duplicar, cobrindo
-        // o que chegou (ou foi apagado) enquanto estava fora.
+        // o que chegou (ou foi apagado) enquanto estava fora. Na
+        // primeira assinatura é só o histórico (sem animação); nas
+        // reconexões, o que é novo entra animado.
+        const animateFresh = subscribedOnce;
+        subscribedOnce = true;
         void fetchChatMessages(conversationId)
           .then((loaded) => {
-            setMessages((current) => {
-              const loadedById = new Map(loaded.map((m) => [m.id, m]));
-              const merged = current.map((m) => loadedById.get(m.id) ?? m);
-              const known = new Set(current.map((m) => m.id));
-              const fresh = loaded.filter((m) => !known.has(m.id));
-              if (fresh.length === 0 && merged.every((m, i) => m === current[i]))
-                return current;
-              return [...merged, ...fresh].sort(
-                (a, b) =>
-                  a.created_at.localeCompare(b.created_at) ||
-                  a.id.localeCompare(b.id),
-              );
+            updateMessages((current) => {
+              let next = [...current];
+              for (const message of loaded) {
+                const existingIndex = next.findIndex(
+                  (m) => m.id === message.id,
+                );
+                if (existingIndex >= 0) {
+                  const existing = next[existingIndex];
+                  next[existingIndex] = {
+                    ...message,
+                    clientId: existing.clientId,
+                    senderAvatarPath:
+                      existing.senderAvatarPath ??
+                      message.senderAvatarPath,
+                    quoted: message.quoted ?? existing.quoted,
+                  };
+                  continue;
+                }
+                const optimistic = findOptimisticMatch(next, message);
+                if (optimistic?.clientId) {
+                  const pending = pendingSends.current.get(
+                    optimistic.clientId,
+                  );
+                  if (pending) pending.serverId = message.id;
+                  next = next.map((m) =>
+                    m.clientId === optimistic.clientId
+                      ? {
+                          ...message,
+                          clientId: optimistic.clientId,
+                          senderAvatarPath:
+                            optimistic.senderAvatarPath ??
+                            message.senderAvatarPath,
+                          quoted: message.quoted ?? optimistic.quoted,
+                        }
+                      : m,
+                  );
+                  continue;
+                }
+                if (animateFresh) markAnimated(message.id);
+                next.push(message);
+              }
+              return sortMessages(next);
             });
           })
           .catch(() => {});
@@ -516,7 +855,7 @@ export default function Chat() {
       (updated) => {
         // Apagar chega como UPDATE: a bolha vira "Mensagem apagada" e
         // quem citou essa mensagem passa a mostrar o mesmo.
-        setMessages((current) =>
+        updateMessages((current) =>
           current.map((m) => {
             let next = m;
             if (m.id === updated.id) {
@@ -549,14 +888,14 @@ export default function Chat() {
         );
       },
     );
-    // Tick azul ao vivo: assinatura de chat_participants + consulta
-    // periódica leve enquanto a conversa está aberta (a tabela ainda
-    // não está na publicação realtime — ver subscribeChatList).
+    // Tick azul ao vivo: assinatura de chat_participants (migration
+    // 20261214214500 põe a tabela na publicação) + reconsulta espaçada
+    // como rede de segurança (socket caído, migration não rodada).
     const unsubscribeRead = subscribeChatParticipantsRead(
       conversationId,
       (userId, readAt) => mergeReadAt({ [userId]: readAt }),
     );
-    const poll = setInterval(refreshReadAt, 20000);
+    const poll = setInterval(refreshReadAt, 60000);
     return () => {
       unsubscribeMessages();
       unsubscribeRead();
@@ -564,8 +903,13 @@ export default function Chat() {
     };
     // profile só para o nome de reserva da própria mensagem.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, myId]);
+  }, [clearTypingUser, conversationId, markAnimated, myId, updateMessages]);
 
+  const openTypingUsers = conversationId
+    ? Object.entries(typingByConversation[conversationId] ?? {}).map(
+        ([id, user]) => ({ id, name: user.name }),
+      )
+    : [];
   useEffect(() => {
     if (!nearBottom.current) return;
     const timer = setTimeout(
@@ -573,7 +917,7 @@ export default function Chat() {
       60,
     );
     return () => clearTimeout(timer);
-  }, [messages.length, conversationId]);
+  }, [messages.length, conversationId, openTypingUsers.length]);
 
   // Linhas da lista: equipe + cada profissional ativa (mesmo sem
   // conversa ainda — ela só nasce ao abrir) + diretas existentes com
@@ -647,57 +991,207 @@ export default function Chat() {
   if (loading) return <BootScreen />;
   if (!session) return <Redirect href="/(auth)/login" />;
 
-  async function onSend(text: string) {
-    if (!conversationId || !myId || sending) return;
+  /** Atualiza a bolha otimista guardada e, se a conversa está aberta, a tela. */
+  function patchPendingMessage(
+    pending: PendingSend,
+    patch: Partial<ChatMessageDetailed>,
+  ) {
+    pending.message = { ...pending.message, ...patch };
+    if (conversationIdRef.current !== pending.conversationId) return;
+    updateMessages((current) =>
+      current.map((m) =>
+        m.clientId === pending.clientId ? { ...m, ...patch } : m,
+      ),
+    );
+  }
+
+  /**
+   * Entrega um envio otimista em segundo plano: foto sobe, insert
+   * acontece e a bolha local é reconciliada com a linha real. Se o
+   * eco do Realtime já reconciliou, o retorno não duplica. Falha
+   * marca a bolha como não enviada (texto/foto preservados) para
+   * tentar de novo — nada volta para o campo.
+   */
+  async function deliverPending(pending: PendingSend) {
+    if (pending.inFlight || !myId) return;
+    pending.inFlight = true;
+    patchPendingMessage(pending, { deliveryState: "enviando" });
+    let uploadedNow: string | null = null;
+    try {
+      const attachment = pending.photo
+        ? {
+            path:
+              pending.uploadedPath ??
+              (uploadedNow = await uploadChatPhoto(
+                pending.conversationId,
+                myId,
+                pending.photo.base64,
+                pending.photo.mimeType,
+              )),
+            width: pending.photo.width,
+            height: pending.photo.height,
+          }
+        : null;
+      if (uploadedNow) {
+        pending.uploadedPath = uploadedNow;
+        patchPendingMessage(pending, { attachment_path: uploadedNow });
+      }
+      const sent = await sendChatMessage(
+        pending.conversationId,
+        myId,
+        pending.text,
+        pending.quoting?.id ?? null,
+        attachment,
+      );
+      if (pending.serverId && pending.serverId !== sent.id) {
+        // O eco de uma tentativa anterior já reconciliou esta bolha;
+        // não mostrar a duplicata localmente.
+        pendingSends.current.delete(pending.clientId);
+        return;
+      }
+      pending.serverId = sent.id;
+      const complete: ChatMessageDetailed = {
+        ...sent,
+        clientId: pending.clientId,
+        senderName: profile?.display_name ?? sent.senderName,
+        senderAvatarPath:
+          pending.message.senderAvatarPath ?? sent.senderAvatarPath,
+        quoted:
+          sent.quoted ??
+          (pending.quoting ? quotedFromMessage(pending.quoting) : null),
+      };
+      pending.message = complete;
+      pendingSends.current.delete(pending.clientId);
+      if (conversationIdRef.current === pending.conversationId) {
+        updateMessages((current) => {
+          if (current.some((m) => m.clientId === pending.clientId)) {
+            return sortMessages(
+              current.map((m) =>
+                m.clientId === pending.clientId
+                  ? {
+                      ...complete,
+                      quoted: complete.quoted ?? m.quoted,
+                    }
+                  : m,
+              ),
+            );
+          }
+          if (current.some((m) => m.id === complete.id)) return current;
+          return sortMessages([...current, complete]);
+        });
+      }
+    } catch (e) {
+      if (pending.serverId) {
+        // O servidor gravou (o eco chegou); só a resposta se perdeu.
+        pendingSends.current.delete(pending.clientId);
+        return;
+      }
+      if (uploadedNow) {
+        // Insert falhou: a foto órfã sai do Storage e a nova
+        // tentativa sobe de novo a partir da URI local.
+        void removeChatPhoto(uploadedNow);
+        pending.uploadedPath = null;
+        patchPendingMessage(pending, { attachment_path: null });
+      }
+      patchPendingMessage(pending, { deliveryState: "falhou" });
+      toast("Mensagem não enviada", {
+        description: `${traduzErroChat(e)} Toque na mensagem para tentar de novo.`,
+        status: "error",
+      });
+    } finally {
+      pending.inFlight = false;
+    }
+  }
+
+  function retryPending(message: ChatMessageDetailed) {
+    if (!message.clientId) return;
+    const pending = pendingSends.current.get(message.clientId);
+    if (pending) void deliverPending(pending);
+  }
+
+  function discardPending(message: ChatMessageDetailed) {
+    if (!message.clientId) return;
+    const pending = pendingSends.current.get(message.clientId);
+    if (pending?.uploadedPath) void removeChatPhoto(pending.uploadedPath);
+    pendingSends.current.delete(message.clientId);
+    updateMessages((current) =>
+      current.filter((m) => m.clientId !== message.clientId),
+    );
+  }
+
+  /**
+   * Envio otimista: a bolha aparece na hora (relógio de "enviando"),
+   * o campo limpa imediatamente e dá para mandar várias seguidas.
+   * Antes a bolha só aparecia depois do insert + uma consulta extra
+   * de avatares — era esse o delay, não o Expo Go.
+   */
+  function onSend(text: string) {
+    if (!conversationId || !myId) return;
     if (!text.trim() && !pendingPhoto) return;
     const quoting = replyingTo;
     const photo = pendingPhoto;
-    setSending(true);
-    let uploadedPath: string | null = null;
-    try {
-      // Foto sobe primeiro; se o insert falhar, ela é removida.
-      const attachment = photo
-        ? {
-            path: (uploadedPath = await uploadChatPhoto(
-              conversationId,
-              myId,
-              photo.base64,
-              photo.mimeType,
-            )),
-            width: photo.width,
-            height: photo.height,
-          }
-        : null;
-      const sent = await sendChatMessage(
-        conversationId,
-        myId,
-        text,
-        quoting?.id ?? null,
-        attachment,
-      );
-      const complete =
-        sent.quoted || !quoting
-          ? sent
-          : { ...sent, quoted: quotedFromMessage(quoting) };
-      setMessages((current) =>
-        current.some((m) => m.id === complete.id)
-          ? current
-          : [...current, complete],
-      );
-      nearBottom.current = true;
-      setReplyingTo((current) =>
-        current?.id === quoting?.id ? null : current,
-      );
-      // Só limpa se ela não digitou outra coisa enquanto enviava.
-      setDraft((current) => (current.trim() === text.trim() ? "" : current));
-      setPendingPhoto((current) => (current === photo ? null : current));
-    } catch (e) {
-      if (uploadedPath) void removeChatPhoto(uploadedPath);
-      setDraft((current) => (current.trim() ? current : text));
-      toast(traduzErroChat(e), { status: "error" });
-    } finally {
-      setSending(false);
+    clientSeq.current += 1;
+    const clientId = `local-${clientSeq.current}`;
+    const optimistic: ChatMessageDetailed = {
+      id: clientId,
+      clientId,
+      conversation_id: conversationId,
+      sender_id: myId,
+      kind: "texto",
+      body: text.trim() ? text.trim() : null,
+      exchange_id: null,
+      payload: {},
+      reply_to_id: quoting?.id ?? null,
+      deleted_at: null,
+      attachment_path: null,
+      attachment_width: photo?.width ?? null,
+      attachment_height: photo?.height ?? null,
+      created_at: new Date().toISOString(),
+      senderName: profile?.display_name ?? "Você",
+      senderAvatarPath: profile?.avatar_path ?? null,
+      quoted: quoting ? quotedFromMessage(quoting) : null,
+      deliveryState: "enviando",
+      localPhotoUri: photo?.uri,
+    };
+    const pending: PendingSend = {
+      clientId,
+      conversationId,
+      text,
+      quoting,
+      photo,
+      message: optimistic,
+      uploadedPath: null,
+      serverId: null,
+      inFlight: false,
+    };
+    pendingSends.current.set(clientId, pending);
+    markAnimated(clientId);
+    nearBottom.current = true;
+    updateMessages((current) => sortMessages([...current, optimistic]));
+    setDraft("");
+    setPendingPhoto(null);
+    setReplyingTo(null);
+    emitTyping(false);
+    void deliverPending(pending);
+  }
+
+  /** Campo de texto: emite "digitando" com throttle de ~2 s. */
+  function onDraftChange(value: string) {
+    setDraft(value);
+    if (!conversationId || !myId) return;
+    if (!value.trim()) {
+      emitTyping(false);
+      return;
     }
+    const now = Date.now();
+    if (now - lastTypingSentAt.current >= 2000) {
+      lastTypingSentAt.current = now;
+      emitTyping(true);
+    }
+    // Parou de digitar sem apagar: encerra o sinal depois de 3,5 s
+    // (quem recebe também expira em ~4 s).
+    if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+    typingStopTimer.current = setTimeout(() => emitTyping(false), 3500);
   }
 
   async function copyMessage(message: ChatMessageDetailed) {
@@ -713,11 +1207,13 @@ export default function Chat() {
   }
 
   function startReply(message: ChatMessageDetailed) {
-    if (message.deleted_at) return;
+    // Citar exige id do servidor; bolha otimista ainda não tem.
+    if (message.deleted_at || message.deliveryState) return;
     setReplyingTo(message);
   }
 
   async function deleteMessage(message: ChatMessageDetailed) {
+    if (message.deliveryState) return;
     try {
       const deletedAt = await deleteChatMessage(message.id);
       // A foto sai do Storage também (a leitura já cai com o soft
@@ -725,7 +1221,7 @@ export default function Chat() {
       if (message.attachment_path) {
         void removeChatPhoto(message.attachment_path);
       }
-      setMessages((current) =>
+      updateMessages((current) =>
         current.map((m) => {
           let next = m;
           if (m.id === message.id) {
@@ -851,10 +1347,11 @@ export default function Chat() {
         sent.quoted || !quoting
           ? sent
           : { ...sent, quoted: quotedFromMessage(quoting) };
-      setMessages((current) =>
+      markAnimated(complete.id);
+      updateMessages((current) =>
         current.some((m) => m.id === complete.id)
           ? current
-          : [...current, complete],
+          : sortMessages([...current, complete]),
       );
       nearBottom.current = true;
       setPendingBooking(null);
@@ -905,7 +1402,7 @@ export default function Chat() {
         id: oldest.id,
       });
       setHasOlder(older.length >= 200);
-      setMessages((current) => {
+      updateMessages((current) => {
         const known = new Set(current.map((m) => m.id));
         return [...older.filter((m) => !known.has(m.id)), ...current];
       });
@@ -1036,6 +1533,15 @@ export default function Chat() {
                     key={entry.key}
                     entry={entry}
                     myId={myId}
+                    typingNames={
+                      entry.summary
+                        ? Object.values(
+                            typingByConversation[
+                              entry.summary.conversationId
+                            ] ?? {},
+                          ).map((user) => user.name)
+                        : []
+                    }
                     onPress={() =>
                       void openConversation(entry.target, entry.summary)
                     }
@@ -1191,19 +1697,28 @@ export default function Chat() {
                 </Button>
               </View>
             ) : messages.length === 0 ? (
-              <EmptyState
-                icon="chat_bubble"
-                title={
-                  selected.kind === "equipe"
-                    ? "Nenhuma mensagem ainda"
-                    : `Conversa com ${firstName(selectedLabel)}`
-                }
-                description={
-                  selected.kind === "equipe"
-                    ? "Mande a primeira mensagem para a equipe."
-                    : "Mande a primeira mensagem."
-                }
-              />
+              <>
+                <EmptyState
+                  icon="chat_bubble"
+                  title={
+                    selected.kind === "equipe"
+                      ? "Nenhuma mensagem ainda"
+                      : `Conversa com ${firstName(selectedLabel)}`
+                  }
+                  description={
+                    selected.kind === "equipe"
+                      ? "Mande a primeira mensagem para a equipe."
+                      : "Mande a primeira mensagem."
+                  }
+                />
+                {openTypingUsers.length > 0 ? (
+                  <TypingBubble
+                    users={openTypingUsers}
+                    showNames={selected.kind === "equipe"}
+                    reducedMotion={reducedMotion}
+                  />
+                ) : null}
+              </>
             ) : (
               <>
                 {hasOlder ? (
@@ -1234,7 +1749,7 @@ export default function Chat() {
                       !previous ||
                       previous.sender_id !== message.sender_id;
                     return (
-                      <Fragment key={message.id}>
+                      <Fragment key={message.clientId ?? message.id}>
                         {newDay ? <DateSeparator day={day} /> : null}
                         <ChatMessageRow
                           message={message}
@@ -1248,6 +1763,10 @@ export default function Chat() {
                           firstInRun={firstInRun}
                           marginTop={index === 0 || newDay ? 0 : firstInRun ? 10 : 2}
                           participantsReadAt={participantsReadAt}
+                          animate={animatedIds.has(
+                            message.clientId ?? message.id,
+                          )}
+                          reducedMotion={reducedMotion}
                           highlighted={highlightedId === message.id}
                           onLayoutY={(y) => rowY.current.set(message.id, y)}
                           onCopy={() => void copyMessage(message)}
@@ -1255,11 +1774,20 @@ export default function Chat() {
                           onDelete={() => void deleteMessage(message)}
                           onQuotePress={goToQuoted}
                           onPhotoPress={setViewingPhoto}
+                          onRetry={() => retryPending(message)}
+                          onDiscard={() => discardPending(message)}
                         />
                       </Fragment>
                     );
                   })}
                 </View>
+                {openTypingUsers.length > 0 ? (
+                  <TypingBubble
+                    users={openTypingUsers}
+                    showNames={selected.kind === "equipe"}
+                    reducedMotion={reducedMotion}
+                  />
+                ) : null}
               </>
             )}
           </ScrollView>
@@ -1326,8 +1854,8 @@ export default function Chat() {
             ) : null}
             <PromptInput
               value={draft}
-              onValueChange={setDraft}
-              onSubmit={(text) => void onSend(text)}
+              onValueChange={onDraftChange}
+              onSubmit={(text) => onSend(text)}
               placeholder={
                 selected.kind === "equipe"
                   ? "Mensagem para a equipe…"
@@ -1335,7 +1863,6 @@ export default function Chat() {
               }
               accessibilityLabel="Mensagem do chat"
               disabled={loadingChat || Boolean(error) || !conversationId}
-              loading={sending}
               maxLength={2000}
               multiline
               actions={[
@@ -1498,12 +2025,13 @@ export default function Chat() {
   );
 }
 
-type TickState = "none" | "done" | "delivered" | "read";
+type TickState = "none" | "pending" | "failed" | "done" | "delivered" | "read";
 
 /**
- * Ticks da minha mensagem: sem nenhum outro participante, só enviada
- * (done); com participantes, entregue (done_all cinza — o padrão do
- * WhatsApp) e azul só quando todos os outros leram até ela.
+ * Ticks da minha mensagem: relógio enquanto o envio otimista espera
+ * o servidor, aviso quando falhou; sem nenhum outro participante, só
+ * enviada (done); com participantes, entregue (done_all cinza — o
+ * padrão do WhatsApp) e azul só quando todos os outros leram até ela.
  */
 function tickState(
   participantsReadAt: Record<string, string | null>,
@@ -1528,12 +2056,27 @@ function Ticks({
   size?: number;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
   if (state === "none") return null;
   return (
     <MaterialSymbol
-      name={state === "done" ? "done" : "done_all"}
+      name={
+        state === "pending"
+          ? "schedule"
+          : state === "failed"
+            ? "warning"
+            : state === "done"
+              ? "done"
+              : "done_all"
+      }
       size={size}
-      color={state === "read" ? WA[scheme].tickBlue : mutedColor}
+      color={
+        state === "read"
+          ? WA[scheme].tickBlue
+          : state === "failed"
+            ? colors.destructive
+            : mutedColor
+      }
     />
   );
 }
@@ -1631,14 +2174,26 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
   };
 }
 
+/** "Ana está digitando..." / "Ana e Bia estão digitando..." (lista). */
+function typingLabel(names: string[], group: boolean): string {
+  const firsts = names.map(firstName);
+  if (!group) return "digitando...";
+  if (firsts.length === 1) return `${firsts[0]} está digitando...`;
+  if (firsts.length === 2)
+    return `${firsts[0]} e ${firsts[1]} estão digitando...`;
+  return `${firsts[0]} e outras estão digitando...`;
+}
+
 /** Linha da lista de conversas: avatar, nome, prévia, horário e não lidas. */
 function ConversationListRow({
   entry,
   myId,
+  typingNames,
   onPress,
 }: {
   entry: ListEntry;
   myId: string | undefined;
+  typingNames: string[];
   onPress: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
@@ -1647,11 +2202,15 @@ function ConversationListRow({
   const unread = entry.summary?.unreadCount ?? 0;
   const last = entry.summary?.lastMessage;
   const preview = previewOf(entry, myId);
+  const typing =
+    typingNames.length > 0
+      ? typingLabel(typingNames, entry.target.kind === "equipe")
+      : null;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        `${entry.title}. ${preview.prefix}${preview.text}` +
+        `${entry.title}. ${typing ?? `${preview.prefix}${preview.text}`}` +
         (unread > 0
           ? `. ${unread} ${unread === 1 ? "mensagem não lida" : "mensagens não lidas"}`
           : "")
@@ -1732,8 +2291,10 @@ function ConversationListRow({
             marginTop: 3,
           }}
         >
-          <Ticks state={preview.ticks} mutedColor={colors.muted} />
-          {preview.prefix ? (
+          {typing ? null : (
+            <Ticks state={preview.ticks} mutedColor={colors.muted} />
+          )}
+          {!typing && preview.prefix ? (
             <Text
               numberOfLines={1}
               style={{
@@ -1744,7 +2305,7 @@ function ConversationListRow({
               {preview.prefix}
             </Text>
           ) : null}
-          {preview.icon ? (
+          {!typing && preview.icon ? (
             <MaterialSymbol
               name={preview.icon}
               size={16}
@@ -1756,12 +2317,16 @@ function ConversationListRow({
             style={{
               flex: 1,
               fontSize: 14.5,
-              fontWeight: unread > 0 ? "600" : "400",
-              fontStyle: preview.italic ? "italic" : "normal",
-              color: unread > 0 ? colors.foreground : colors.muted,
+              fontWeight: !typing && unread > 0 ? "600" : "400",
+              fontStyle: typing || preview.italic ? "italic" : "normal",
+              color: typing
+                ? wa.green
+                : unread > 0
+                  ? colors.foreground
+                  : colors.muted,
             }}
           >
-            {preview.text}
+            {typing ?? preview.text}
           </Text>
           {unread > 0 ? (
             <View
@@ -1838,6 +2403,168 @@ function DateSeparator({ day }: { day: DayKey }) {
 }
 
 /**
+ * Entrada suave de mensagem nova (0.25.0): sobe, aparece e assenta
+ * com escala leve. Reduced motion vira só um fade curto. Histórico e
+ * mensagens anteriores nunca usam isto — só quem chega/envia com a
+ * conversa aberta (ids marcados em animatedIds).
+ */
+function messageEntering(reducedMotion: boolean) {
+  if (reducedMotion) return FadeIn.duration(120);
+  return () => {
+    "worklet";
+    return {
+      initialValues: {
+        opacity: 0,
+        transform: [{ translateY: 14 }, { scale: 0.97 }],
+      },
+      animations: {
+        opacity: withTiming(1, {
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+        }),
+        transform: [
+          {
+            translateY: withSpring(0, {
+              stiffness: 320,
+              damping: 28,
+              mass: 0.8,
+            }),
+          },
+          {
+            scale: withSpring(1, { stiffness: 320, damping: 28, mass: 0.8 }),
+          },
+        ],
+      },
+    };
+  };
+}
+
+function typingEntering(reducedMotion: boolean) {
+  if (reducedMotion) return FadeIn.duration(120);
+  return () => {
+    "worklet";
+    return {
+      initialValues: {
+        opacity: 0,
+        transform: [{ translateY: 10 }, { scale: 0.95 }],
+      },
+      animations: {
+        opacity: withTiming(1, {
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+        }),
+        transform: [
+          {
+            translateY: withSpring(0, {
+              stiffness: 340,
+              damping: 26,
+              mass: 0.8,
+            }),
+          },
+          {
+            scale: withSpring(1, { stiffness: 340, damping: 26, mass: 0.8 }),
+          },
+        ],
+      },
+    };
+  };
+}
+
+function typingExiting(reducedMotion: boolean) {
+  if (reducedMotion) return FadeOut.duration(100);
+  return () => {
+    "worklet";
+    return {
+      initialValues: {
+        opacity: 1,
+        transform: [{ translateY: 0 }, { scale: 1 }],
+      },
+      animations: {
+        opacity: withTiming(0, { duration: 160 }),
+        transform: [
+          { translateY: withTiming(6, { duration: 160 }) },
+          { scale: withTiming(0.96, { duration: 160 }) },
+        ],
+      },
+    };
+  };
+}
+
+const ROW_GLIDE = LinearTransition.springify()
+  .stiffness(320)
+  .damping(30)
+  .mass(0.8);
+
+/**
+ * Bolha de "digitando" (pedido do Henrique): sobe no fluxo da
+ * conversa, do lado de quem recebe, com o Loader do BeUI na variante
+ * dots — sem texto no cabeçalho. No grupo, o nome de quem digita vai
+ * pequeno acima dos dots; uma bolha só mesmo com várias pessoas.
+ * (O AGENTS.md pede Loader spinner no geral; aqui o dots é pedido
+ * explícito dele para esta bolha.)
+ */
+function TypingBubble({
+  users,
+  showNames,
+  reducedMotion,
+}: {
+  users: { id: string; name: string }[];
+  showNames: boolean;
+  reducedMotion: boolean;
+}) {
+  const names = users.map((user) => user.name);
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const wa = WA[scheme];
+  const label =
+    names.length === 1
+      ? `${firstName(names[0])} está digitando`
+      : `${names.map(firstName).join(", ")} estão digitando`;
+  return (
+    <Animated.View
+      entering={typingEntering(reducedMotion)}
+      exiting={typingExiting(reducedMotion)}
+      layout={reducedMotion ? undefined : ROW_GLIDE}
+      accessibilityLabel={label}
+      style={{
+        alignSelf: "flex-start",
+        marginTop: 10,
+        minWidth: 64,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: 8,
+        borderTopLeftRadius: 2,
+        backgroundColor: wa.other,
+        shadowColor: "#000000",
+        shadowOpacity: 0.08,
+        shadowRadius: 1,
+        shadowOffset: { width: 0, height: 1 },
+        elevation: 1,
+      }}
+    >
+      {showNames ? (
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 12.5,
+            fontWeight: "700",
+            marginBottom: 3,
+            color: wa.muted,
+          }}
+        >
+          {users.map((user, index) => (
+            <Text key={user.id} style={{ color: nameColor(user.id, scheme) }}>
+              {index > 0 ? ", " : ""}
+              {firstName(user.name)}
+            </Text>
+          ))}
+        </Text>
+      ) : null}
+      <Loader variant="dots" size={30} color={wa.muted} label={label} />
+    </Animated.View>
+  );
+}
+
+/**
  * Uma mensagem da conversa: balão estilo WhatsApp com menu flutuante
  * ao segurar (copiar/citar/deletar), arrastar para citar, citação
  * embutida, horário e ticks dentro do balão e estado apagada.
@@ -1854,6 +2581,8 @@ function ChatMessageRow({
   firstInRun,
   marginTop,
   participantsReadAt,
+  animate,
+  reducedMotion,
   highlighted,
   onLayoutY,
   onCopy,
@@ -1861,6 +2590,8 @@ function ChatMessageRow({
   onDelete,
   onQuotePress,
   onPhotoPress,
+  onRetry,
+  onDiscard,
 }: {
   message: ChatMessageDetailed;
   mine: boolean;
@@ -1869,6 +2600,8 @@ function ChatMessageRow({
   firstInRun: boolean;
   marginTop: number;
   participantsReadAt: Record<string, string | null>;
+  animate: boolean;
+  reducedMotion: boolean;
   highlighted: boolean;
   onLayoutY: (y: number) => void;
   onCopy: () => void;
@@ -1876,6 +2609,8 @@ function ChatMessageRow({
   onDelete: () => void;
   onQuotePress: (quotedId: string) => void;
   onPhotoPress: (url: string) => void;
+  onRetry: () => void;
+  onDiscard: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
@@ -1886,7 +2621,10 @@ function ChatMessageRow({
   const deleted = Boolean(message.deleted_at);
   const quoted = message.quoted;
   const bookingCard = deleted ? null : bookingCardFromMessage(message);
-  const hasPhoto = !deleted && Boolean(message.attachment_path);
+  const hasPhoto =
+    !deleted && Boolean(message.attachment_path || message.localPhotoUri);
+  const pending = message.deliveryState === "enviando";
+  const failed = message.deliveryState === "falhou";
   const photoOnly = hasPhoto && !message.body && !quoted && !showSenderName;
 
   // Área útil da conversa: tela menos o respiro lateral (12 + 12).
@@ -1899,9 +2637,13 @@ function ChatMessageRow({
       ? photoWidth + 8
       : undefined;
 
-  const ticks = mine
-    ? tickState(participantsReadAt, myId, message.created_at)
-    : "none";
+  const ticks: TickState = !mine
+    ? "none"
+    : pending
+      ? "pending"
+      : failed
+        ? "failed"
+        : tickState(participantsReadAt, myId, message.created_at);
   const meta = (
     <>
       <Text
@@ -1928,7 +2670,7 @@ function ChatMessageRow({
   const armed = useSharedValue(0);
   const reply = () => onReply();
   const swipe = Gesture.Pan()
-    .enabled(!deleted)
+    .enabled(!deleted && !message.deliveryState)
     .activeOffsetX(direction > 0 ? [-999, 12] : [-12, 999])
     .failOffsetY([-10, 10])
     .onUpdate((event) => {
@@ -1950,7 +2692,9 @@ function ChatMessageRow({
   }));
 
   return (
-    <View
+    <Animated.View
+      entering={animate ? messageEntering(reducedMotion) : undefined}
+      layout={animate && !reducedMotion ? ROW_GLIDE : undefined}
       onLayout={({ nativeEvent }) => onLayoutY(nativeEvent.layout.y)}
       style={{
         marginTop,
@@ -2011,17 +2755,24 @@ function ChatMessageRow({
                 accessibilityHint={
                   deleted
                     ? undefined
-                    : "Segure para copiar, citar ou deletar"
+                    : failed
+                      ? "Mensagem não enviada. Toque para tentar de novo"
+                      : pending
+                        ? "Enviando"
+                        : "Segure para copiar, citar ou deletar"
                 }
                 accessibilityActions={
-                  deleted
+                  deleted || message.deliveryState
                     ? undefined
                     : [{ name: "reply", label: "Citar" }]
                 }
                 onAccessibilityAction={(event) => {
                   if (event.nativeEvent.actionName === "reply") onReply();
                 }}
-                onLongPress={deleted ? undefined : () => setMenuOpen(true)}
+                onPress={failed ? onRetry : undefined}
+                onLongPress={
+                  deleted || pending ? undefined : () => setMenuOpen(true)
+                }
                 style={{
                   alignSelf: mine ? "flex-end" : "flex-start",
                   width: fixedBubbleWidth ? "100%" : undefined,
@@ -2123,7 +2874,43 @@ function ChatMessageRow({
                   </View>
                 ) : (
                   <>
-                    {hasPhoto && message.attachment_path ? (
+                    {hasPhoto && message.localPhotoUri ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Foto da mensagem. Toque para ampliar"
+                        onPress={() => onPhotoPress(message.localPhotoUri!)}
+                        onLongPress={
+                          pending ? undefined : () => setMenuOpen(true)
+                        }
+                        style={{
+                          width: photoWidth,
+                          aspectRatio:
+                            message.attachment_width &&
+                            message.attachment_height
+                              ? Math.min(
+                                  1.6,
+                                  Math.max(
+                                    0.6,
+                                    message.attachment_width /
+                                      message.attachment_height,
+                                  ),
+                                )
+                              : 4 / 3,
+                          borderRadius: 8,
+                          overflow: "hidden",
+                          backgroundColor: wa.quoteOther,
+                          marginBottom: message.body ? 2 : 0,
+                          opacity: pending ? 0.75 : 1,
+                        }}
+                      >
+                        <Image
+                          source={{ uri: message.localPhotoUri }}
+                          accessibilityLabel="Foto enviada no chat"
+                          resizeMode="cover"
+                          style={{ width: "100%", height: "100%" }}
+                        />
+                      </Pressable>
+                    ) : hasPhoto && message.attachment_path ? (
                       <ChatPhoto
                         path={message.attachment_path}
                         width={photoWidth}
@@ -2195,51 +2982,114 @@ function ChatMessageRow({
                     {meta}
                   </View>
                 )}
+                {failed && !photoOnly ? (
+                  <Text
+                    style={{
+                      alignSelf: "flex-end",
+                      marginTop: 2,
+                      fontSize: 11.5,
+                      fontWeight: "600",
+                      color: colors.destructive,
+                    }}
+                  >
+                    Não enviada · toque para tentar de novo
+                  </Text>
+                ) : null}
               </Pressable>
             </Animated.View>
           </GestureDetector>
         </View>
         <MenuContent align={mine ? "end" : "start"} width={220}>
-          {message.body || bookingCard ? (
-            <MenuItem
-              icon={
-                <MaterialSymbol
-                  name="content_copy"
-                  size={18}
-                  color={colors.muted}
-                />
-              }
-              onSelect={onCopy}
-            >
-              Copiar
-            </MenuItem>
-          ) : null}
-          <MenuItem
-            icon={
-              <MaterialSymbol name="reply" size={18} color={colors.muted} />
-            }
-            onSelect={onReply}
-          >
-            Citar
-          </MenuItem>
-          {mine ? (
-            <MenuItem
-              destructive
-              icon={
-                <MaterialSymbol
-                  name="delete"
-                  size={18}
-                  color={colors.destructive}
-                />
-              }
-              onSelect={onDelete}
-            >
-              Deletar
-            </MenuItem>
-          ) : null}
+          {failed ? (
+            <>
+              <MenuItem
+                icon={
+                  <MaterialSymbol
+                    name="refresh"
+                    size={18}
+                    color={colors.muted}
+                  />
+                }
+                onSelect={onRetry}
+              >
+                Tentar de novo
+              </MenuItem>
+              {message.body ? (
+                <MenuItem
+                  icon={
+                    <MaterialSymbol
+                      name="content_copy"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  }
+                  onSelect={onCopy}
+                >
+                  Copiar
+                </MenuItem>
+              ) : null}
+              <MenuItem
+                destructive
+                icon={
+                  <MaterialSymbol
+                    name="delete"
+                    size={18}
+                    color={colors.destructive}
+                  />
+                }
+                onSelect={onDiscard}
+              >
+                Descartar
+              </MenuItem>
+            </>
+          ) : (
+            <>
+              {message.body || bookingCard ? (
+                <MenuItem
+                  icon={
+                    <MaterialSymbol
+                      name="content_copy"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  }
+                  onSelect={onCopy}
+                >
+                  Copiar
+                </MenuItem>
+              ) : null}
+              <MenuItem
+                icon={
+                  <MaterialSymbol
+                    name="reply"
+                    size={18}
+                    color={colors.muted}
+                  />
+                }
+                onSelect={onReply}
+              >
+                Citar
+              </MenuItem>
+              {mine ? (
+                <MenuItem
+                  destructive
+                  icon={
+                    <MaterialSymbol
+                      name="delete"
+                      size={18}
+                      color={colors.destructive}
+                    />
+                  }
+                  onSelect={onDelete}
+                >
+                  Deletar
+                </MenuItem>
+              ) : null}
+            </>
+          )}
         </MenuContent>
       </Menu>
-    </View>
+    </Animated.View>
   );
 }
 

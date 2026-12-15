@@ -42,6 +42,18 @@ export interface ChatMessageDetailed extends ChatMessage {
   senderName: string;
   senderAvatarPath: string | null;
   quoted: ChatQuotedMessage | null;
+  /**
+   * Campos só do cliente (envio otimista, 0.25.0): nunca vêm do banco.
+   * clientId é a identidade estável da bolha desde o toque em enviar
+   * até a reconciliação com a linha real (e o eco do Realtime), para
+   * ela não remontar nem duplicar. deliveryState ausente = entregue
+   * ao servidor; "enviando" mostra o relógio e "falhou" oferece
+   * tentar de novo sem perder o texto/foto.
+   */
+  clientId?: string;
+  deliveryState?: "enviando" | "falhou";
+  /** URI local da foto ainda não confirmada pelo servidor. */
+  localPhotoUri?: string;
 }
 
 /** Dados do card de reserva (payload montado no banco, 0.15.0). */
@@ -387,8 +399,12 @@ export async function sendChatMessage(
     .select(MESSAGE_SELECT_SEM_CITACAO)
     .single();
   if (error) throw error;
-  const avatarPaths = await fetchAvatarPaths();
-  return detailed(data as unknown as MessageRow, avatarPaths);
+  // Sem fetchAvatarPaths aqui (0.25.0): era uma segunda ida ao
+  // servidor no caminho do envio, só para preencher avatar/nome de
+  // quem acabou de enviar — a tela já tem os dois e completa a bolha
+  // otimista localmente. O retorno traz senderName do embed e
+  // senderAvatarPath null; quem chama preserva o avatar local.
+  return detailed(data as unknown as MessageRow, new Map());
 }
 
 /**
@@ -850,12 +866,12 @@ export function isReadByAllOthers(
  * (a RLS só entrega as das minhas conversas) e o meu próprio
  * last_read_at. Quem chama recarrega os resumos com debounce.
  *
- * Nota honesta: hoje a publicação supabase_realtime só tem
- * chat_messages (migration 20261214113000 tirou chat_conversations e
- * chat_participants nunca entrou), então o UPDATE de participantes
- * só passa a chegar ao vivo se a tabela for adicionada à publicação
- * um dia. Até lá, a lista recarrega ao voltar da conversa e o selo
- * recarrega ao focar — a assinatura fica pronta e inofensiva.
+ * O UPDATE de chat_participants chega ao vivo depois da migration
+ * 20261214214500 (chat_participants na publicação supabase_realtime;
+ * a policy de SELECT já deixava participantes da mesma conversa
+ * enxergarem o last_read_at uns dos outros). Antes dela ser rodada,
+ * a lista continua recarregando ao voltar da conversa e o selo ao
+ * focar — a assinatura fica pronta e inofensiva.
  */
 export function subscribeChatList(
   myId: string,
@@ -893,9 +909,10 @@ export function subscribeChatList(
 
 /**
  * Assina o last_read_at dos participantes da conversa aberta, para o
- * tick azul chegar sem reabrir. Mesma nota da publicação acima: sem
- * chat_participants no supabase_realtime, quem chama também refaz a
- * consulta de tempos em tempos enquanto a conversa está aberta.
+ * tick azul chegar sem reabrir. Depende da migration 20261214214500
+ * (chat_participants na publicação supabase_realtime); quem chama
+ * mantém uma reconsulta espaçada como rede de segurança para socket
+ * caído/migration ainda não rodada.
  */
 export function subscribeChatParticipantsRead(
   conversationId: string,
@@ -924,5 +941,71 @@ export function subscribeChatParticipantsRead(
     .subscribe();
   return () => {
     void client.removeChannel(channel);
+  };
+}
+
+/**
+ * "Digitando" (0.25.0): Broadcast do Realtime por conversa, sem
+ * gravar nada no banco. Quem digita emite o sinal com throttle
+ * (~2 s) e quem recebe expira em ~4 s; o payload é só userId, nome e
+ * o booleano — nenhum conteúdo de mensagem passa por aqui.
+ *
+ * Canal público com nome derivado do conversationId (UUID): quem não
+ * conhece o UUID da conversa não encontra o canal, mas ele NÃO é um
+ * canal privado com autorização Realtime (isso pediria policies em
+ * realtime.messages amarradas à participação). O risco real aceito:
+ * alguém com o UUID e a chave publishable poderia ouvir/forjar um
+ * "digitando" com nome qualquer — sem acesso a mensagens, que
+ * continuam atrás da RLS. Se um dia isso incomodar, o caminho é
+ * canal privado + policy, sem mudar o payload.
+ */
+export interface ChatTypingSignal {
+  userId: string;
+  name: string;
+  typing: boolean;
+}
+
+export interface ChatTypingChannel {
+  send: (signal: ChatTypingSignal) => void;
+  close: () => void;
+}
+
+export function createChatTypingChannel(
+  conversationId: string,
+  onSignal: (signal: ChatTypingSignal) => void,
+): ChatTypingChannel {
+  const client = requireSupabase();
+  const channel = client.channel(`chat-typing-${conversationId}`, {
+    config: { broadcast: { self: false, ack: false } },
+  });
+  channel
+    .on("broadcast", { event: "typing" }, ({ payload }) => {
+      const data = payload as Partial<ChatTypingSignal> | null;
+      if (
+        !data ||
+        typeof data.userId !== "string" ||
+        typeof data.name !== "string" ||
+        typeof data.typing !== "boolean"
+      ) {
+        return;
+      }
+      onSignal({
+        userId: data.userId,
+        name: data.name.slice(0, 80),
+        typing: data.typing,
+      });
+    })
+    .subscribe();
+  return {
+    send: (signal) => {
+      void channel
+        .send({ type: "broadcast", event: "typing", payload: signal })
+        .catch(() => {
+          // Digitando é enfeite: falhar em silêncio, nunca travar o envio.
+        });
+    },
+    close: () => {
+      void client.removeChannel(channel);
+    },
   };
 }

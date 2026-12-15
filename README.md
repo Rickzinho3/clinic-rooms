@@ -115,7 +115,17 @@ O que já existe:
   data, nome colorido no grupo e card de reserva com largura definida,
   sem quebrar o texto. Sem migration nova: não lidas e ticks saem do
   `last_read_at` que já existia. Notificação push com o app fechado
-  continua futuro.
+  continua futuro. Na 0.25.0 o chat ganha realtime completo: tick
+  azul ao vivo quando a outra pessoa lê (**requer rodar**
+  `supabase/migrations/20261214214500_chat_participants_realtime.sql`
+  no SQL Editor; sem ela, os ticks seguem pela reconsulta espaçada),
+  bolha de "digitando" com Loader dots subindo na conversa (Broadcast
+  do Realtime, sem gravar no banco; na lista, "digitando..." em
+  verde), entrada suave das mensagens novas e envio otimista — a
+  bolha aparece na hora com relógio, o campo limpa imediatamente,
+  várias mensagens seguidas são permitidas e falha vira "não
+  enviada" com toque para tentar de novo, sem perder o texto. Push
+  com o app fechado continua futuro.
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/
@@ -230,7 +240,7 @@ independentemente do fuso do aparelho.
   no SQL Editor e reimplantar a Edge Function `criar-profissional`
   (ver docs/backend.md). Sem o SQL, o app não mostra o cargo.
 
-Versão atual: **0.24.0**.
+Versão atual: **0.25.0**.
 
 ## Stack
 
@@ -243,7 +253,7 @@ Versão atual: **0.24.0**.
 | Material Symbols Rounded | Ícones (pacote npm, fonte não commitada) |
 | Supabase Auth | Login individual, só por convite |
 | Supabase PostgreSQL | Dados, RLS, anti-conflito, transações |
-| Supabase Realtime | Agenda, início, salas, trocas e avisos em tempo real |
+| Supabase Realtime | Agenda, início, salas, trocas, avisos e chat (mensagens, leitura e "digitando") em tempo real |
 
 ## Como rodar
 
