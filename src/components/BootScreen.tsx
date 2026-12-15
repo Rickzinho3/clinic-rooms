@@ -4,7 +4,7 @@ import { Image, Text, View } from "react-native";
 import { Logo } from "./Logo";
 
 /**
- * Tela de abertura, igual à do Orbit: logo preta do Entre Salas
+ * Tela de abertura, igual à do Orbit: logo-light do Entre Salas (cérebro em contorno, SVG)
  * centralizada sobre fundo branco (nos dois temas) e, no rodapé,
  * "Powered by [logo Nexus] Nexus Connect".
  *
@@ -28,7 +28,7 @@ export function BootScreen() {
       {/* Fundo branco pede ícones escuros na barra de status, mesmo
           com o aparelho no tema escuro. */}
       <StatusBar style="dark" />
-      <Logo size={140} />
+      <Logo size={168} color="#0a0a0a" />
       <View
         style={{
           position: "absolute",

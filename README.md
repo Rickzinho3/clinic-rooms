@@ -154,7 +154,11 @@ O que já existe:
   `supabase/migrations/20261215003000_chat_limpar_conversa.sql` no
   SQL Editor, depois das anteriores; não rode migrations antigas do
   chat depois dela. Push com o app fechado e criptografia de ponta
-  a ponta continuam futuros.
+  a ponta continuam futuros. Na 0.31.0 a marca vira o cérebro novo do
+  Henrique: `logo-light` em contorno (vetorizada para SVG) na
+  BootScreen, na splash nativa sobre branco e nas telas do app
+  (preta no claro, branca no escuro), e `logo-bold` preenchida no
+  ícone do app/ícone adaptativo sobre branco.
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/
@@ -429,7 +433,7 @@ src/components/       BeUI Native (copiado p/ o repo) + Logo, MaterialSymbol…
 src/lib/              config, Supabase, auth, tema, tipos, datas, dados da agenda
 src/hooks/            use-agenda-data, use-exchanges-data, use-unread-notifications
 src/styles/theme.css  Tokens da identidade (claro/escuro)
-assets/logo.svg       Marca (PNGs são gerados localmente, não commitados)
+assets/logo-*.svg     Marca atual vetorizada (light = contorno, bold = preenchida)
 supabase/migrations/  Schema, RLS, RPCs e seed das modalidades
 docs/                 identidade.md, backend.md, github-actions/
 scripts/              gerar-icones.mjs (SVG → PNG local)

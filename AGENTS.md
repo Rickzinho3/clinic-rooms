@@ -10,9 +10,13 @@ Leia README.md, docs/identidade.md e docs/backend.md antes de mexer.
   (nome snake_case). Nada de lucide.
 - Loader sempre na variante `spinner`.
 - Nenhum dado de paciente em tela, tipo, tabela ou log. Nunca.
-- Repo só com arquivos de texto: sem PNG/TTF/keystore commitados.
-  Ícones PNG são gerados de `assets/logo.svg` por `scripts/gerar-icones.mjs`;
-  a fonte dos ícones vem do pacote npm.
+- Marca atual: cérebro em `assets/logo-light.png`/`logo-bold.png`,
+  vetorizado em `assets/logo-light.svg`/`logo-bold.svg` e desenhado pelo
+  componente `Logo`. PNGs derivados de ícone podem ser gerados por
+  `scripts/gerar-icones.mjs`; nunca commitar keystore.
+- Configurações: módulos atuais e novos NÃO levam descrição/subtítulo
+  na linha (regra do Henrique); só ícone, nome, valor quando houver e
+  chevron. Não reintroduzir descrições removidas por ele.
 - Chave publishable do Supabase é pública (RLS protege); a chave secreta
   (service_role) nunca entra no app, no repo ou no chat.
 - Workflow de APK vive em `docs/github-actions/build-apk.yaml` e é copiado

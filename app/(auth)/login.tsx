@@ -62,7 +62,7 @@ export default function Login() {
           keyboardShouldPersistTaps="handled"
         >
           <View className="items-center">
-            <Logo size={76} />
+            <Logo size={92} />
             <Text
               className="mt-4 text-3xl font-bold text-foreground"
               style={{ marginTop: 16, fontSize: 30, fontWeight: "700", color: colors.foreground }}

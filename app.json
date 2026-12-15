@@ -2,10 +2,11 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.30.2",
+    "version": "0.31.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/logo-bold.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "br.com.entresalas.app"
@@ -13,6 +14,8 @@
     "android": {
       "package": "br.com.entresalas.app",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/logo-bold.png",
+        "monochromeImage": "./assets/logo-bold.png",
         "backgroundColor": "#FFFFFF"
       },
       "predictiveBackGestureEnabled": false,
@@ -27,11 +30,11 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/logo-light.png",
+          "imageWidth": 220,
           "backgroundColor": "#FFFFFF",
           "dark": {
-            "image": "./assets/splash-icon.png",
+            "image": "./assets/logo-light.png",
             "backgroundColor": "#FFFFFF"
           }
         }

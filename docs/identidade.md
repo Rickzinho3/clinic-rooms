@@ -11,19 +11,29 @@ cada ambiente, em que horário, sem choque. Curto, fácil de falar no corredor
 
 ## Marca
 
-Dois **arcos/portas sobrepostos** — a passagem entre salas. A porta da frente
-(areia) e a de trás (terracota) dividem a haste, e os travessões formam um
-**“E” sutil** de Entre. Cantos bem arredondados, no espírito do Material
-Symbols Rounded.
+## Marca
 
-- Fonte da marca: [`assets/logo.svg`](../assets/logo.svg) (texto, versionável).
-- No app, o mesmo desenho é o componente `src/components/Logo.tsx`
-  (react-native-svg).
-- PNGs de ícone/splash são gerados localmente com
-  `node scripts/gerar-icones.mjs` (requer `sharp` instalado à parte) e
-  **não são commitados** — o repo guarda só arquivos de texto.
+A marca atual é um **cérebro** em traço preto, em duas variantes:
+
+- **Light** (`assets/logo-light.png` / `assets/logo-light.svg`): contorno,
+  é a marca principal — BootScreen, splash nativa, login e demais telas.
+- **Bold** (`assets/logo-bold.png` / `assets/logo-bold.svg`): preenchida,
+  reservada para ícone do app e tamanhos pequenos, onde o contorno
+  perderia leitura.
+
+Os SVGs foram vetorizados dos PNGs do Henrique (Potrace, paths reais,
+`fill-rule: evenodd`). No app, o componente `src/components/Logo.tsx`
+desenha os mesmos paths com react-native-svg: preto no tema claro,
+branco no escuro, sem quadrado de fundo. A BootScreen e a splash
+nativa usam sempre a light preta sobre fundo branco, nos dois temas;
+a BootScreen mantém o rodapé em duas linhas centralizadas —
+“Powered by” e, abaixo, logo Nexus + “Nexus Connect”.
+
 - Área de respiro: pelo menos 1/4 da largura da marca ao redor. Não
-  distorcer, não trocar as cores, não usar sobre fundo terracota.
+  distorcer nem trocar as cores.
+- PNGs derivados de ícone podem ser gerados localmente com
+  `node scripts/gerar-icones.mjs` (requer `sharp` instalado à parte),
+  já com respiro para a máscara do ícone adaptativo.
 
 ## Paleta
 

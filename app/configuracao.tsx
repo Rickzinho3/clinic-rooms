@@ -13,7 +13,7 @@ export default function Configuracao() {
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]">
         <View className="items-center">
-          <Logo size={72} />
+          <Logo size={88} />
           <Text className="mt-4 text-2xl font-bold text-foreground">{APP_NAME}</Text>
           <Text className="mt-1 text-sm text-muted">Falta configurar o Supabase</Text>
         </View>
