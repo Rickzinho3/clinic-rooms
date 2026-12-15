@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { Button } from "../../src/components/button";
 import {
@@ -17,6 +17,9 @@ import { useExchangesData } from "../../src/hooks/use-exchanges-data";
 import { useAuth } from "../../src/lib/auth";
 import { useAppTheme } from "../../src/lib/theme-provider";
 import { isAdminRole } from "../../src/lib/types";
+import { MorphingModal, MorphingModalHeader } from "../../src/components/morphing-modal";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Divider } from "../../src/components/divider/Divider";
 
 /**
  * Aba Trocas (fase 5): pedidos recebidos/enviados, pedidos de outras
@@ -36,6 +39,7 @@ export default function Trocas() {
 
   const myId = profile?.id ?? "";
   const isAdmin = isAdminRole(profile?.role);
+  const [view, setView] = useState<"question" | null>(null)
 
   const sections = useMemo(() => {
     const exchanges = data?.exchanges ?? [];
@@ -70,7 +74,7 @@ export default function Trocas() {
         tela (print do Henrique na 0.15.1). Em coluna, o botão abraça o
         conteúdo (self-start) e o texto ocupa a largura toda.
       */}
-      <View
+      {/* <View
         className="rounded-[24px] bg-primary-soft p-4"
         style={{ gap: 12 }}
       >
@@ -92,13 +96,64 @@ export default function Trocas() {
         </View>
         <Button
           variant="outline"
-          size="sm"
+          size="md"
+          className="w-full"
           style={{ alignSelf: "flex-start", flexShrink: 0 }}
           onPress={() => router.push("/(tabs)/agenda")}
         >
-          Agenda
+          Abrir Agenda
         </Button>
-      </View>
+      </View> */}
+
+      <Pressable className="ml-auto border-2 border-primary border-dashed rounded-full p-2"
+      onPress={() => setView("question")}
+      >
+        <MaterialSymbol name="question_mark" size={20} style={{ color: colors.primary }} />
+      </Pressable>
+
+      <MorphingModal
+      view={view}
+      onClose={() => setView(null)}
+      bottomInset={useSafeAreaInsets().bottom}
+      >
+        {view === "question" 
+        ? (
+          <View>
+            <MorphingModalHeader title="Troca de salas"/>
+            <View
+              style={{ gap: 12 }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  gap: 12,
+                }}
+              >
+                <MaterialSymbol name="swap_horiz" size={22} color={colors.primary} />
+                <Text
+                  className="text-sm leading-5 text-foreground"
+                  style={{ flex: 1, minWidth: 0 }}
+                >
+                  Para pedir uma troca, abra sua reserva futura na Agenda e toque em{" "}
+                  <Text className="font-semibold">Pedir troca de sala</Text>.
+                </Text>
+              </View>
+              <Divider/>
+              <Button
+                variant="outline"
+                size="md"
+                className="w-full border-dashed"
+                style={{ flexShrink: 0, backgroundColor: colors.primarySoft }}
+                onPress={() => {router.push("/(tabs)/agenda"), setView(null)}}
+              >
+                Abrir Agenda
+              </Button>
+            </View>
+          </View>
+        ) : null
+      }
+      </MorphingModal>
 
       {loading && !data ? (
         <View className="items-center gap-3 rounded-[28px] border border-border bg-surface px-6 py-10">

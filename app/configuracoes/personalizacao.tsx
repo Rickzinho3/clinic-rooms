@@ -38,7 +38,8 @@ export default function Personalizacao() {
             key={option.value}
             icon={option.icon}
             label={option.label}
-            value={preference === option.value ? "✓" : undefined}
+            // @ts-ignore
+            value={preference === option.value ? <MaterialSymbol name="check"/> : undefined}
             accessibilityLabel={`${option.label}${
               preference === option.value ? ", selecionado" : ""
             }`}
@@ -70,7 +71,8 @@ export default function Personalizacao() {
                 </View>
               }
               label={option.label}
-              value={selected ? "✓" : undefined}
+              // @ts-ignore
+              value={selected ? <MaterialSymbol name="check" color={colors.primary}/> : undefined}
               accessibilityLabel={`${option.label}${
                 selected ? ", selecionada" : ""
               }`}
@@ -81,7 +83,7 @@ export default function Personalizacao() {
       </GroupedSection>
 
       {/* Amostra viva: botão e fundo suave na cor escolhida. */}
-      <View
+      {/* <View
         className="items-center rounded-[28px] border border-border px-5 py-6"
         style={{ backgroundColor: colors.primarySoft }}
       >
@@ -91,7 +93,7 @@ export default function Personalizacao() {
         >
           <MaterialSymbol name="meeting_room" size={24} color={colors.onPrimary} />
         </View>
-      </View>
+      </View> */}
     </Screen>
   );
 }
