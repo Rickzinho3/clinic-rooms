@@ -1,13 +1,22 @@
-# Entre Salas — build do APK no GitHub Actions (sem EAS / expo.dev)
+# Superar (Entre Salas) — build do APK no GitHub Actions (sem EAS)
 #
 # COMO ATIVAR: copie este arquivo para .github/workflows/build-apk.yaml
 # no repositório e faça commit você mesmo (o snapshot via integração não
 # grava em .github/workflows). Depois: aba Actions → "Build APK" →
 # Run workflow → escolha production ou dev.
 #
+# RELEASE AUTOMÁTICA: build production publica sozinha a release
+# app-v<versão> neste repositório (público), com o APK
+# superar-app-<versão>.apk como asset e marcada como Latest — é dessa
+# release que o app lê a atualização (modal ao abrir e
+# Configurações → Atualizações). Usa só o token padrão do Actions
+# (permissions: contents: write abaixo); nenhum secret novo.
+# Build dev gera só o artifact, sem release.
+#
 # ASSINATURA: nesta fase o APK sai com a assinatura de DEBUG (padrão do
-# template Expo). Instala e roda para teste, mas NÃO é publicável em loja
-# e não atualiza por cima de uma versão assinada com outra chave.
+# template Expo). Instala e atualiza por cima de builds com a mesma
+# chave de debug, mas NÃO é publicável em loja e não atualiza por cima
+# de uma versão assinada com outra chave.
 # Quando quiser assinatura própria, crie um keystore fora do repo e
 # cadastre 4 secrets no GitHub (Settings → Secrets and variables →
 # Actions) — nunca commite keystore nem senha:
@@ -15,7 +24,7 @@
 #   ANDROID_KEYSTORE_PASSWORD
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
-# e ajuste o passo "Assinatura" abaixo para decodificar e configurar o
+# e ajuste o passo "Assinatura" para decodificar e configurar o
 # signingConfig release no android/app/build.gradle gerado pelo prebuild.
 #
 # iOS fica fora: sem EAS, build iOS exigiria runner macOS + assinatura Apple.
@@ -33,6 +42,19 @@ on:
         options:
           - production
           - dev
+      release_notes:
+        description: "Descrição da release (opcional; vazio usa texto padrão)"
+        required: false
+        type: string
+      version_code:
+        description: "versionCode do Android (inteiro maior que o da build instalada; deixe vazio para usar a data/hora)"
+        required: false
+        type: string
+
+# Publicar a release usa o token padrão do Actions; só precisa de
+# permissão de escrita no conteúdo do próprio repositório.
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -72,6 +94,27 @@ jobs:
           VERSAO=$(node -p "require('./app.json').expo.version")
           echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
           echo "Versão: $VERSAO"
+
+      # versionCode sempre crescente (minutos desde 2024, como no
+      # Orbit), para o Android aceitar instalar por cima da anterior.
+      # Só muda o app.json do runner; nada é commitado.
+      - name: Definir versionCode
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          if [ -n "$VERSION_CODE" ]; then
+            CODE="$VERSION_CODE"
+          else
+            CODE=$(( ($(date +%s) - 1704067200) / 60 ))
+          fi
+          echo "versionCode: $CODE"
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.android = app.expo.android || {};
+            app.expo.android.versionCode = Number(process.argv[1]);
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+          " "$CODE"
 
       # Projeto managed (Expo Go): a pasta android/ é gerada aqui,
       # não é commitada no repo.
@@ -121,3 +164,27 @@ jobs:
           path: superar-app-${{ steps.versao.outputs.versao }}.apk
           if-no-files-found: error
           retention-days: 30
+
+      # Só production publica release; dev fica só no artifact acima.
+      # Se a tag já existir (rodar de novo a mesma versão), troca o APK
+      # e atualiza título/descrição, sempre como Latest.
+      - name: Publicar release
+        if: inputs.build_type == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          VERSAO="${{ steps.versao.outputs.versao }}"
+          TAG="app-v${VERSAO}"
+          FILE="superar-app-${VERSAO}.apk"
+          if [ -z "$NOTES" ]; then
+            NOTES="Baixe o superar-app-${VERSAO}.apk abaixo e instale por cima da versão atual — seus dados e login continuam. Quem já está em uma versão anterior recebe o aviso de atualização dentro do próprio app (Configurações → Atualizações)."
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+            gh release edit "$TAG" --title "Superar APK v${VERSAO}" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "$FILE" --title "Superar APK v${VERSAO}" --notes "$NOTES" --latest
+          fi
+          gh release view "$TAG" --json tagName,name,isLatest,assets \
+            --jq '"Release \(.tagName) (latest: \(.isLatest)) com \(.assets | length) asset(s)"'
