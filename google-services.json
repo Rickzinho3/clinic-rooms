@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "614650863939",
-    "project_id": "orbit-eecb1",
-    "storage_bucket": "orbit-eecb1.firebasestorage.app"
+    "project_number": "93572453555",
+    "project_id": "superar-a6568",
+    "storage_bucket": "superar-a6568.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:614650863939:android:6a2c9de6aca0f526eacff6",
+        "mobilesdk_app_id": "1:93572453555:android:adb3a1ff4ef7b7b1bf0cc6",
         "android_client_info": {
-          "package_name": "com.app.orbit"
+          "package_name": "br.com.entresalas.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDHGPEdaP3xOlVDm-4xTWRITARuOhnIZlA"
+          "current_key": "AIzaSyDZIigsNvwNOW6lj3-zvnlIEZdjzVrs52M"
         }
       ],
       "services": {
