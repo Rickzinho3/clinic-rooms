@@ -1,0 +1,183 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+
+import { supabase } from "./supabase";
+
+/**
+ * Notificações push (1.3.0): registro do token Expo, categoria de
+ * resposta rápida do chat e preferências por tipo.
+ *
+ * Honestidade: push remoto NÃO funciona no Expo Go no Android
+ * (desde o SDK 53) e só chega no APK instalado, depois dos passos
+ * do Firebase/EAS descritos em docs/notificacoes-push.md. Aqui, sem
+ * projeto EAS configurado ou no Expo Go, o registro simplesmente
+ * não acontece — nada é prometido na interface.
+ */
+
+export interface NotificationPreferences {
+  enabled: boolean;
+  exchanges: boolean;
+  bookings: boolean;
+  chat: boolean;
+  reminders: boolean;
+  reminder_minutes: number;
+}
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  enabled: true,
+  exchanges: true,
+  bookings: true,
+  chat: true,
+  reminders: true,
+  reminder_minutes: 30,
+};
+
+export const CHAT_REPLY_CATEGORY = "chat-reply";
+export const CHAT_REPLY_ACTION = "reply";
+
+const TOKEN_STORAGE_KEY = "entre-salas:push-token";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+/** Canal Android + categoria com campo de resposta do chat. */
+export async function setupPushNotifications(): Promise<void> {
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync("default", {
+      name: "Superar",
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+    });
+  }
+
+  await Notifications.setNotificationCategoryAsync(CHAT_REPLY_CATEGORY, [
+    {
+      identifier: CHAT_REPLY_ACTION,
+      buttonTitle: "Responder",
+      textInput: {
+        placeholder: "Mensagem",
+        submitButtonTitle: "Enviar",
+      },
+      options: { opensAppToForeground: false },
+    },
+  ]);
+}
+
+function easProjectId(): string | null {
+  const extra = Constants.expoConfig?.extra as
+    | { eas?: { projectId?: string } }
+    | undefined;
+  return extra?.eas?.projectId ?? null;
+}
+
+/** true quando este ambiente pode receber push de verdade (APK/dev build). */
+export function pushSupportedHere(): boolean {
+  return (
+    Platform.OS !== "web" &&
+    Constants.executionEnvironment !== "storeClient" &&
+    Boolean(easProjectId())
+  );
+}
+
+export async function getNotificationPermission(): Promise<string> {
+  const { status } = await Notifications.getPermissionsAsync();
+  return status;
+}
+
+/**
+ * Pede permissão (Android 13+), pega o token Expo e grava em
+ * push_tokens para a usuária logada. Silencioso quando não dá:
+ * Expo Go, sem projeto EAS, permissão negada ou migration pendente.
+ */
+export async function registerPushToken(userId: string): Promise<void> {
+  if (!supabase || !pushSupportedHere()) return;
+
+  try {
+    await setupPushNotifications();
+
+    const existing = await Notifications.getPermissionsAsync();
+    const status =
+      existing.status === "granted"
+        ? existing.status
+        : (await Notifications.requestPermissionsAsync()).status;
+    if (status !== "granted") return;
+
+    const projectId = easProjectId();
+    if (!projectId) return;
+
+    const { data: token } = await Notifications.getExpoPushTokenAsync({
+      projectId,
+    });
+    if (!token) return;
+
+    await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+    await supabase.from("push_tokens").upsert(
+      {
+        user_id: userId,
+        token,
+        platform: Platform.OS,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "token" },
+    );
+
+    // Garante a linha de preferências com os padrões (não sobrescreve).
+    await supabase
+      .from("notification_preferences")
+      .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+  } catch {
+    // Push é acessório: falhar aqui nunca pode travar o app.
+  }
+}
+
+/** Ao sair da conta, o aparelho para de receber push daquela usuária. */
+export async function unregisterPushToken(userId: string): Promise<void> {
+  if (!supabase) return;
+  try {
+    const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+    if (token) {
+      await supabase
+        .from("push_tokens")
+        .delete()
+        .eq("user_id", userId)
+        .eq("token", token);
+      await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Idem: sair da conta não pode travar por causa do push.
+  }
+}
+
+export async function loadNotificationPreferences(
+  userId: string,
+): Promise<NotificationPreferences> {
+  if (!supabase) return DEFAULT_NOTIFICATION_PREFERENCES;
+  const { data, error } = await supabase
+    .from("notification_preferences")
+    .select("enabled, exchanges, bookings, chat, reminders, reminder_minutes")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return DEFAULT_NOTIFICATION_PREFERENCES;
+  return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(data as NotificationPreferences) };
+}
+
+export async function saveNotificationPreferences(
+  userId: string,
+  prefs: NotificationPreferences,
+): Promise<string | null> {
+  if (!supabase) return "Supabase não configurado.";
+  const { error } = await supabase.from("notification_preferences").upsert(
+    { user_id: userId, ...prefs, updated_at: new Date().toISOString() },
+    { onConflict: "user_id" },
+  );
+  return error ? error.message : null;
+}

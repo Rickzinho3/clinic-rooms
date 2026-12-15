@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "br.com.entresalas.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon.png",
@@ -21,7 +22,8 @@
       "predictiveBackGestureEnabled": false,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
-        "android.permission.REQUEST_INSTALL_PACKAGES"
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -47,6 +49,13 @@
         {
           "photosPermission": "O Entre Salas usa suas fotos para você escolher a foto de perfil e enviar fotos no chat da equipe.",
           "cameraPermission": "O Entre Salas usa a câmera para você tirar uma foto e enviar no chat da equipe."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/adaptive-icon.png",
+          "color": "#0E7C6B"
         }
       ]
     ],

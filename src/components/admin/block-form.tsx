@@ -157,12 +157,17 @@ export function BlockForm({
                 <SelectValue placeholder="Escolha a sala" />
               </SelectTrigger>
               <SelectContent>
-                {rooms.map((room) => (
-                  <SelectItem key={room.id} value={room.id}>
-                    {room.name}
-                    {room.is_active ? "" : " (inativa)"}
-                  </SelectItem>
-                ))}
+                {rooms.map((room) => {
+                  // Rótulo em string única + label: sem isso o Select
+                  // mostra o ID no campo quando a sala é inativa
+                  // (mesmo bug corrigido na reserva, 1.2.0).
+                  const label = `${room.name}${room.is_active ? "" : " (inativa)"}`;
+                  return (
+                    <SelectItem key={room.id} value={room.id} label={label}>
+                      {label}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
             {selectedRoom && !selectedRoom.is_active ? (

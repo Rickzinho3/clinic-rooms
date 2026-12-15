@@ -12,7 +12,9 @@
  * Se EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY estiverem
  * definidas no .env, elas têm prioridade sobre o fallback.
  */
+
 const FALLBACK_SUPABASE_URL = "https://vmucpzevspztfbajfctl.supabase.co";
+
 const FALLBACK_SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_Cqbyt1ddJI8k0XPBWuVaAw_1B8IGJiE";
 
@@ -33,5 +35,7 @@ export const CLINIC_TIME_ZONE = "America/Sao_Paulo";
 export const DEFAULT_SESSION_MINUTES = 50;
 
 export const APP_NAME = "Superar";
+
 export const APP_TAGLINE = "Espaço terapêutico";
-export const APP_VERSION = "1.2.0";
+
+export const APP_VERSION = "1.3.0";

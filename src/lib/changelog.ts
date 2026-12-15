@@ -6,6 +6,7 @@
  * no mesmo commit do bump, com o que a equipe percebe de novo em
  * pt-BR. Versão mais recente primeiro. Nada de item que não existe.
  */
+
 export type ChangelogEntry = {
   version: string;
   /** Data do lançamento, quando conhecida (AAAA-MM-DD). */
@@ -14,6 +15,16 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "1.3.0",
+    date: "2026-12-15",
+    items: [
+      "Notificações no celular: troca de sala pedida, aceita ou recusada, reserva criada para você e lembrete antes da sessão.",
+      "Mensagem do chat chega como notificação, com campo para responder sem abrir o app.",
+      "Novo módulo Notificações nas Configurações: liga e desliga por tipo e escolhe a antecedência do lembrete.",
+      "Correção nos Bloqueios: sala inativa mostra o nome, não mais o código interno.",
+    ],
+  },
   {
     version: "1.2.0",
     date: "2026-12-15",

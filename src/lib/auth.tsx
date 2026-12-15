@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { clearChatCache } from "./chat-cache";
+import { unregisterPushToken } from "./push-notifications";
 import { supabase } from "./supabase";
 import type { Profile } from "./types";
 
@@ -115,6 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         const userId = session?.user.id;
+        // Antes de encerrar a sessão: o aparelho para de receber
+        // push da conta que está saindo (1.3.0).
+        if (userId) await unregisterPushToken(userId);
         await supabase?.auth.signOut();
         // Mensagens locais são da conta que saiu: limpa junto.
         if (userId) await clearChatCache(userId);

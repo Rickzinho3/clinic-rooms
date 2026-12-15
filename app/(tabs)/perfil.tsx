@@ -16,12 +16,13 @@ import { roleLabel } from "../../src/lib/types";
 
 /**
  * Configurações: card da usuária no topo e módulos agrupados na ordem
- * das configurações do Orbit (1.1.1) — Aplicativo (Personalização e
- * Armazenamento, onde ficam também os arquivos de atualização),
- * Administração (só admin ativa), Conta (senha; foto e nome no card
- * acima) e Sobre (Atualizações e Sobre o App). Nenhum módulo inventado
- * nem removido: só os que o app realmente tem, reorganizados. A rota
- * continua perfil.tsx para não quebrar links.
+ * das configurações do Orbit (1.1.1) — Aplicativo (Personalização,
+ * Notificações e Armazenamento, onde ficam também os arquivos de
+ * atualização), Administração (só admin ativa), Conta (senha; foto e
+ * nome no card acima) e Sobre (Atualizações, Changelog e Sobre o
+ * App). Nenhum módulo inventado nem removido: só os que o app
+ * realmente tem, reorganizados. A rota continua perfil.tsx para não
+ * quebrar links.
  */
 export default function Configuracoes() {
   const router = useRouter();
@@ -59,6 +60,12 @@ export default function Configuracoes() {
           label="Personalização"
           chevron
           onPress={() => router.push("/configuracoes/personalizacao")}
+        />
+        <GroupedRow
+          icon="notifications"
+          label="Notificações"
+          chevron
+          onPress={() => router.push("/configuracoes/notificacoes")}
         />
         <GroupedRow
           icon="storage"

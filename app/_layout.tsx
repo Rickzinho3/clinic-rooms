@@ -19,6 +19,7 @@ import {
 
 import { AppUpdateModal } from "../src/components/AppUpdateModal";
 import { BootScreen } from "../src/components/BootScreen";
+import { PushNotifications } from "../src/components/PushNotifications";
 import { Toaster } from "../src/components/toast";
 import { AuthProvider } from "../src/lib/auth";
 import { AppThemeProvider, useAppTheme } from "../src/lib/theme-provider";
@@ -104,6 +105,7 @@ function RootContent() {
             </View>
           )}
           {ready ? <AppUpdateModal /> : null}
+          {ready ? <PushNotifications /> : null}
           <ToastsComSafeArea />
         </AuthProvider>
       </SafeAreaProvider>
