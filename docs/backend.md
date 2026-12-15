@@ -133,6 +133,17 @@ logada; sair da conta ou trocar de conta também limpa. Nada disso
 toca o servidor nem a conversa das outras pessoas, e nenhum dado de
 paciente existe no chat.
 
+## Arquivos no chat (0.29.0)
+
+Arquivo reusa `kind='texto'` + `attachment_path`, com metadados em
+`file_name`/`file_mime_type`/`file_size` e o binário no bucket
+privado `chat-arquivos` (10 MB). Caminho `<conversa>/<uid>/arquivo`
+(nome original só como metadado); leitura exige mensagem viva de
+participante, igual às fotos; URL assinada de 10 minutos para
+baixar/abrir. Executáveis/scripts são barrados no app por extensão.
+Cache local guarda só metadados. Aplicar:
+`supabase/migrations/20261214231500_chat_arquivos.sql` no SQL Editor.
+
 ## Cargo de desenvolvedor (0.22.0)
 
 `profiles.role` aceita `desenvolvedor`, `admin` e `profissional`.

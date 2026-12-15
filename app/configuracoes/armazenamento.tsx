@@ -88,8 +88,9 @@ export default function Armazenamento() {
       </GroupedSection>
 
       <Text className="px-1 text-center text-xs leading-5 text-muted">
-        É uma cópia das conversas guardada só neste aparelho. Limpar não apaga nada do
-        servidor nem da conversa das outras pessoas. Na próxima abertura
+        É uma cópia das conversas guardada só neste aparelho, para o chat
+        abrir na hora sem tela de carregando. Limpar não apaga nada do
+        servidor nem da conversa das outras pessoas — na próxima abertura
         o app busca tudo de novo e guarda outra cópia.
       </Text>
 

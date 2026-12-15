@@ -76,6 +76,14 @@ export const MATERIAL_SYMBOL_NAMES = [
   "android",
   'engineering',
   "storage",
+  "attach_file",
+  "description",
+  "picture_as_pdf",
+  "download",
+  "open_in_new",
+  "folder_zip",
+  "table_chart",
+  "slideshow",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

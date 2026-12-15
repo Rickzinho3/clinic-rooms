@@ -133,7 +133,16 @@ O que já existe:
   quanto há guardado e limpa a cópia local (não apaga nada do
   servidor); sair da conta limpa junto. Entram também pílula de não
   lidas ao abrir, caudinha nos balões, fundo com padrão sutil próprio
-  e transição de página lista ↔ conversa.
+  e transição de página lista ↔ conversa. Na 0.29.0 o botão +
+  também envia **arquivos** (até 10 MB, sem executáveis/scripts;
+  bucket privado `chat-arquivos`, leitura só de participantes,
+  bolha com nome/tamanho, toque abre e segurar oferece Abrir/Baixar)
+  — **requer rodar**
+  `supabase/migrations/20261214231500_chat_arquivos.sql` no SQL
+  Editor. Horário/ticks colados à direita da bolha, input acima do
+  teclado e citar já abre o teclado entram junto. Conversa vazia
+  mostra card "Conversa protegida" honesto: hoje só participantes
+  veem as mensagens; criptografia de ponta a ponta é futuro.
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/

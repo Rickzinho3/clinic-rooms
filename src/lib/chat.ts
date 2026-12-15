@@ -18,6 +18,14 @@ import type { ChatMessage, Profile } from "./types";
 export const CHAT_PHOTOS_BUCKET = "chat-fotos";
 /** Limite do bucket (migration 20261214123000): 5 MB por foto. */
 export const CHAT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const CHAT_FILES_BUCKET = "chat-arquivos";
+/** Limite do bucket chat-arquivos (migration 0.29.0): 10 MB. */
+export const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;
+/** Executáveis/scripts barrados no app e no bucket (mime). */
+export const CHAT_FILE_BLOCKED_EXTENSIONS = [
+  "exe","msi","bat","cmd","sh","apk","ipa","dmg","pkg","deb","rpm",
+  "com","scr","ps1","vbs","js","mjs","jar","dll","so",
+];
 
 export interface ChatPerson {
   id: string;
@@ -36,6 +44,8 @@ export interface ChatQuotedMessage {
   deleted_at: string | null;
   /** true quando a citada tem foto (resumo mostra "Foto"). */
   hasPhoto: boolean;
+  /** Nome do arquivo citado (0.29.0), se houver. */
+  fileName: string | null;
 }
 
 export interface ChatMessageDetailed extends ChatMessage {
@@ -222,6 +232,7 @@ type QuotedRow = {
   body: string | null;
   deleted_at: string | null;
   attachment_path?: string | null;
+  file_name?: string | null;
   sender: { display_name: string } | null;
 };
 
@@ -233,7 +244,7 @@ type MessageRow = ChatMessage & {
 const MESSAGE_SELECT =
   "*, sender:profiles!chat_messages_sender_id_fkey(display_name), " +
   "quoted:chat_messages!chat_messages_reply_to_id_fkey(" +
-  "id, sender_id, kind, payload, body, deleted_at, attachment_path, " +
+  "id, sender_id, kind, payload, body, deleted_at, attachment_path, file_name, " +
   "sender:profiles!chat_messages_sender_id_fkey(display_name))";
 const MESSAGE_SELECT_SEM_CITACAO =
   "*, sender:profiles!chat_messages_sender_id_fkey(display_name)";
@@ -251,6 +262,9 @@ function detailed(
     attachment_path: message.attachment_path ?? null,
     attachment_width: message.attachment_width ?? null,
     attachment_height: message.attachment_height ?? null,
+    file_name: message.file_name ?? null,
+    file_mime_type: message.file_mime_type ?? null,
+    file_size: message.file_size ?? null,
     senderName: sender?.display_name ?? "Profissional",
     senderAvatarPath: avatarPaths.get(message.sender_id) ?? null,
     quoted: quoted
@@ -270,7 +284,11 @@ function detailed(
                 return card ? bookingCardText(card) : null;
               })()),
           deleted_at: quoted.deleted_at ?? null,
-          hasPhoto: Boolean(quoted.attachment_path) && !quoted.deleted_at,
+          hasPhoto:
+            Boolean(quoted.attachment_path) &&
+            !quoted.file_name &&
+            !quoted.deleted_at,
+          fileName: quoted.deleted_at ? null : (quoted.file_name ?? null),
         }
       : null,
   };
@@ -292,7 +310,11 @@ export function quotedFromMessage(
           return card ? bookingCardText(card) : null;
         })()),
     deleted_at: message.deleted_at,
-    hasPhoto: Boolean(message.attachment_path) && !message.deleted_at,
+    hasPhoto:
+      Boolean(message.attachment_path) &&
+      !message.file_name &&
+      !message.deleted_at,
+    fileName: message.deleted_at ? null : message.file_name,
   };
 }
 
@@ -363,13 +385,19 @@ export interface ChatPhotoAttachment {
   width: number;
   height: number;
 }
+export interface ChatFileAttachment {
+  path: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}
 
 export async function sendChatMessage(
   conversationId: string,
   senderId: string,
   body: string,
   replyToId?: string | null,
-  attachment?: ChatPhotoAttachment | null,
+  attachment?: ChatPhotoAttachment | ChatFileAttachment | null,
 ): Promise<ChatMessageDetailed> {
   const client = requireSupabase();
   const { data, error } = await client
@@ -383,13 +411,20 @@ export async function sendChatMessage(
       // texto puro seguir funcionando antes das migrations.
       body: body.trim() ? body.trim() : null,
       ...(replyToId ? { reply_to_id: replyToId } : {}),
-      ...(attachment
+      ...(attachment && "width" in attachment
         ? {
             attachment_path: attachment.path,
             attachment_width: attachment.width,
             attachment_height: attachment.height,
           }
-        : {}),
+        : attachment
+          ? {
+              attachment_path: attachment.path,
+              file_name: attachment.name,
+              file_mime_type: attachment.mimeType,
+              file_size: attachment.size,
+            }
+          : {}),
     })
     // O retorno do insert NUNCA pede o embed autorreferente da citada:
     // se o PostgREST não resolver essa relação no returning, o insert
@@ -496,6 +531,50 @@ export async function signedChatPhotoUrl(
     url: data.signedUrl,
     expiresAt: Date.now() + 3600_000,
   });
+  return data.signedUrl;
+}
+
+/** Extensão segura para o path (nome original fica só no metadado). */
+export function chatFileExtension(name: string): string {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return /^[a-z0-9]{1,10}$/.test(ext) ? ext : "bin";
+}
+
+/** Sobe o arquivo para o bucket privado chat-arquivos. */
+export async function uploadChatFile(
+  conversationId: string,
+  senderId: string,
+  uri: string,
+  name: string,
+  mimeType: string,
+): Promise<string> {
+  const client = requireSupabase();
+  const { File } = await import("expo-file-system");
+  const bytes = new Uint8Array(await new File(uri).arrayBuffer());
+  const path = `${conversationId}/${senderId}/${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}.${chatFileExtension(name)}`;
+  const { error } = await client.storage
+    .from(CHAT_FILES_BUCKET)
+    .upload(path, bytes, { contentType: mimeType, upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+export async function removeChatFile(path: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.storage.from(CHAT_FILES_BUCKET).remove([path]);
+}
+
+/** URL assinada curta (10 min) para baixar/abrir o arquivo. */
+export async function signedChatFileUrl(
+  path: string,
+): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.storage
+    .from(CHAT_FILES_BUCKET)
+    .createSignedUrl(path, 600);
+  if (error || !data?.signedUrl) return null;
   return data.signedUrl;
 }
 
@@ -655,6 +734,7 @@ export interface ChatLastMessage {
   body: string | null;
   deleted_at: string | null;
   attachment_path: string | null;
+  file_name: string | null;
   payload: Record<string, unknown>;
   created_at: string;
 }
@@ -756,7 +836,7 @@ export async function fetchChatConversationList(
         client
           .from("chat_messages")
           .select(
-            "id, sender_id, kind, body, deleted_at, attachment_path, payload, created_at, " +
+            "id, sender_id, kind, body, deleted_at, attachment_path, file_name, payload, created_at, " +
               "sender:profiles!chat_messages_sender_id_fkey(display_name)",
           )
           .eq("conversation_id", conversation.id)
@@ -796,6 +876,7 @@ export async function fetchChatConversationList(
               body: lastRow.body,
               deleted_at: lastRow.deleted_at ?? null,
               attachment_path: lastRow.attachment_path ?? null,
+              file_name: lastRow.file_name ?? null,
               payload: lastRow.payload ?? {},
               created_at: lastRow.created_at,
             }

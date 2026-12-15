@@ -1,5 +1,8 @@
 import * as Clipboard from "expo-clipboard";
+import * as DocumentPicker from "expo-document-picker";
+import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
+import * as Sharing from "expo-sharing";
 import { Redirect, useRouter } from "expo-router";
 import {
   Fragment,
@@ -15,12 +18,12 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   type ScrollViewInstance,
   Text,
+  type TextInputInstance,
   useColorScheme,
   useWindowDimensions,
   View,
@@ -58,7 +61,10 @@ import { toast } from "../src/components/toast";
 import { useReducedMotionPreference } from "../src/hooks/use-reduced-motion";
 import { useAuth } from "../src/lib/auth";
 import {
+  CHAT_FILE_BLOCKED_EXTENSIONS,
+  CHAT_FILE_MAX_BYTES,
   CHAT_PHOTO_MAX_BYTES,
+  chatFileExtension,
   bookingCardFromMessage,
   createChatTypingChannel,
   bookingCardText,
@@ -74,13 +80,16 @@ import {
   isReadByAllOthers,
   markChatRead,
   quotedFromMessage,
+  removeChatFile,
   removeChatPhoto,
   sendChatBookingCard,
   sendChatMessage,
+  signedChatFileUrl,
   signedChatPhotoUrl,
   subscribeChatList,
   subscribeChatMessages,
   subscribeChatParticipantsRead,
+  uploadChatFile,
   traduzErroChat,
   uploadChatPhoto,
   type ChatBookingCard,
@@ -225,6 +234,12 @@ function nameColor(senderId: string, scheme: "light" | "dark"): string {
   return colors[hash % colors.length];
 }
 
+interface PendingFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}
 interface PendingPhoto {
   uri: string;
   base64: string;
@@ -241,6 +256,7 @@ interface PendingSend {
   text: string;
   quoting: ChatMessageDetailed | null;
   photo: PendingPhoto | null;
+  file: PendingFile | null;
   /** Bolha local (clientId estável) para reexibir ao reabrir a conversa. */
   message: ChatMessageDetailed;
   uploadedPath: string | null;
@@ -372,6 +388,7 @@ export default function Chat() {
   >({});
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const promptInputRef = useRef<TextInputInstance>(null);
   const peopleById = useRef(new Map<string, ChatPerson>());
   // Corrida ao trocar de conversa rápido: só a abertura mais recente vale,
   // senão uma resposta atrasada troca as mensagens (e o destino do envio)
@@ -390,6 +407,7 @@ export default function Chat() {
   const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(
     null,
   );
+  const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   // Card de confirmação da minha próxima reserva (ação do botão +).
   const [pendingBooking, setPendingBooking] =
@@ -768,6 +786,7 @@ export default function Chat() {
       setReplyingTo(null);
       setHighlightedId(null);
       setPendingPhoto(null);
+    setPendingFile(null);
       setPendingBooking(null);
       rowY.current.clear();
       nearBottom.current = true;
@@ -902,7 +921,7 @@ export default function Chat() {
         if (seq === openSeq.current) setLoadingChat(false);
       }
     },
-    [emitTyping, myId, updateMessages],
+    [emitTyping, myId, setPendingBooking, updateMessages],
   );
 
   const backToList = useCallback(() => {
@@ -931,6 +950,7 @@ export default function Chat() {
     setUnreadDivider(null);
     setReplyingTo(null);
     setPendingPhoto(null);
+    setPendingFile(null);
     setPendingBooking(null);
     setHighlightedId(null);
     void loadList("silent");
@@ -942,6 +962,7 @@ export default function Chat() {
     messages,
     myId,
     participantsReadAt,
+    setPendingBooking,
     updateMessages,
   ]);
 
@@ -1297,7 +1318,22 @@ export default function Chat() {
             width: pending.photo.width,
             height: pending.photo.height,
           }
-        : null;
+        : pending.file
+          ? {
+              path:
+                pending.uploadedPath ??
+                (uploadedNow = await uploadChatFile(
+                  pending.conversationId,
+                  myId,
+                  pending.file.uri,
+                  pending.file.name,
+                  pending.file.mimeType,
+                )),
+              name: pending.file.name,
+              mimeType: pending.file.mimeType,
+              size: pending.file.size,
+            }
+          : null;
       if (uploadedNow) {
         pending.uploadedPath = uploadedNow;
         patchPendingMessage(pending, { attachment_path: uploadedNow });
@@ -1355,7 +1391,8 @@ export default function Chat() {
       if (uploadedNow) {
         // Insert falhou: a foto órfã sai do Storage e a nova
         // tentativa sobe de novo a partir da URI local.
-        void removeChatPhoto(uploadedNow);
+        if (pending.file) void removeChatFile(uploadedNow);
+        else void removeChatPhoto(uploadedNow);
         pending.uploadedPath = null;
         patchPendingMessage(pending, { attachment_path: null });
       }
@@ -1378,7 +1415,10 @@ export default function Chat() {
   function discardPending(message: ChatMessageDetailed) {
     if (!message.clientId) return;
     const pending = pendingSends.current.get(message.clientId);
-    if (pending?.uploadedPath) void removeChatPhoto(pending.uploadedPath);
+    if (pending?.uploadedPath) {
+      if (pending.file) void removeChatFile(pending.uploadedPath);
+      else void removeChatPhoto(pending.uploadedPath);
+    }
     pendingSends.current.delete(message.clientId);
     updateMessages((current) =>
       current.filter((m) => m.clientId !== message.clientId),
@@ -1393,9 +1433,10 @@ export default function Chat() {
    */
   function onSend(text: string) {
     if (!conversationId || !myId) return;
-    if (!text.trim() && !pendingPhoto) return;
+    if (!text.trim() && !pendingPhoto && !pendingFile) return;
     const quoting = replyingTo;
     const photo = pendingPhoto;
+    const file = pendingFile;
     clientSeq.current += 1;
     const clientId = `local-${clientSeq.current}`;
     const optimistic: ChatMessageDetailed = {
@@ -1412,6 +1453,9 @@ export default function Chat() {
       attachment_path: null,
       attachment_width: photo?.width ?? null,
       attachment_height: photo?.height ?? null,
+      file_name: file?.name ?? null,
+      file_mime_type: file?.mimeType ?? null,
+      file_size: file?.size ?? null,
       created_at: new Date().toISOString(),
       senderName: profile?.display_name ?? "Você",
       senderAvatarPath: profile?.avatar_path ?? null,
@@ -1425,6 +1469,7 @@ export default function Chat() {
       text,
       quoting,
       photo,
+      file,
       message: optimistic,
       uploadedPath: null,
       serverId: null,
@@ -1436,6 +1481,7 @@ export default function Chat() {
     updateMessages((current) => sortMessages([...current, optimistic]));
     setDraft("");
     setPendingPhoto(null);
+    setPendingFile(null);
     setReplyingTo(null);
     emitTyping(false);
     void deliverPending(pending);
@@ -1462,7 +1508,10 @@ export default function Chat() {
 
   async function copyMessage(message: ChatMessageDetailed) {
     const card = bookingCardFromMessage(message);
-    const text = message.body ?? (card ? bookingCardText(card) : null);
+    const text =
+      message.body ??
+      message.file_name ??
+      (card ? bookingCardText(card) : null);
     if (!text) return;
     try {
       await Clipboard.setStringAsync(text);
@@ -1476,6 +1525,9 @@ export default function Chat() {
     // Citar exige id do servidor; bolha otimista ainda não tem.
     if (message.deleted_at || message.deliveryState) return;
     setReplyingTo(message);
+    // Citar já chama o teclado: foco depois que a barra de citação
+    // monta e o menu flutuante fecha, senão o foco se perde.
+    setTimeout(() => promptInputRef.current?.focus(), 80);
   }
 
   async function deleteMessage(message: ChatMessageDetailed) {
@@ -1485,7 +1537,8 @@ export default function Chat() {
       // A foto sai do Storage também (a leitura já cai com o soft
       // delete, porque a policy exige mensagem viva apontando pra ela).
       if (message.attachment_path) {
-        void removeChatPhoto(message.attachment_path);
+        if (message.file_name) void removeChatFile(message.attachment_path);
+        else void removeChatPhoto(message.attachment_path);
       }
       updateMessages((current) =>
         current.map((m) => {
@@ -1497,6 +1550,9 @@ export default function Chat() {
               payload: {},
               deleted_at: deletedAt,
               attachment_path: null,
+              file_name: null,
+              file_mime_type: null,
+              file_size: null,
             };
           }
           if (m.quoted?.id === message.id) {
@@ -1507,6 +1563,7 @@ export default function Chat() {
                 body: null,
                 deleted_at: deletedAt,
                 hasPhoto: false,
+                fileName: null,
               },
             };
           }
@@ -1571,6 +1628,7 @@ export default function Chat() {
       });
       return;
     }
+    setPendingFile(null);
     setPendingPhoto({
       uri: asset.uri,
       base64: asset.base64,
@@ -1578,6 +1636,83 @@ export default function Chat() {
       width: asset.width,
       height: asset.height,
     });
+  }
+
+  async function pickFile() {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: "*/*",
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    const ext = chatFileExtension(asset.name);
+    if (CHAT_FILE_BLOCKED_EXTENSIONS.includes(ext)) {
+      toast("Tipo de arquivo não aceito", {
+        description: "Executáveis e scripts não podem ser enviados no chat.",
+        status: "error",
+      });
+      return;
+    }
+    if ((asset.size ?? 0) > CHAT_FILE_MAX_BYTES) {
+      toast("Arquivo muito grande", {
+        description: "O limite é 10 MB por arquivo no chat.",
+        status: "error",
+      });
+      return;
+    }
+    setPendingPhoto(null);
+    setPendingFile({
+      uri: asset.uri,
+      name: asset.name,
+      mimeType: asset.mimeType ?? "application/octet-stream",
+      size: asset.size ?? 0,
+    });
+  }
+
+  /** Baixa o arquivo para o cache e abre (preview) ou compartilha. */
+  async function openOrDownloadFile(
+    message: ChatMessageDetailed,
+    mode: "abrir" | "baixar",
+  ) {
+    if (!message.attachment_path || !message.file_name) return;
+    try {
+      const url = await signedChatFileUrl(message.attachment_path);
+      if (!url) throw new Error("sem-url");
+      const safeName = message.file_name.replace(/[^\w. -]+/g, "_");
+      const destination = new File(Paths.cache, safeName);
+      const downloaded = await File.downloadFileAsync(url, destination, {
+        idempotent: true,
+      });
+      if (mode === "abrir") {
+        try {
+          await File.preview(downloaded, {
+            mimeType: message.file_mime_type ?? undefined,
+            title: message.file_name,
+          });
+          return;
+        } catch {
+          // Sem app para abrir: cai para o share sheet.
+        }
+      }
+      if (!(await Sharing.isAvailableAsync())) {
+        throw new Error("sem-share");
+      }
+      await Sharing.shareAsync(downloaded.uri, {
+        mimeType: message.file_mime_type ?? undefined,
+        dialogTitle: message.file_name,
+      });
+    } catch {
+      toast(
+        mode === "abrir"
+          ? "Não deu para abrir o arquivo"
+          : "Não deu para baixar o arquivo",
+        {
+          description: "Confira a conexão e tente de novo.",
+          status: "error",
+        },
+      );
+    }
   }
 
   async function openBookingConfirm() {
@@ -1635,6 +1770,7 @@ export default function Chat() {
   function onPromptAction(action: string) {
     if (action === "foto-galeria") void pickPhoto("galeria");
     else if (action === "foto-camera") void pickPhoto("camera");
+    else if (action === "arquivo") void pickFile();
     else if (action === "minha-reserva") void openBookingConfirm();
   }
 
@@ -1852,7 +1988,14 @@ export default function Chat() {
         <KeyboardAvoidingView
           className="flex-1"
           style={{ flex: 1, backgroundColor: wa.bg }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          // "padding" nos dois: no Android edge-to-edge (SDK 53+) a
+          // janela não encolhe com o teclado e o behavior "height"
+          // não move nada — o input ficava atrás do teclado. Com
+          // padding, o KAV soma a altura do teclado e o input sobe;
+          // se a janela encolher (adjustResize), a sobreposição é
+          // zero e nada dobra. softwareKeyboardLayoutMode resize
+          // está no app.json para a build nativa.
+          behavior="padding"
         >
           {/* Cabeçalho compacto da conversa: voltar para a lista. */}
           <View
@@ -2005,19 +2148,62 @@ export default function Chat() {
               </View>
             ) : messages.length === 0 ? (
               <>
-                <EmptyState
-                  icon="chat_bubble"
-                  title={
-                    selected.kind === "equipe"
-                      ? "Nenhuma mensagem ainda"
-                      : `Conversa com ${firstName(selectedLabel)}`
-                  }
-                  description={
-                    selected.kind === "equipe"
-                      ? "Mande a primeira mensagem para a equipe."
-                      : "Mande a primeira mensagem."
-                  }
-                />
+                {/* Aviso de conversa protegida (estilo WhatsApp), só
+                    enquanto vazia. Honesto: ainda NÃO há criptografia
+                    de ponta a ponta — ela é futuro, não promessa atual. */}
+                <View
+                  style={{
+                    alignSelf: "center",
+                    maxWidth: 340,
+                    marginTop: 24,
+                    borderRadius: 16,
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                    backgroundColor: wa.datePill,
+                    shadowColor: "#000000",
+                    shadowOpacity: 0.08,
+                    shadowRadius: 2,
+                    shadowOffset: { width: 0, height: 1 },
+                    elevation: 1,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <MaterialSymbol
+                      name="lock"
+                      size={16}
+                      color={wa.greenText}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: "700",
+                        color: wa.text,
+                      }}
+                    >
+                      Conversa protegida
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      lineHeight: 18,
+                      textAlign: "center",
+                      color: wa.muted,
+                    }}
+                  >
+                    {selected.kind === "equipe"
+                      ? "Só a equipe participa e pode ver as mensagens. A criptografia de ponta a ponta chega em breve."
+                      : "Só quem participa pode ver as mensagens. A criptografia de ponta a ponta chega em breve."}
+                  </Text>
+                </View>
                 {openTypingUsers.length > 0 ? (
                   <TypingBubble
                     users={openTypingUsers}
@@ -2092,6 +2278,12 @@ export default function Chat() {
                           onQuotePress={goToQuoted}
                           onPhotoPress={setViewingPhoto}
                           onRetry={() => retryPending(message)}
+                          onOpenFile={() =>
+                            void openOrDownloadFile(message, "abrir")
+                          }
+                          onDownloadFile={() =>
+                            void openOrDownloadFile(message, "baixar")
+                          }
                           onDiscard={() => discardPending(message)}
                         />
                       </Fragment>
@@ -2154,9 +2346,11 @@ export default function Chat() {
                         const card = bookingCardFromMessage(replyingTo);
                         return card
                           ? bookingCardText(card)
-                          : replyingTo.attachment_path
-                            ? "Foto"
-                            : "";
+                          : replyingTo.file_name
+                            ? replyingTo.file_name
+                            : replyingTo.attachment_path
+                              ? "Foto"
+                              : "";
                       })()}
                   </Text>
                 </View>
@@ -2171,6 +2365,7 @@ export default function Chat() {
               </View>
             ) : null}
             <PromptInput
+              ref={promptInputRef}
               value={draft}
               onValueChange={onDraftChange}
               onSubmit={(text) => onSend(text)}
@@ -2180,6 +2375,16 @@ export default function Chat() {
                   : `Mensagem para ${firstName(selectedLabel)}…`
               }
               accessibilityLabel="Mensagem do chat"
+              onFocus={() => {
+                // Teclado abrindo: quem estava no fim continua vendo
+                // as últimas mensagens acima do input.
+                if (nearBottom.current) {
+                  setTimeout(
+                    () => scrollRef.current?.scrollToEnd({ animated: true }),
+                    400,
+                  );
+                }
+              }}
               disabled={loadingChat || Boolean(error) || !conversationId}
               maxLength={2000}
               multiline
@@ -2203,6 +2408,18 @@ export default function Chat() {
                   icon: (
                     <MaterialSymbol
                       name="photo_camera"
+                      size={20}
+                      color={colors.primary}
+                    />
+                  ),
+                },
+                {
+                  value: "arquivo",
+                  label: "Arquivo",
+                  description: "Enviar um documento (até 10 MB)",
+                  icon: (
+                    <MaterialSymbol
+                      name="attach_file"
                       size={20}
                       color={colors.primary}
                     />
@@ -2237,9 +2454,26 @@ export default function Chat() {
                         ),
                       },
                     ]
-                  : []
+                  : pendingFile
+                    ? [
+                        {
+                          id: "arquivo",
+                          label: pendingFile.name,
+                          icon: (
+                            <MaterialSymbol
+                              name="attach_file"
+                              size={20}
+                              color={colors.primary}
+                            />
+                          ),
+                        },
+                      ]
+                    : []
               }
-              onRemoveAttachment={() => setPendingPhoto(null)}
+              onRemoveAttachment={() => {
+                setPendingPhoto(null);
+                setPendingFile(null);
+              }}
             />
           </View>
         </KeyboardAvoidingView>
@@ -2471,6 +2705,15 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
       text:
         `Reserva: ${card.roomName} · ${formatWeekdayShort(day)} ` +
         `${formatDayMonth(day)} ${formatTimeRange(card.startsAt, card.endsAt)}`,
+      italic: false,
+      ticks,
+    };
+  }
+  if (last.file_name) {
+    return {
+      icon: "attach_file",
+      prefix,
+      text: last.body ? `${last.file_name} · ${last.body}` : last.file_name,
       italic: false,
       ticks,
     };
@@ -2994,6 +3237,22 @@ function TypingBubble({
   );
 }
 
+function formatFileSize(bytes: number | null): string {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+function fileIcon(name: string): MaterialSymbolName {
+  const ext = chatFileExtension(name);
+  if (ext === "pdf") return "picture_as_pdf";
+  if (["xls", "xlsx", "csv", "ods"].includes(ext)) return "table_chart";
+  if (["ppt", "pptx", "odp"].includes(ext)) return "slideshow";
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return "folder_zip";
+  if (["png", "jpg", "jpeg", "webp", "gif"].includes(ext)) return "image";
+  return "description";
+}
+
 /**
  * Uma mensagem da conversa: balão estilo WhatsApp com menu flutuante
  * ao segurar (copiar/citar/deletar), arrastar para citar, citação
@@ -3022,6 +3281,8 @@ function ChatMessageRow({
   onPhotoPress,
   onRetry,
   onDiscard,
+  onOpenFile,
+  onDownloadFile,
 }: {
   message: ChatMessageDetailed;
   mine: boolean;
@@ -3041,6 +3302,8 @@ function ChatMessageRow({
   onPhotoPress: (url: string) => void;
   onRetry: () => void;
   onDiscard: () => void;
+  onOpenFile: () => void;
+  onDownloadFile: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
@@ -3051,8 +3314,11 @@ function ChatMessageRow({
   const deleted = Boolean(message.deleted_at);
   const quoted = message.quoted;
   const bookingCard = deleted ? null : bookingCardFromMessage(message);
+  const hasFile = !deleted && Boolean(message.file_name);
   const hasPhoto =
-    !deleted && Boolean(message.attachment_path || message.localPhotoUri);
+    !deleted &&
+    !hasFile &&
+    Boolean(message.attachment_path || message.localPhotoUri);
   const pending = message.deliveryState === "enviando";
   const failed = message.deliveryState === "falhou";
   const photoOnly = hasPhoto && !message.body && !quoted && !showSenderName;
@@ -3076,7 +3342,9 @@ function ChatMessageRow({
     ? cardBubbleWidth
     : hasPhoto
       ? photoWidth + 8
-      : undefined;
+      : hasFile
+        ? Math.min(300, maxBubbleWidth)
+        : undefined;
 
   const ticks: TickState = !mine
     ? "none"
@@ -3303,7 +3571,9 @@ function ChatMessageRow({
                     >
                       {quoted.deleted_at
                         ? "Mensagem apagada"
-                        : (quoted.body ?? (quoted.hasPhoto ? "Foto" : ""))}
+                        : (quoted.body ??
+                          quoted.fileName ??
+                          (quoted.hasPhoto ? "Foto" : ""))}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -3375,6 +3645,70 @@ function ChatMessageRow({
                         onLongPress={() => setMenuOpen(true)}
                       />
                     ) : null}
+                    {hasFile ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Arquivo ${message.file_name}. Toque para abrir`}
+                        accessibilityHint="Segure para abrir, baixar, citar ou deletar"
+                        onPress={pending || failed ? undefined : onOpenFile}
+                        onLongPress={
+                          pending ? undefined : () => setMenuOpen(true)
+                        }
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                          borderRadius: 12,
+                          paddingHorizontal: 10,
+                          paddingVertical: 10,
+                          backgroundColor: mine ? wa.cardMine : wa.cardOther,
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: 42,
+                            width: 42,
+                            borderRadius: 21,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor: mine
+                              ? wa.cardIconMine
+                              : wa.cardIconOther,
+                          }}
+                        >
+                          <MaterialSymbol
+                            name={fileIcon(message.file_name!)}
+                            size={22}
+                            color={colors.primary}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text
+                            numberOfLines={2}
+                            style={{
+                              fontSize: 14.5,
+                              fontWeight: "600",
+                              color: wa.text,
+                            }}
+                          >
+                            {message.file_name}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: wa.muted }}>
+                            {[
+                              formatFileSize(message.file_size),
+                              chatFileExtension(message.file_name!).toUpperCase(),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </Text>
+                        </View>
+                        <MaterialSymbol
+                          name="download"
+                          size={20}
+                          color={wa.muted}
+                        />
+                      </Pressable>
+                    ) : null}
                     {bookingCard ? (
                       <Pressable
                         accessibilityRole="button"
@@ -3396,9 +3730,10 @@ function ChatMessageRow({
                           style={{
                             flexDirection: "row",
                             alignItems: "flex-end",
+                            alignSelf: "stretch",
                             gap: 8,
                             marginHorizontal: hasPhoto ? 4 : 0,
-                            marginTop: hasPhoto ? 6 : 0,
+                            marginTop: hasPhoto || hasFile ? 6 : 0,
                           }}
                         >
                           <Text
@@ -3416,7 +3751,12 @@ function ChatMessageRow({
                               flexDirection: "row",
                               alignItems: "center",
                               gap: 3,
-                              paddingBottom: 1,
+                              // Colado à direita e um pouco pra baixo,
+                              // na base da bolha como no WhatsApp —
+                              // em mensagem curta não fica logo após
+                              // o texto, mais pra esquerda.
+                              marginLeft: "auto",
+                              transform: [{ translateY: 3 }],
                             }}
                           >
                             {meta}
@@ -3429,7 +3769,7 @@ function ChatMessageRow({
                             lineHeight: 21,
                             color: wa.text,
                             marginHorizontal: hasPhoto ? 4 : 0,
-                            marginTop: hasPhoto ? 6 : 0,
+                            marginTop: hasPhoto || hasFile ? 6 : 0,
                           }}
                         >
                           {message.body}
@@ -3460,9 +3800,11 @@ function ChatMessageRow({
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      alignSelf: "flex-end",
+                      justifyContent: "flex-end",
+                      alignSelf: "stretch",
                       gap: 3,
-                      marginTop: 3,
+                      marginTop: 4,
+                      marginBottom: -2,
                       marginHorizontal: bookingCard || hasPhoto ? 4 : 0,
                     }}
                   >
@@ -3472,8 +3814,9 @@ function ChatMessageRow({
                 {failed && !photoOnly ? (
                   <Text
                     style={{
-                      alignSelf: "flex-end",
-                      marginTop: 2,
+                      alignSelf: "stretch",
+                      textAlign: "right",
+                      marginTop: 4,
                       fontSize: 11.5,
                       fontWeight: "600",
                       color: colors.destructive,
@@ -3531,6 +3874,34 @@ function ChatMessageRow({
             </>
           ) : (
             <>
+              {hasFile ? (
+                <>
+                  <MenuItem
+                    icon={
+                      <MaterialSymbol
+                        name="open_in_new"
+                        size={18}
+                        color={colors.muted}
+                      />
+                    }
+                    onSelect={onOpenFile}
+                  >
+                    Abrir
+                  </MenuItem>
+                  <MenuItem
+                    icon={
+                      <MaterialSymbol
+                        name="download"
+                        size={18}
+                        color={colors.muted}
+                      />
+                    }
+                    onSelect={onDownloadFile}
+                  >
+                    Baixar
+                  </MenuItem>
+                </>
+              ) : null}
               {message.body || bookingCard ? (
                 <MenuItem
                   icon={

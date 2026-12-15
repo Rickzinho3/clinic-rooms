@@ -181,5 +181,9 @@ export interface ChatMessage {
   attachment_path: string | null;
   attachment_width: number | null;
   attachment_height: number | null;
+  /** Arquivo anexado (0.29.0): metadados; caminho em attachment_path. */
+  file_name: string | null;
+  file_mime_type: string | null;
+  file_size: number | null;
   created_at: string;
 }
