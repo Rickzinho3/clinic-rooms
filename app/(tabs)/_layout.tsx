@@ -179,7 +179,7 @@ function Dock({
   return (
     <>
       {/* Véu atrás da dock expandida; tocar fora morfa de volta. */}
-      {/* <Animated.View
+      <Animated.View
         pointerEvents={modulesOpen ? "auto" : "none"}
         style={[
           scrimStyle,
@@ -189,8 +189,8 @@ function Dock({
             bottom: -Math.max(insets.bottom, 12),
             width: windowWidth,
             height: windowHeight,
-            backgroundColor:
-              scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(23,37,31,0.28)",
+            // backgroundColor:
+              // scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(23,37,31,0.28)",
           },
         ]}
       >
@@ -200,7 +200,7 @@ function Dock({
           onPress={() => setModulesOpen(false)}
           style={{ flex: 1 }}
         />
-      </Animated.View> */}
+      </Animated.View>
 
       <View
         pointerEvents="box-none"
