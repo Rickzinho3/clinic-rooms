@@ -123,7 +123,7 @@ export function NewProfessionalForm() {
           )}
         />
 
-        <Text className="mb-1.5 mt-4 text-xs font-medium text-muted">Papel</Text>
+        <Text className="mb-1.5 mt-4 px-1 text-sm font-medium text-foreground">Papel</Text>
         <Select
           value={role}
           onValueChange={(value) => setRole(value as UserRole)}
@@ -142,6 +142,7 @@ export function NewProfessionalForm() {
           value={password}
           onChangeText={setPassword}
           placeholder="Combinada com a profissional"
+          className="mt-4"
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -160,11 +161,11 @@ export function NewProfessionalForm() {
         </Text>
       </FormSection>
 
-      <InfoCard icon="lock">
+      {/* <InfoCard icon="lock">
         O cadastro passa pelo servidor do Supabase, que confere seu papel de
         administração antes de criar a conta. Nenhuma chave secreta fica no
         celular.
-      </InfoCard>
+      </InfoCard> */}
 
       <FormError message={formError} />
 

@@ -123,10 +123,10 @@ export function ProfileForm({
         gradientName={isDeveloper}
         role={`${roleLabel(profile.role)} · ${profile.status === "ativo" ? "Ativa" : "Inativa"}`}
       />
-      <Text className="px-1 text-center text-xs leading-4 text-muted">
+      {/* <Text className="px-1 text-center text-xs leading-4 text-muted">
         O e-mail é a identidade da conta e não muda por aqui. Senha esquecida
         se resolve no &ldquo;Esqueci minha senha&rdquo; do login.
-      </Text>
+      </Text> */}
 
       <FormSection title="Dados do perfil">
         <Input
