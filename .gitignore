@@ -20,9 +20,3 @@ ios/
 *.log
 .vscode/
 .idea/
-
-# ícones PNG derivados, gerados localmente de assets/logo-bold.svg
-# (o app.json usa logo-light.png/logo-bold.png, já commitados)
-assets/icon.png
-assets/adaptive-icon.png
-assets/favicon.png
