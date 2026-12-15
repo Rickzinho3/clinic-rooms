@@ -51,7 +51,7 @@ export type MessageBubbleAlign = "start" | "end";
 /** Where a bubble falls in a run of bubbles from one side. */
 export type MessageBubblePosition = "single" | "first" | "middle" | "last";
 
-const ROUND = 18;
+const ROUND = 28;
 const TIGHT = 6;
 
 /**

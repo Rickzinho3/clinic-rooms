@@ -2530,8 +2530,8 @@ function TypingBubble({
         marginTop: 10,
         minWidth: 64,
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        borderRadius: 8,
+        paddingVertical: 14,
+        borderRadius: 20,
         borderTopLeftRadius: 2,
         backgroundColor: wa.other,
         shadowColor: "#000000",
@@ -2547,7 +2547,7 @@ function TypingBubble({
           style={{
             fontSize: 12.5,
             fontWeight: "700",
-            marginBottom: 3,
+            marginBottom: 10,
             color: wa.muted,
           }}
         >
@@ -2559,7 +2559,7 @@ function TypingBubble({
           ))}
         </Text>
       ) : null}
-      <Loader variant="dots" size={30} color={wa.muted} label={label} />
+      <Loader variant="dots" size={24} color={wa.muted} label={label} />
     </Animated.View>
   );
 }
@@ -2777,13 +2777,13 @@ function ChatMessageRow({
                   alignSelf: mine ? "flex-end" : "flex-start",
                   width: fixedBubbleWidth ? "100%" : undefined,
                   maxWidth: maxBubbleWidth,
-                  minWidth: 76,
+                  minWidth: 120,
                   backgroundColor: mine ? wa.mine : wa.other,
-                  borderRadius: 8,
+                  borderRadius: 20,
                   // Cantinho do primeiro balão da sequência, no lado
                   // de quem enviou, como a "caudinha" do WhatsApp.
-                  borderTopRightRadius: mine && firstInRun ? 2 : 8,
-                  borderTopLeftRadius: !mine && firstInRun ? 2 : 8,
+                  borderTopRightRadius: mine && firstInRun ? 2 : 20,
+                  borderTopLeftRadius: !mine && firstInRun ? 2 : 20,
                   paddingHorizontal: bookingCard ? 6 : hasPhoto ? 4 : 10,
                   paddingVertical: bookingCard || hasPhoto ? 6 : 7,
                   opacity: deleted ? 0.85 : 1,
