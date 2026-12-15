@@ -1,5 +1,5 @@
 /**
- * Configuração do app "Entre Salas".
+ * Configuração do app "Superar".
  *
  * A URL e a chave publishable do Supabase são valores PÚBLICOS de cliente:
  * elas identificam o projeto e toda a proteção real está nas políticas de
@@ -38,4 +38,4 @@ export const APP_NAME = "Superar";
 
 export const APP_TAGLINE = "Espaço terapêutico";
 
-export const APP_VERSION = "1.3.0";
+export const APP_VERSION = "1.3.1";

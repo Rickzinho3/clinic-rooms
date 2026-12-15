@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.1",
+    date: "2026-12-15",
+    items: [
+      "O app agora aparece como Superar na tela inicial do celular.",
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-12-15",
     items: [
