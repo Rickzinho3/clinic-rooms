@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { invalidateAgendaCache } from "../../hooks/use-agenda-data";
 import {
@@ -11,7 +11,7 @@ import {
   type AdminRoom,
   type AdminRoomType,
 } from "../../lib/admin";
-import { palette } from "../../lib/theme";
+import { useAppTheme } from "../../lib/theme-provider";
 import { Chip, RoomDot } from "../agenda-ui";
 import { Button } from "../button";
 import { Checkbox } from "../checkbox";
@@ -49,8 +49,7 @@ export function RoomForm({
 }) {
   const router = useRouter();
   const focusedRef = useFocusedRef();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const isEdit = Boolean(room);
 
   const [name, setName] = useState(room?.name ?? "");

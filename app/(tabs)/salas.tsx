@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import {
   BlockRow,
@@ -37,13 +37,12 @@ import {
   formatTime,
   todayKey,
 } from "../../src/lib/dates";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 
 /** Salas: lista real com disponibilidade de agora, detalhe do dia e atalho de administração. */
 export default function Salas() {
   const router = useRouter();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const { profile } = useAuth();
   const isAdmin = isAdminProfile(profile);
   const [selectedRoom, setSelectedRoom] = useState<RoomWithTypes | null>(null);
@@ -327,8 +326,7 @@ export default function Salas() {
 }
 
 function StatusPill({ status }: { status: RoomNowStatus }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const icon =
     status.kind === "livre"
       ? "door_open"

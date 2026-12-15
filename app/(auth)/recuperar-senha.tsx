@@ -1,6 +1,6 @@
 import { Link } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "../../src/components/button";
@@ -8,12 +8,12 @@ import { Input } from "../../src/components/input";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { Divider } from "../../src/components/divider/Divider";
 
 export default function RecuperarSenha() {
   const { requestPasswordReset } = useAuth();
-  const colors = palette[useColorScheme() === "dark" ? "dark" : "light"];
+  const { colors } = useAppTheme();
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);

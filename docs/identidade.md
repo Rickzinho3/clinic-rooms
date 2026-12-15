@@ -37,47 +37,58 @@ a BootScreen mantém o rodapé em duas linhas centralizadas —
 
 ## Paleta
 
-Verde-petróleo acolhedor (confiança, calma de clínica sem frieza), terracota
-(calor humano, usado com parcimônia) e fundo areia (papel, não branco de
-hospital). Tokens em `src/styles/theme.css` (Uniwind) espelhados em
-`src/lib/theme.ts` (JS).
+Branco + verde da marca **Superar Espaço Terapêutico** (cartão da
+clínica): fundo branco, verde-azulado como primária e menta clara
+como acento. O verde da foto fica em torno de `#31917B`; a primária
+usa `#2B7F6B`, um passo mais fundo do mesmo tom para texto branco e
+links passarem contraste AA sobre branco. Tokens em
+`src/styles/theme.css` (Uniwind) espelhados em `src/lib/theme.ts`
+(JS), com a escolha da usuária aplicada em runtime pelo
+`AppThemeProvider` (`src/lib/theme-provider.tsx`).
 
 ### Claro
 
 | Token | Valor | Uso |
 |---|---|---|
-| `background` | `#FAF6F0` | fundo areia |
-| `surface` | `#FFFDF9` | cartões |
-| `surface-muted` | `#F1E9DD` | fundos secundários, chips |
-| `foreground` | `#1C2A26` | texto principal |
-| `muted` | `#54665F` | texto secundário |
-| `primary` | `#0E7C6B` | ações, links, aba ativa |
+| `background` | `#FFFFFF` | fundo branco |
+| `surface` | `#FFFFFF` | cartões |
+| `surface-muted` | `#EDF5F1` | fundos secundários, chips |
+| `foreground` | `#17251F` | texto principal |
+| `muted` | `#52665D` | texto secundário |
+| `primary` | `#2B7F6B` | ações, links, aba ativa |
 | `on-primary` | `#FFFFFF` | texto sobre a primária |
-| `primary-soft` | `#DCEFE9` | fundos de destaque suaves |
-| `accent` | `#D96C4A` | terracota decorativo / marca |
-| `accent-strong` | `#A8431F` | terracota quando é texto (contraste AA) |
+| `primary-soft` | `#DDF1E9` | fundos de destaque suaves |
+| `accent` | `#7AC7AD` | menta da marca, destaque |
+| `accent-strong` | `#24765F` | menta quando é texto (contraste AA) |
 | `destructive` | `#B3261E` | erros, cancelar |
 
 ### Escuro
 
 | Token | Valor | Uso |
 |---|---|---|
-| `background` | `#101613` | fundo |
-| `surface` | `#1A211E` | cartões |
-| `surface-muted` | `#232C28` | fundos secundários, chips |
-| `foreground` | `#EEF3F0` | texto principal |
-| `muted` | `#A7B8B1` | texto secundário |
-| `primary` | `#3EC6AE` | ações, links, aba ativa |
-| `on-primary` | `#05231C` | texto sobre a primária |
-| `primary-soft` | `#17332C` | fundos de destaque suaves |
-| `accent` | `#F08A63` | terracota |
-| `accent-strong` | `#F5A583` | terracota em texto |
+| `background` | `#0B1713` | fundo escuro esverdeado |
+| `surface` | `#13211C` | cartões |
+| `surface-muted` | `#1B2C25` | fundos secundários, chips |
+| `foreground` | `#EEF6F2` | texto principal |
+| `muted` | `#A9BDB3` | texto secundário |
+| `primary` | `#63C7A8` | ações, links, aba ativa |
+| `on-primary` | `#06231B` | texto sobre a primária |
+| `primary-soft` | `#173A30` | fundos de destaque suaves |
+| `accent` | `#8ED8BE` | menta da marca |
+| `accent-strong` | `#A9E8D2` | menta em texto |
 | `destructive` | `#F28B82` | erros, cancelar |
 
-O tema segue o sistema (claro/escuro automático). Texto principal e
-secundário, primária sobre fundo e branco sobre primária atendem contraste
-AA nos dois temas; a terracota pura (`accent`) é decorativa — para texto,
-use `accent-strong`.
+### Personalização (0.33.0)
+
+Em **Configurações → Personalização**, cada pessoa escolhe o tema
+(Claro / Escuro / Sistema, padrão Sistema) e a cor primária: Verde
+(marca Superar, padrão), Azul, Roxo, Laranja, Rosa ou Ciano — cada
+uma com variantes claro/escuro de `primary`, `on-primary` e
+`primary-soft` em contraste AA. A escolha vale na hora, fica guardada
+neste aparelho (AsyncStorage) e alimenta ao mesmo tempo os tokens JS
+e as variáveis CSS do Uniwind. O acento menta, as cores das salas, os
+verdes das bolhas do chat e o gradiente do desenvolvedor não mudam.
+BootScreen e splash continuam brancas com a logo preta.
 
 ## Tipografia
 

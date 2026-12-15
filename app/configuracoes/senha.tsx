@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { BootScreen } from "../../src/components/BootScreen";
 import { Button } from "../../src/components/button";
@@ -11,7 +11,7 @@ import { toast } from "../../src/components/toast";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
 import { supabase } from "../../src/lib/supabase";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 
 /** Configurações → Senha (formulário movido do antigo Perfil). */
 export default function Senha() {
@@ -34,8 +34,7 @@ export default function Senha() {
 
 function PasswordForm() {
   const router = useRouter();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [showPassword, setShowPassword] = useState(false);

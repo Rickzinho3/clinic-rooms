@@ -1,4 +1,3 @@
-import { useColorScheme } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { LOGO_BOLD_PATH, LOGO_LIGHT_PATH } from "./logo-paths";
@@ -11,7 +10,7 @@ type LogoProps = {
    * contorno perderia leitura.
    */
   variant?: "light" | "bold";
-  /** Força a cor do desenho; sem isso, segue o tema (preto/branco). */
+  /** Cor do desenho; quem chama passa a do tema. Sem isso, preto. */
   color?: string;
 };
 
@@ -23,8 +22,7 @@ type LogoProps = {
  * dela é sempre branco.
  */
 export function Logo({ size = 56, variant = "light", color }: LogoProps) {
-  const scheme = useColorScheme();
-  const fill = color ?? (scheme === "dark" ? "#ffffff" : "#0a0a0a");
+  const fill = color ?? "#0a0a0a";
 
   return (
     <Svg

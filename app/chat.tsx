@@ -26,7 +26,6 @@ import {
   type ScrollViewInstance,
   Text,
   type TextInputInstance,
-  useColorScheme,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -133,7 +132,7 @@ import {
   todayKey,
   type DayKey,
 } from "../src/lib/dates";
-import { palette } from "../src/lib/theme";
+import { useAppTheme } from "../src/lib/theme-provider";
 import { roleLabel } from "../src/lib/types";
 
 /**
@@ -370,8 +369,7 @@ interface ListEntry {
 export default function Chat() {
   const router = useRouter();
   const { loading, session, profile } = useAuth();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
 
   const [people, setPeople] = useState<ChatPerson[]>([]);
@@ -3203,8 +3201,7 @@ function Ticks({
   mutedColor: string;
   size?: number;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   if (state === "none") return null;
   return (
     <MaterialSymbol
@@ -3362,8 +3359,7 @@ function ConversationListRow({
   onPress: () => void;
   onAvatarPress: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
   const unread = entry.summary?.unreadCount ?? 0;
   const last = entry.summary?.lastMessage;
@@ -3579,7 +3575,7 @@ function pageEntering(direction: "forward" | "back", reducedMotion: boolean) {
 
 /** Pílula central de não lidas ao abrir, como na foto do WhatsApp. */
 function UnreadPill({ count }: { count: number }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const { scheme } = useAppTheme();
   const wa = WA[scheme];
   return (
     <View
@@ -3675,7 +3671,7 @@ function BubbleTail({ mine, color }: { mine: boolean; color: string }) {
 
 /** Pílula central de data entre dias diferentes na conversa. */
 function DateSeparator({ day }: { day: DayKey }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const { scheme } = useAppTheme();
   const wa = WA[scheme];
   return (
     <View
@@ -3817,7 +3813,7 @@ function TypingBubble({
   reducedMotion: boolean;
 }) {
   const names = users.map((user) => user.name);
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const { scheme } = useAppTheme();
   const wa = WA[scheme];
   const label =
     names.length === 1
@@ -3949,8 +3945,7 @@ function ChatMessageRow({
   onOpenFile: () => void;
   onDownloadFile: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
   const { width: windowWidth } = useWindowDimensions();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -4638,8 +4633,7 @@ function BookingCardView({
   confirm?: boolean;
   width?: number;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
   const day = formatDayLong(dayKeyOf(new Date(card.startsAt)));
   const time = formatTimeRange(card.startsAt, card.endsAt);
@@ -4784,8 +4778,7 @@ function ChatPhoto({
   onPress: (url: string) => void;
   onLongPress: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);

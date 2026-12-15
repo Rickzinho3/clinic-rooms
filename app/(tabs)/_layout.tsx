@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   Pressable,
   Text,
-  useColorScheme,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -27,7 +26,7 @@ import { useUnreadChat } from "../../src/hooks/use-unread-chat";
 import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { isAdminRole } from "../../src/lib/types";
 
 /**
@@ -98,8 +97,7 @@ function Dock({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const reduceMotion = useReducedMotionPreference();
 
   // Progresso do morph: 0 = pílula, 1 = dock expandida com os módulos.
@@ -192,7 +190,7 @@ function Dock({
             width: windowWidth,
             height: windowHeight,
             backgroundColor:
-              scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(28,42,38,0.28)",
+              scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(23,37,31,0.28)",
           },
         ]}
       >
@@ -498,8 +496,7 @@ export default function TabsLayout() {
   const { loading, session, profile } = useAuth();
   const unreadCount = useUnreadNotifications();
   const chatUnreadCount = useUnreadChat();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
   if (loading) return <BootScreen />;

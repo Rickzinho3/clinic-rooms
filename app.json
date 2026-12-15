@@ -2,7 +2,7 @@
   "expo": {
     "name": "Entre Salas",
     "slug": "entre-salas",
-    "version": "0.32.0",
+    "version": "0.33.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -14,8 +14,8 @@
     "android": {
       "package": "br.com.entresalas.app",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/logo-bold.png",
-        "monochromeImage": "./assets/logo-bold.png",
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       },
       "predictiveBackGestureEnabled": false,

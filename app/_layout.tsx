@@ -10,7 +10,7 @@ import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { useColorScheme, View } from "react-native";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
   SafeAreaProvider,
@@ -20,7 +20,7 @@ import {
 import { BootScreen } from "../src/components/BootScreen";
 import { Toaster } from "../src/components/toast";
 import { AuthProvider } from "../src/lib/auth";
-import { palette } from "../src/lib/theme";
+import { AppThemeProvider, useAppTheme } from "../src/lib/theme-provider";
 
 // NÃO chamar preventAutoHideAsync: no Expo Go a splash pode ficar presa
 // cobrindo o app inteiro (tela verde integral) mesmo com o JS rodando
@@ -42,9 +42,8 @@ function ToastsComSafeArea() {
   );
 }
 
-export default function RootLayout() {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+function RootContent() {
+  const { colors, scheme } = useAppTheme();
   const [fontsLoaded, fontError] = useFonts({
     MaterialSymbolsRounded_400Regular,
     MaterialSymbolsRounded_400Regular_Filled,
@@ -107,5 +106,13 @@ export default function RootLayout() {
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <AppThemeProvider>
+      <RootContent />
+    </AppThemeProvider>
   );
 }

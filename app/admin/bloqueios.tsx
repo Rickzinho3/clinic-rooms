@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { AdminGate, ConfirmSheet } from "../../src/components/admin/admin-ui";
 import { ErrorCard, RoomDot, SkeletonCards } from "../../src/components/agenda-ui";
@@ -22,7 +22,7 @@ import {
   formatTime,
   todayKey,
 } from "../../src/lib/dates";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 
 /**
  * Administração → Bloqueios (fase 6): atuais e futuros por sala, criar e
@@ -51,8 +51,7 @@ function blockPeriodLabel(block: AdminBlock): string {
 
 function AdminBloqueiosContent() {
   const router = useRouter();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
   const [removing, setRemoving] = useState<AdminBlock | null>(null);
   const [busy, setBusy] = useState(false);

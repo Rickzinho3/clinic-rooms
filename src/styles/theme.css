@@ -1,45 +1,47 @@
 /* Entre Salas — tokens da identidade (docs/identidade.md).
-   Primária verde-petróleo #0E7C6B, acento terracota #D96C4A,
-   fundo areia #FAF6F0 (claro) / #101613 (escuro). */
+   Branco + verde da marca Superar Espaço Terapêutico; primária
+   padrão #2B7F6B. A Personalização troca tema e primária em runtime
+   via Uniwind.setTheme/updateCSSVariables (src/lib/theme-provider.tsx);
+   estes são os valores-base, espelhados em src/lib/theme.ts. */
 @layer theme {
   :root {
     @variant light {
-      --color-background: #faf6f0;
-      --color-surface: #fffdf9;
-      --color-surface-muted: #f1e9dd;
-      --color-foreground: #1c2a26;
-      --color-muted: #54665f;
-      --color-border: rgb(28 42 38 / 0.1);
-      --color-border-strong: rgb(28 42 38 / 0.22);
-      --color-primary: #0e7c6b;
+      --color-background: #ffffff;
+      --color-surface: #ffffff;
+      --color-surface-muted: #edf5f1;
+      --color-foreground: #17251f;
+      --color-muted: #52665d;
+      --color-border: rgb(23 37 31 / 0.1);
+      --color-border-strong: rgb(23 37 31 / 0.22);
+      --color-primary: #2b7f6b;
       --color-on-primary: #ffffff;
-      --color-primary-soft: #dcefe9;
-      --color-accent: #d96c4a;
-      --color-accent-strong: #a8431f;
-      --color-on-accent: #ffffff;
+      --color-primary-soft: #ddf1e9;
+      --color-accent: #7ac7ad;
+      --color-accent-strong: #24765f;
+      --color-on-accent: #0b2a20;
       --color-destructive: #b3261e;
-      --color-success: #0e7c6b;
+      --color-success: #2b7f6b;
       --color-warning: #9a6206;
     }
   }
 
   :root {
     @variant dark {
-      --color-background: #101613;
-      --color-surface: #1a211e;
-      --color-surface-muted: #232c28;
-      --color-foreground: #eef3f0;
-      --color-muted: #a7b8b1;
-      --color-border: rgb(238 243 240 / 0.1);
-      --color-border-strong: rgb(238 243 240 / 0.24);
-      --color-primary: #3ec6ae;
-      --color-on-primary: #05231c;
-      --color-primary-soft: #17332c;
-      --color-accent: #f08a63;
-      --color-accent-strong: #f5a583;
-      --color-on-accent: #2b1206;
+      --color-background: #0b1713;
+      --color-surface: #13211c;
+      --color-surface-muted: #1b2c25;
+      --color-foreground: #eef6f2;
+      --color-muted: #a9bdb3;
+      --color-border: rgb(238 246 242 / 0.1);
+      --color-border-strong: rgb(238 246 242 / 0.24);
+      --color-primary: #63c7a8;
+      --color-on-primary: #06231b;
+      --color-primary-soft: #173a30;
+      --color-accent: #8ed8be;
+      --color-accent-strong: #a9e8d2;
+      --color-on-accent: #0b2a20;
       --color-destructive: #f28b82;
-      --color-success: #3ec6ae;
+      --color-success: #63c7a8;
       --color-warning: #f2c14e;
     }
   }

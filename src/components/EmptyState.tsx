@@ -1,6 +1,6 @@
-import { Text, useColorScheme, View } from "react-native";
+import { Text, View } from "react-native";
 
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
 
 /** Estado vazio honesto, no card do sistema agrupado. */
@@ -15,8 +15,7 @@ export function EmptyState({
   description: string;
   phase?: string;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   return (
     <View className="items-center rounded-[28px] border border-border bg-surface px-6 py-8">
       <View

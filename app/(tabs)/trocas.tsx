@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Text, useColorScheme, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { Button } from "../../src/components/button";
 import {
@@ -15,7 +15,7 @@ import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { Screen } from "../../src/components/Screen";
 import { useExchangesData } from "../../src/hooks/use-exchanges-data";
 import { useAuth } from "../../src/lib/auth";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { isAdminRole } from "../../src/lib/types";
 
 /**
@@ -28,8 +28,7 @@ import { isAdminRole } from "../../src/lib/types";
 export default function Trocas() {
   const router = useRouter();
   const { profile } = useAuth();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const { data, loading, refreshing, error, refresh, retry, reload } =
     useExchangesData();
   const [pendingAction, setPendingAction] =

@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Text, useColorScheme, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { Button } from "../src/components/button";
 import {
@@ -18,7 +18,7 @@ import {
   markNotificationRead,
   traduzErroTroca,
 } from "../src/lib/exchanges";
-import { palette } from "../src/lib/theme";
+import { useAppTheme } from "../src/lib/theme-provider";
 import type { AppNotification } from "../src/lib/types";
 
 /**
@@ -30,8 +30,7 @@ import type { AppNotification } from "../src/lib/types";
 export default function Avisos() {
   const router = useRouter();
   const { profile } = useAuth();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const { data, loading, refreshing, error, refresh, retry, reload } =
     useExchangesData();
   const [markingAll, setMarkingAll] = useState(false);

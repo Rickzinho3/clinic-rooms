@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { invalidateAgendaCache } from "../hooks/use-agenda-data";
 import type { BookingDetailed } from "../lib/agenda-data";
@@ -16,7 +16,7 @@ import {
   formatDuration,
   formatTime,
 } from "../lib/dates";
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import { isAdminRole } from "../lib/types";
 import {
   BottomSheet,
@@ -63,8 +63,7 @@ export function BookingDetailSheet({
 }) {
   const router = useRouter();
   const { profile } = useAuth();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
 
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [scope, setScope] = useState<CancelScope>("esta");

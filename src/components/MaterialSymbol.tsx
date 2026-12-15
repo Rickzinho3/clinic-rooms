@@ -86,6 +86,9 @@ export const MATERIAL_SYMBOL_NAMES = [
   "slideshow",
   "more_vert",
   "delete_sweep",
+  "light_mode",
+  "dark_mode",
+  "contrast",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

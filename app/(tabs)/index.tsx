@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import {
   BookingRow,
@@ -19,7 +19,7 @@ import type { BookingDetailed } from "../../src/lib/agenda-data";
 import { bookingsOnDay, roomStatusNow } from "../../src/lib/availability";
 import { useAuth } from "../../src/lib/auth";
 import { addDays, dayRangeUtc, formatDayLong, todayKey } from "../../src/lib/dates";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 
 /**
  * Início (fases 3–4): ocupação de agora, próximas reservas e nova
@@ -29,8 +29,7 @@ import { palette } from "../../src/lib/theme";
 export default function Dashboard() {
   const { profile, session } = useAuth();
   const router = useRouter();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const [selectedBooking, setSelectedBooking] =
     useState<BookingDetailed | null>(null);
 
@@ -242,8 +241,7 @@ function Shortcut({
   description: string;
   onPress: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   return (
     <Pressable
       accessibilityRole="button"

@@ -5,10 +5,10 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Image, type ImageSourcePropType } from "react-native";
 
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import { GradientName } from "./GradientName";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
@@ -104,8 +104,7 @@ export function GroupedRow({
   accessibilityLabel,
   divider = false,
 }: GroupedRowProps) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const iconColor = destructive ? colors.destructive : colors.muted;
 
   const content = (
@@ -183,8 +182,7 @@ export function UserCard({
   /** Quando presente, o card inteiro vira o botão de editar o perfil. */
   onPress?: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const content = (
     <View className="flex-row items-center gap-4 rounded-[28px] border border-border bg-surface px-5 py-5">
       <ProfileAvatar name={name} avatarPath={avatarPath} size={64} />

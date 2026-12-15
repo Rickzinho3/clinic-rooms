@@ -1,6 +1,6 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { BookingSummary, ExchangeSection } from "../../src/components/exchange-ui";
 import { Button } from "../../src/components/button";
@@ -26,7 +26,7 @@ import {
   traduzErroTroca,
   type ExchangeCandidatesData,
 } from "../../src/lib/exchanges";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { isAdminRole } from "../../src/lib/types";
 
 /**
@@ -57,8 +57,7 @@ export default function PedirTroca() {
   const router = useRouter();
   const { loading, session, profile, profileError } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
 
   const [data, setData] = useState<ExchangeCandidatesData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

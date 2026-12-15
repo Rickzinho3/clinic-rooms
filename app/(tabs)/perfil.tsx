@@ -17,7 +17,7 @@ import { roleLabel } from "../../src/lib/types";
 /**
  * Configurações (lapidação 0.8.0): card da usuária no topo e módulos
  * agrupados, cada um com sua página — Conta (senha; foto e nome no card acima), Aplicativo
- * (Armazenamento: mensagens locais do chat, 0.27.0), Administração
+ * (Personalização de tema/cor e Armazenamento), Administração
  * (só admin ativa, direto nas páginas existentes) e Sobre. Nenhum módulo
  * inventado: só o que o app realmente tem. A rota continua perfil.tsx
  * para não quebrar links.
@@ -93,6 +93,12 @@ export default function Configuracoes() {
       ) : null}
 
       <GroupedSection label="Aplicativo">
+        <GroupedRow
+          icon="palette"
+          label="Personalização"
+          chevron
+          onPress={() => router.push("/configuracoes/personalizacao")}
+        />
         <GroupedRow
           icon="storage"
           label="Armazenamento"

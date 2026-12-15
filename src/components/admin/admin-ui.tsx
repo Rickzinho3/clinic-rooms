@@ -1,10 +1,10 @@
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, type ReactNode } from "react";
-import { Text, useColorScheme, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { useAuth } from "../../lib/auth";
 import { isSupabaseConfigured } from "../../lib/config";
-import { palette } from "../../lib/theme";
+import { useAppTheme } from "../../lib/theme-provider";
 import { isAdminRole, type Profile } from "../../lib/types";
 import { BootScreen } from "../BootScreen";
 import {
@@ -133,8 +133,7 @@ export function ActivePill({
   active: boolean;
   feminine?: boolean;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const label = active
     ? feminine
       ? "Ativa"
@@ -198,8 +197,7 @@ export function SwitchRow({
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   return (
     <View className={`flex-row items-center gap-3 ${disabled ? "opacity-50" : ""}`}>
       <MaterialSymbol name={icon} size={22} color={colors.primary} />
@@ -225,8 +223,7 @@ export function InfoCard({
   icon?: MaterialSymbolName;
   children: ReactNode;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   return (
     <View className="flex-row items-start gap-2.5 rounded-[24px] bg-primary-soft p-4">
       <MaterialSymbol name={icon} size={20} color={colors.primary} />
@@ -237,8 +234,7 @@ export function InfoCard({
 
 /** Erro de formulário já traduzido, sem perder o preenchimento. */
 export function FormError({ message }: { message: string | null }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   if (!message) return null;
   return (
     <View

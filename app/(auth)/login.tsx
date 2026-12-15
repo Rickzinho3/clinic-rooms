@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,14 +15,14 @@ import { Input } from "../../src/components/input";
 import { Logo } from "../../src/components/Logo";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
-import { palette } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { useAuth } from "../../src/lib/auth";
 import { APP_NAME, APP_TAGLINE, isSupabaseConfigured } from "../../src/lib/config";
 import { Divider } from "../../src/components/divider/Divider";
 
 export default function Login() {
   const { session, signIn } = useAuth();
-  const colors = palette[useColorScheme() === "dark" ? "dark" : "light"];
+  const { colors } = useAppTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -63,7 +62,7 @@ export default function Login() {
           keyboardShouldPersistTaps="handled"
         >
           <View className="items-center">
-            <Logo size={92} />
+            <Logo size={92} color={colors.foreground} />
             <Text
               className="mt-4 text-3xl font-bold text-foreground"
               style={{ marginTop: 16, fontSize: 30, fontWeight: "700", color: colors.foreground }}

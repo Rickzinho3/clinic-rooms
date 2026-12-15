@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Image, Text, useColorScheme, View } from "react-native";
+import { Image, Text, View } from "react-native";
 
 import { initialsOf, signedAvatarUrl } from "../lib/avatar";
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import { MaterialSymbol } from "./MaterialSymbol";
 
 /**
@@ -22,8 +22,7 @@ export function ProfileAvatar({
   fallbackBackground?: string;
   fallbackForeground?: string;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const [loaded, setLoaded] = useState<{
     path: string;
     url: string | null;

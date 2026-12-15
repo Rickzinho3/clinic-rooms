@@ -1,4 +1,4 @@
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import type { BlockDetailed, BookingDetailed } from "../lib/agenda-data";
 import {
@@ -8,7 +8,7 @@ import {
   formatTime,
   formatTimeRange,
 } from "../lib/dates";
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import {
   BottomSheet,
   BottomSheetHeader,
@@ -33,12 +33,12 @@ export function Chip({ label, soft = true }: { label: string; soft?: boolean }) 
 
 /** Bolinha com a cor da sala vinda do banco; sem cor, usa a primária. */
 export function RoomDot({ color }: { color: string | null }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const { colors } = useAppTheme();
   const valid = color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
   return (
     <View
       className="h-3 w-3 rounded-full"
-      style={{ backgroundColor: valid ?? palette[scheme].primary }}
+      style={{ backgroundColor: valid ?? colors.primary }}
     />
   );
 }
@@ -58,8 +58,7 @@ export function BookingRow({
   divider?: boolean;
   onPress?: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const content = (
     <View
       className={`flex-row items-center gap-3 px-4 py-3 ${
@@ -124,8 +123,7 @@ export function BlockRow({
   divider?: boolean;
   onPress?: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const content = (
     <View
       className={`flex-row items-center gap-3 px-4 py-3 ${

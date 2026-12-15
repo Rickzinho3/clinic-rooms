@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { invalidateAgendaCache } from "../hooks/use-agenda-data";
 import type { BookingDetailed } from "../lib/agenda-data";
@@ -18,7 +18,7 @@ import {
   traduzErroTroca,
   type ExchangeDetailed,
 } from "../lib/exchanges";
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import type { AppNotification, ExchangeStatus } from "../lib/types";
 import {
   BottomSheet,
@@ -91,8 +91,7 @@ export function BookingSummary({
   booking: BookingDetailed | null;
   fallbackName?: string;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   return (
     <View className="flex-1 rounded-2xl bg-surface-muted p-3.5">
       <Text className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -167,8 +166,7 @@ export function ExchangeCard({
   compatSet: Set<string>;
   onAction: (pending: PendingExchangeAction) => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const meta = STATUS_META[exchange.status];
   const statusColor =
     exchange.status === "aceita"
@@ -313,8 +311,7 @@ export function NotificationRow({
   notification: AppNotification;
   onPress: (notification: AppNotification) => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const unread = notification.read_at === null;
   return (
     <Pressable
@@ -400,8 +397,7 @@ export function ExchangeConfirmSheet({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

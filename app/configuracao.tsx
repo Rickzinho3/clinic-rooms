@@ -3,17 +3,19 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Logo } from "../src/components/Logo";
 import { APP_NAME } from "../src/lib/config";
+import { useAppTheme } from "../src/lib/theme-provider";
 
 /**
  * Só aparece se nem o .env nem o fallback de src/lib/config.ts tiverem
  * URL/chave do Supabase. Explica o que falta em vez de quebrar.
  */
 export default function Configuracao() {
+  const { colors } = useAppTheme();
   return (
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]">
         <View className="items-center">
-          <Logo size={88} />
+          <Logo size={88} color={colors.foreground} />
           <Text className="mt-4 text-2xl font-bold text-foreground">{APP_NAME}</Text>
           <Text className="mt-1 text-sm text-muted">Falta configurar o Supabase</Text>
         </View>

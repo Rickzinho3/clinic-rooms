@@ -16,6 +16,7 @@ import {
   todayKey,
   type DayKey,
 } from "../../lib/dates";
+import { useAppTheme } from "../../lib/theme-provider";
 import type { Profile } from "../../lib/types";
 import { DayStrip, labelToMinutes, minutesToLabel, timeOptions } from "../booking-form";
 import { Button } from "../button";
@@ -49,6 +50,7 @@ export function BlockForm({
   currentUser: Profile;
 }) {
   const router = useRouter();
+  const { colors } = useAppTheme();
   const focusedRef = useFocusedRef();
   const today = todayKey();
 
@@ -187,7 +189,7 @@ export function BlockForm({
                   if (endDay < day) setEndDay(day);
                 }}
               />
-              <Text className="mt-4 text-md mx-auto capitalize text-white border border-border rounded-full px-2 py-0.5">
+              <Text className="mt-4 text-md mx-auto capitalize text-foreground border border-border rounded-full px-2 py-0.5">
                 {formatDayLong(startDay)}
                 {startDay === today ? " · hoje" : ""}
               </Text>
@@ -202,7 +204,7 @@ export function BlockForm({
                 minDay={startDay}
                 onChange={(day) => setEndDay(day < startDay ? startDay : day)}
               />
-              <Text className="mt-4 text-md mx-auto capitalize text-white border border-border rounded-full px-2 py-0.5">
+              <Text className="mt-4 text-md mx-auto capitalize text-foreground border border-border rounded-full px-2 py-0.5">
                 {formatDayLong(endDay)}
               </Text>
             </View>
@@ -237,7 +239,7 @@ export function BlockForm({
                 </View>
               </View>
             <Text
-              className="mt-4 text-center text-sm font-medium text-white border border-border rounded-full px-2 py-0.5"
+              className="mt-4 text-center text-sm font-medium text-foreground border border-border rounded-full px-2 py-0.5"
               style={{ fontVariant: ["tabular-nums"] }}
             >
               {formatDayMonth(startDay)} {minutesToLabel(startMin)} até{" "}
@@ -246,7 +248,7 @@ export function BlockForm({
             </View>
             {startDay === today && startsAt.getTime() < nowMs ? (
               <View className="flex-row items-center gap-2 my-4 text-center border border-destructive border-dashed rounded-2xl p-2">
-                <MaterialSymbol name="info" color='#F28B82'/>
+                <MaterialSymbol name="info" color={colors.destructive}/>
                 <Text className="text-xs leading-4 text-destructive">
                   Se o início for hoje, o bloqueio vale a partir de agora
                   até o fim escolhido.

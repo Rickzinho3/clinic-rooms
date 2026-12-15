@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import Animated, {
   FadeIn,
   FadeInLeft,
@@ -58,7 +58,8 @@ import {
   weekDays,
   type DayKey,
 } from "../../src/lib/dates";
-import { palette, type ThemeColors } from "../../src/lib/theme";
+import { type ThemeColors } from "../../src/lib/theme";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { Divider } from "../../src/components/divider/Divider";
 
 const ALL = "todas";
@@ -92,8 +93,7 @@ const MONTH_SHORT = [
 export default function Agenda() {
   const router = useRouter();
   const params = useLocalSearchParams<{ dia?: string }>();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
 
   // Padrão (0.11.0): abre na semana; o mês fica a um toque na data.
   const [view, setView] = useState<ViewMode>("semana");
@@ -782,8 +782,7 @@ function SectionHeader({
   /** Sem onNew, a seção não mostra o botão "+" (semana, 0.12.0). */
   onNew?: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   return (
     <View className="flex-row items-center justify-between">
       <Pressable
@@ -817,8 +816,7 @@ function SectionHeader({
 }
 
 // function NewButton({ onPress }: { onPress: () => void }) {
-//   const scheme = useColorScheme() === "dark" ? "dark" : "light";
-//   const colors = palette[scheme];
+//   const { colors } = useAppTheme();
 //   return (
 //     <Pressable
 //       accessibilityRole="button"
@@ -900,8 +898,7 @@ function DayList({
   onBookingPress: (booking: BookingDetailed) => void;
   onBlockPress: (block: BlockDetailed) => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const entries = dayEntries(bookings, blocks);
   if (entries.length === 0) {
     return (
@@ -1012,8 +1009,7 @@ function DayTimeline({
   onBookingPress: (booking: BookingDetailed) => void;
   onBlockPress: (block: BlockDetailed) => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const entries = dayEntries(bookings, blocks);
 
   if (entries.length === 0) {
@@ -1153,8 +1149,7 @@ function TimelineBookingCard({
   booking: BookingDetailed;
   onPress: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors, scheme } = useAppTheme();
   const color = roomColor(booking.roomColor, colors);
   return (
     <Pressable

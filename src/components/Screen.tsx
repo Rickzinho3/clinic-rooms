@@ -4,7 +4,6 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  useColorScheme,
   View,
 } from "react-native";
 import {
@@ -12,7 +11,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import { MaterialSymbol } from "./MaterialSymbol";
 import { Divider } from "./divider/Divider";
 
@@ -43,8 +42,7 @@ export function Screen({
   topRightAction?: ReactNode;
   children: ReactNode;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   // Dock flutuante: 64 de altura + distância da borda (safe area ou 12).
   // O respiro final soma isso a uma margem generosa para o último item

@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { useAgendaData, invalidateAgendaCache } from "../hooks/use-agenda-data";
 import type { AgendaData } from "../lib/agenda-data";
@@ -32,7 +32,7 @@ import {
   weekDays,
   type DayKey,
 } from "../lib/dates";
-import { palette } from "../lib/theme";
+import { useAppTheme } from "../lib/theme-provider";
 import {
   isAdminRole,
   type Booking,
@@ -132,8 +132,7 @@ export function BookingForm({
 }) {
   const router = useRouter();
   const { profile } = useAuth();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const isEdit = Boolean(booking);
   const isAdmin = isAdminRole(profile?.role);
   const today = todayKey();
@@ -958,8 +957,7 @@ export function DayStrip({
   onChange: (day: DayKey) => void;
   minDay?: DayKey;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const [weekStart, setWeekStart] = useState<DayKey>(() => startOfWeek(value));
   const today = todayKey();
 
@@ -1051,8 +1049,7 @@ function SeriesResultSheet({
   onGoToAgenda: () => void;
   onCancelEmpty: () => void;
 }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
+  const { colors } = useAppTheme();
   const noneCreated = result !== null && result.createdCount === 0;
   return (
     <BottomSheet
