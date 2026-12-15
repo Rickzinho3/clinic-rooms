@@ -23,6 +23,7 @@ import {
   type MaterialSymbolName,
 } from "../../src/components/MaterialSymbol";
 import { useReducedMotionPreference } from "../../src/hooks/use-reduced-motion";
+import { useUnreadChat } from "../../src/hooks/use-unread-chat";
 import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
 import { useAuth } from "../../src/lib/auth";
 import { isSupabaseConfigured } from "../../src/lib/config";
@@ -42,7 +43,8 @@ import { isAdminRole } from "../../src/lib/types";
  * expandido é medido, a altura da superfície segue com spring
  * (SPRING_MORPH dele) e o conteúdo é recortado (overflow hidden)
  * enquanto aparece. O "+" gira para "×" com o mesmo progresso.
- * O selo de avisos não lidos fica no ícone de Início (avisos na Home, 0.16.0).
+ * O selo de avisos não lidos fica no ícone de Início (avisos na Home, 0.16.0)
+ * e o de mensagens não lidas no card do módulo Chat (0.24.0).
  */
 const DOCK_HEIGHT = 64;
 /** Mesmo spring de morph do morphing-modal do BeUI Native. */
@@ -79,6 +81,7 @@ type DockProps = {
   navigateToTab: (routeKey: string) => void;
   isAdmin: boolean;
   unreadCount: number;
+  chatUnreadCount: number;
 };
 
 function Dock({
@@ -89,6 +92,7 @@ function Dock({
   navigateToTab,
   isAdmin,
   unreadCount,
+  chatUnreadCount,
 }: DockProps) {
   const [modulesOpen, setModulesOpen] = useState(false);
   const router = useRouter();
@@ -262,7 +266,15 @@ function Dock({
                     android_ripple={{ color: "transparent" }}
                     accessibilityRole="button"
                     className="flex flex-row gap-2"
-                    accessibilityLabel={`${item.label}. ${item.detail}`}
+                    accessibilityLabel={
+                      item.key === "chat" && chatUnreadCount > 0
+                        ? `${item.label}. ${item.detail}. ${chatUnreadCount} ${
+                            chatUnreadCount === 1
+                              ? "mensagem não lida"
+                              : "mensagens não lidas"
+                          }`
+                        : `${item.label}. ${item.detail}`
+                    }
                     onPress={() => openModule(item)}
                     style={({ pressed }) => ({
                       width: "48%",
@@ -293,6 +305,32 @@ function Dock({
                         filled
                       />
                     </View>
+                    {item.key === "chat" && chatUnreadCount > 0 ? (
+                      <View
+                        style={{
+                          position: "absolute",
+                          top: 10,
+                          right: 10,
+                          minWidth: 22,
+                          height: 22,
+                          paddingHorizontal: 6,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderRadius: 11,
+                          backgroundColor: "#00A884",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: "700",
+                            color: "#FFFFFF",
+                          }}
+                        >
+                          {chatUnreadCount > 99 ? "99+" : chatUnreadCount}
+                        </Text>
+                      </View>
+                    ) : null}
                     <Text
                       style={{
                         marginTop: 10,
@@ -459,6 +497,7 @@ function Dock({
 export default function TabsLayout() {
   const { loading, session, profile } = useAuth();
   const unreadCount = useUnreadNotifications();
+  const chatUnreadCount = useUnreadChat();
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
 
@@ -496,6 +535,7 @@ export default function TabsLayout() {
           navigateToTab={navigateToTab}
           isAdmin={isAdminRole(profile?.role) && profile?.status === "ativo"}
           unreadCount={unreadCount}
+          chatUnreadCount={chatUnreadCount}
         />
       )}
     >

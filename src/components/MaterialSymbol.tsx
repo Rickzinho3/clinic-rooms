@@ -67,6 +67,8 @@ export const MATERIAL_SYMBOL_NAMES = [
   "event_note",
   "content_copy",
   "reply",
+  "done",
+  "done_all",
   "photo_library",
   "photo_camera",
   "image",

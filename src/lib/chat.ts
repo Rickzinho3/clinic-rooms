@@ -618,3 +618,311 @@ export function subscribeChatMessages(
     void client.removeChannel(channel);
   };
 }
+
+/**
+ * Lista de conversas estilo WhatsApp (0.24.0), sem migration nova:
+ * tudo sai das tabelas que já existem (chat_conversations,
+ * chat_participants.last_read_at e chat_messages). São poucas
+ * consultas em paralelo — minhas participações, as conversas, os
+ * participantes delas e, por conversa, a última mensagem (limit 1)
+ * + a contagem de não lidas (head count). Com ~7 pessoas na clínica
+ * isso é barato; se a equipe crescer muito, o caminho é uma RPC de
+ * resumo no banco, não mais consultas no app.
+ */
+
+/** Última mensagem de uma conversa, para a prévia da lista. */
+export interface ChatLastMessage {
+  id: string;
+  sender_id: string;
+  senderName: string;
+  kind: ChatMessage["kind"];
+  body: string | null;
+  deleted_at: string | null;
+  attachment_path: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+/** Resumo de uma conversa existente minha, para a lista do chat. */
+export interface ChatConversationSummary {
+  conversationId: string;
+  kind: "equipe" | "direta";
+  /** A outra pessoa nas diretas; null na equipe. */
+  otherPersonId: string | null;
+  lastMessage: ChatLastMessage | null;
+  unreadCount: number;
+  /** userId -> last_read_at de todos os participantes (para os ticks). */
+  participantsReadAt: Record<string, string | null>;
+}
+
+interface MyParticipation {
+  conversation_id: string;
+  last_read_at: string | null;
+}
+
+async function fetchMyParticipations(
+  myId: string,
+): Promise<MyParticipation[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("chat_participants")
+    .select("conversation_id, last_read_at")
+    .eq("user_id", myId);
+  if (error) throw error;
+  return (data as MyParticipation[] | null) ?? [];
+}
+
+/**
+ * Não lidas de uma conversa: mensagens dos outros, não apagadas,
+ * depois do meu last_read_at. Sem last_read_at (nunca abri), contam
+ * todas as dos outros. Head count: nenhuma linha volta, só o total.
+ */
+async function countUnreadInConversation(
+  conversationId: string,
+  myId: string,
+  myLastReadAt: string | null,
+): Promise<number> {
+  const client = requireSupabase();
+  let query = client
+    .from("chat_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("conversation_id", conversationId)
+    .neq("sender_id", myId)
+    .is("deleted_at", null);
+  if (myLastReadAt) query = query.gt("created_at", myLastReadAt);
+  const { count, error } = await query;
+  if (error) throw error;
+  return count ?? 0;
+}
+
+export async function fetchChatConversationList(
+  myId: string,
+): Promise<ChatConversationSummary[]> {
+  const client = requireSupabase();
+  const mine = await fetchMyParticipations(myId);
+  if (mine.length === 0) return [];
+  const conversationIds = mine.map((p) => p.conversation_id);
+  const myReadAt = new Map(mine.map((p) => [p.conversation_id, p.last_read_at]));
+
+  const [conversationsResult, participantsResult] = await Promise.all([
+    client
+      .from("chat_conversations")
+      .select("id, kind")
+      .in("id", conversationIds),
+    client
+      .from("chat_participants")
+      .select("conversation_id, user_id, last_read_at")
+      .in("conversation_id", conversationIds),
+  ]);
+  if (conversationsResult.error) throw conversationsResult.error;
+  if (participantsResult.error) throw participantsResult.error;
+
+  const participantsByConversation = new Map<
+    string,
+    Record<string, string | null>
+  >();
+  for (const row of (participantsResult.data as
+    | { conversation_id: string; user_id: string; last_read_at: string | null }[]
+    | null) ?? []) {
+    const map = participantsByConversation.get(row.conversation_id) ?? {};
+    map[row.user_id] = row.last_read_at;
+    participantsByConversation.set(row.conversation_id, map);
+  }
+
+  const conversations =
+    (conversationsResult.data as
+      | { id: string; kind: "equipe" | "direta" }[]
+      | null) ?? [];
+
+  return Promise.all(
+    conversations.map(async (conversation) => {
+      const [lastResult, unreadCount] = await Promise.all([
+        client
+          .from("chat_messages")
+          .select(
+            "id, sender_id, kind, body, deleted_at, attachment_path, payload, created_at, " +
+              "sender:profiles!chat_messages_sender_id_fkey(display_name)",
+          )
+          .eq("conversation_id", conversation.id)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        countUnreadInConversation(
+          conversation.id,
+          myId,
+          myReadAt.get(conversation.id) ?? null,
+        ),
+      ]);
+      if (lastResult.error) throw lastResult.error;
+      const lastRow = lastResult.data as
+        | (Omit<ChatLastMessage, "senderName"> & {
+            sender: { display_name: string } | null;
+          })
+        | null;
+      const participantsReadAt =
+        participantsByConversation.get(conversation.id) ?? {};
+      const otherPersonId =
+        conversation.kind === "direta"
+          ? (Object.keys(participantsReadAt).find((id) => id !== myId) ??
+            null)
+          : null;
+      return {
+        conversationId: conversation.id,
+        kind: conversation.kind,
+        otherPersonId,
+        lastMessage: lastRow
+          ? {
+              id: lastRow.id,
+              sender_id: lastRow.sender_id,
+              senderName: lastRow.sender?.display_name ?? "Profissional",
+              kind: lastRow.kind,
+              body: lastRow.body,
+              deleted_at: lastRow.deleted_at ?? null,
+              attachment_path: lastRow.attachment_path ?? null,
+              payload: lastRow.payload ?? {},
+              created_at: lastRow.created_at,
+            }
+          : null,
+        unreadCount,
+        participantsReadAt,
+      };
+    }),
+  );
+}
+
+/**
+ * Total de mensagens não lidas em todas as minhas conversas, para o
+ * selo da dock. Mesma lógica da lista, sem trazer prévias.
+ */
+export async function countUnreadChatMessages(
+  myId: string,
+): Promise<number> {
+  const mine = await fetchMyParticipations(myId);
+  const counts = await Promise.all(
+    mine.map((p) =>
+      countUnreadInConversation(p.conversation_id, myId, p.last_read_at),
+    ),
+  );
+  return counts.reduce((total, count) => total + count, 0);
+}
+
+/** last_read_at de todos os participantes de uma conversa (ticks). */
+export async function fetchChatParticipantsReadAt(
+  conversationId: string,
+): Promise<Record<string, string | null>> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("chat_participants")
+    .select("user_id, last_read_at")
+    .eq("conversation_id", conversationId);
+  if (error) throw error;
+  const map: Record<string, string | null> = {};
+  for (const row of (data as
+    | { user_id: string; last_read_at: string | null }[]
+    | null) ?? []) {
+    map[row.user_id] = row.last_read_at;
+  }
+  return map;
+}
+
+/**
+ * true quando TODOS os outros participantes já leram até `createdAt`
+ * (tick azul). Sem nenhum outro participante, false: ninguém leu.
+ */
+export function isReadByAllOthers(
+  participantsReadAt: Record<string, string | null>,
+  myId: string,
+  createdAt: string,
+): boolean {
+  const others = Object.entries(participantsReadAt).filter(
+    ([userId]) => userId !== myId,
+  );
+  if (others.length === 0) return false;
+  const created = new Date(createdAt).getTime();
+  return others.every(
+    ([, readAt]) => readAt !== null && new Date(readAt).getTime() >= created,
+  );
+}
+
+/**
+ * Assina o que muda a lista de conversas: mensagens novas/alteradas
+ * (a RLS só entrega as das minhas conversas) e o meu próprio
+ * last_read_at. Quem chama recarrega os resumos com debounce.
+ *
+ * Nota honesta: hoje a publicação supabase_realtime só tem
+ * chat_messages (migration 20261214113000 tirou chat_conversations e
+ * chat_participants nunca entrou), então o UPDATE de participantes
+ * só passa a chegar ao vivo se a tabela for adicionada à publicação
+ * um dia. Até lá, a lista recarrega ao voltar da conversa e o selo
+ * recarrega ao focar — a assinatura fica pronta e inofensiva.
+ */
+export function subscribeChatList(
+  myId: string,
+  onChange: () => void,
+): () => void {
+  const client = requireSupabase();
+  subscriptionSeq += 1;
+  const channel = client
+    .channel(`chat-lista-${subscriptionSeq}`)
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "chat_messages" },
+      () => onChange(),
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "chat_messages" },
+      () => onChange(),
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "UPDATE",
+        schema: "public",
+        table: "chat_participants",
+        filter: `user_id=eq.${myId}`,
+      },
+      () => onChange(),
+    )
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+/**
+ * Assina o last_read_at dos participantes da conversa aberta, para o
+ * tick azul chegar sem reabrir. Mesma nota da publicação acima: sem
+ * chat_participants no supabase_realtime, quem chama também refaz a
+ * consulta de tempos em tempos enquanto a conversa está aberta.
+ */
+export function subscribeChatParticipantsRead(
+  conversationId: string,
+  onChange: (userId: string, lastReadAt: string | null) => void,
+): () => void {
+  const client = requireSupabase();
+  subscriptionSeq += 1;
+  const channel = client
+    .channel(`chat-leitura-${conversationId}-${subscriptionSeq}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "UPDATE",
+        schema: "public",
+        table: "chat_participants",
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        const row = payload.new as {
+          user_id?: string;
+          last_read_at?: string | null;
+        };
+        if (row.user_id) onChange(row.user_id, row.last_read_at ?? null);
+      },
+    )
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

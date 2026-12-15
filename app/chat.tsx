@@ -1,91 +1,193 @@
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  BackHandler,
   Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   type ScrollViewInstance,
   Text,
   useColorScheme,
+  useWindowDimensions,
   View,
   type ViewInstance,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { BootScreen } from "../src/components/BootScreen";
 import { Button } from "../src/components/button";
 import { EmptyState } from "../src/components/EmptyState";
-import { MaterialSymbol } from "../src/components/MaterialSymbol";
+import { Loader } from "../src/components/loader";
 import {
-  Message,
-  MessageAvatar,
-  MessageContent,
-  MessageFooter,
-  MessageGroup,
-  MessageHeader,
-} from "../src/components/message";
+  MaterialSymbol,
+  type MaterialSymbolName,
+} from "../src/components/MaterialSymbol";
 import { Menu, MenuContent, MenuItem } from "../src/components/menu";
-import {
-  MessageBubble,
-  MessageBubbleText,
-} from "../src/components/message-bubble";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { PromptInput } from "../src/components/prompt-input";
 import { toast } from "../src/components/toast";
 import { useAuth } from "../src/lib/auth";
 import {
   CHAT_PHOTO_MAX_BYTES,
+  bookingCardFromMessage,
+  bookingCardText,
   deleteChatMessage,
   ensureDirectChat,
   ensureTeamChat,
+  fetchChatConversationList,
   fetchChatMessage,
   fetchChatMessages,
+  fetchChatParticipantsReadAt,
   fetchChatPeople,
-  bookingCardFromMessage,
-  bookingCardText,
   fetchMyNextBooking,
+  isReadByAllOthers,
   markChatRead,
   quotedFromMessage,
   removeChatPhoto,
   sendChatBookingCard,
   sendChatMessage,
   signedChatPhotoUrl,
+  subscribeChatList,
   subscribeChatMessages,
+  subscribeChatParticipantsRead,
   traduzErroChat,
   uploadChatPhoto,
   type ChatBookingCard,
+  type ChatConversationSummary,
   type ChatMessageDetailed,
   type ChatPerson,
 } from "../src/lib/chat";
 import { isSupabaseConfigured } from "../src/lib/config";
 import {
+  dayKeyOf,
+  formatDayFull,
   formatDayLong,
   formatDayMonth,
   formatTime,
   formatTimeRange,
+  formatWeekdayLong,
+  formatWeekdayShort,
   todayKey,
-  dayKeyOf,
+  type DayKey,
 } from "../src/lib/dates";
 import { palette } from "../src/lib/theme";
+import { roleLabel } from "../src/lib/types";
 
 /**
- * Chat da equipe (0.11.0): conversa da equipe + conversas diretas com
- * cada profissional, em tempo real (Supabase Realtime), com os
- * componentes beUI Native message / message-bubble / prompt-input.
- * Segurar numa mensagem abre o menu flutuante do beUI (copiar, citar
- * e, nas próprias, deletar); arrastar a bolha também cita (onReply
- * do message-bubble). Apagar é soft delete: vira "Mensagem apagada"
- * para todas, ao vivo. Botão + do prompt-input (0.14.0): foto da
- * galeria, tirar foto e minha próxima reserva — desde a 0.15.0 ela
- * abre um card de confirmação e envia um card de agendamento no
- * chat (não texto no campo). Preparado para o futuro pedido de
- * troca pelo chat (kind 'troca') — ainda não implementado.
+ * Chat estilo WhatsApp (0.24.0): abre na lista de conversas (equipe +
+ * diretas, última mensagem, horário e bolha de não lidas) e a conversa
+ * aberta tem balões, ticks de leitura, separadores de data e fundo no
+ * padrão do WhatsApp. O cabeçalho da lista é o do redesign do Henrique
+ * (título grande centralizado + Voltar em pílula, 0.23.0) — o chat muda
+ * por cima dele. Segurar numa mensagem abre o menu flutuante do beUI
+ * (copiar, citar e, nas próprias, deletar); arrastar a bolha também
+ * cita. Apagar é soft delete: vira "Mensagem apagada" para todas, ao
+ * vivo. Botão + do prompt-input: foto da galeria, tirar foto e minha
+ * próxima reserva (card de confirmação + card no chat). Push com o app
+ * fechado continua futuro — nada aqui promete isso.
+ *
+ * Os balões são customizados nesta tela (não usam message/message-bubble
+ * do beUI): era a cadeia shrink-to-fit da bolha ghost do beUI que fazia
+ * o card de reserva colapsar para a largura mínima e quebrar o texto
+ * letra a letra. Aqui a largura do balão é definida (máx. 82% da área
+ * útil; card e foto com largura em dp), então nada colapsa.
  */
+
+/**
+ * Cores do WhatsApp adaptadas, só nesta tela (constantes locais de
+ * propósito: a identidade do app continua sendo a palette do tema).
+ */
+const WA = {
+  light: {
+    bg: "#ECE5DD",
+    header: "#FFFFFF",
+    mine: "#D9FDD3",
+    other: "#FFFFFF",
+    text: "#111B21",
+    muted: "#667781",
+    quoteMine: "#C6EFC0",
+    quoteOther: "#F0F2F5",
+    cardMine: "#C6EFC0",
+    cardOther: "#F0F2F5",
+    cardIconMine: "rgba(255,255,255,0.55)",
+    cardIconOther: "#FFFFFF",
+    datePill: "#FFFFFF",
+    green: "#00A884",
+    tickBlue: "#53BDEB",
+    highlight: "rgba(0,168,132,0.16)",
+  },
+  dark: {
+    bg: "#0B141A",
+    header: "#1F2C34",
+    mine: "#005C4B",
+    other: "#1F2C34",
+    text: "#E9EDEF",
+    muted: "#8696A0",
+    quoteMine: "#025144",
+    quoteOther: "#182229",
+    cardMine: "#025144",
+    cardOther: "#2A3942",
+    cardIconMine: "rgba(0,0,0,0.22)",
+    cardIconOther: "rgba(255,255,255,0.08)",
+    datePill: "#182229",
+    green: "#00A884",
+    tickBlue: "#53BDEB",
+    highlight: "rgba(0,168,132,0.28)",
+  },
+} as const;
+
+/** Cor do nome no grupo, por pessoa (hash do sender_id), legível nos dois temas. */
+const NAME_COLORS = {
+  light: [
+    "#C2185B",
+    "#7B1FA2",
+    "#303F9F",
+    "#00796B",
+    "#E65100",
+    "#5D4037",
+    "#1565C0",
+    "#AD1457",
+  ],
+  dark: [
+    "#F48FB1",
+    "#CE93D8",
+    "#9FA8DA",
+    "#80CBC4",
+    "#FFAB91",
+    "#BCAAA4",
+    "#90CAF9",
+    "#F8BBD0",
+  ],
+} as const;
+
+function nameColor(senderId: string, scheme: "light" | "dark"): string {
+  let hash = 0;
+  for (let i = 0; i < senderId.length; i += 1) {
+    hash = (hash * 31 + senderId.charCodeAt(i)) >>> 0;
+  }
+  const colors = NAME_COLORS[scheme];
+  return colors[hash % colors.length];
+}
 
 interface PendingPhoto {
   uri: string;
@@ -96,26 +198,44 @@ interface PendingPhoto {
 }
 type Target = { kind: "equipe" } | { kind: "direta"; person: ChatPerson };
 
+interface ListEntry {
+  key: string;
+  target: Target;
+  title: string;
+  person: ChatPerson | null;
+  summary: ChatConversationSummary | null;
+}
+
 export default function Chat() {
   const router = useRouter();
   const { loading, session, profile } = useAuth();
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
+  const wa = WA[scheme];
 
   const [people, setPeople] = useState<ChatPerson[]>([]);
-  const [target, setTarget] = useState<Target>({ kind: "equipe" });
+  const [summaries, setSummaries] = useState<ChatConversationSummary[]>([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  // null = lista de conversas; preenchido = conversa aberta.
+  const [selected, setSelected] = useState<Target | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageDetailed[]>([]);
+  const [participantsReadAt, setParticipantsReadAt] = useState<
+    Record<string, string | null>
+  >({});
   const [draft, setDraft] = useState("");
-  const [loadingChat, setLoadingChat] = useState(true);
+  const [loadingChat, setLoadingChat] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const peopleById = useRef(new Map<string, ChatPerson>());
   // Corrida ao trocar de conversa rápido: só a abertura mais recente vale,
   // senão uma resposta atrasada troca as mensagens (e o destino do envio)
-  // por baixo do chip selecionado.
+  // por baixo da conversa selecionada.
   const openSeq = useRef(0);
+  const listSeq = useRef(0);
   const nearBottom = useRef(true);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -139,13 +259,79 @@ export default function Chat() {
 
   const myId = profile?.id ?? session?.user.id;
 
+  const loadList = useCallback(
+    async (mode: "initial" | "silent" | "refresh" = "silent") => {
+      if (!myId) return;
+      const seq = ++listSeq.current;
+      if (mode === "initial") setListLoading(true);
+      if (mode === "refresh") setRefreshing(true);
+      const [peopleResult, summariesResult] = await Promise.allSettled([
+        fetchChatPeople(),
+        fetchChatConversationList(myId),
+      ]);
+      if (seq !== listSeq.current) return;
+      let nextError: string | null = null;
+      if (peopleResult.status === "fulfilled") {
+        peopleById.current = new Map(
+          peopleResult.value.map((p) => [p.id, p]),
+        );
+        setPeople(peopleResult.value.filter((p) => p.id !== myId));
+      } else {
+        nextError = traduzErroChat(peopleResult.reason);
+      }
+      if (summariesResult.status === "fulfilled") {
+        setSummaries(summariesResult.value);
+      } else {
+        nextError = traduzErroChat(summariesResult.reason);
+      }
+      setListError(nextError);
+      setListLoading(false);
+      setRefreshing(false);
+    },
+    [myId],
+  );
+
+  useEffect(() => {
+    if (!session) return;
+    // listLoading já nasce true; "initial" fica para o botão de tentar
+    // de novo. O realtime abaixo
+    void (async () => {
+      await loadList("silent");
+    })();
+    // Só na abertura da tela (e se a conta trocar); o realtime
+    // mantém a lista viva depois disso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user.id]);
+
+  // Lista ao vivo: mensagem nova/alterada ou meu last_read_at mudando
+  // recarregam os resumos com debounce.
+  useEffect(() => {
+    if (!myId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let unsubscribe: (() => void) | null = null;
+    try {
+      unsubscribe = subscribeChatList(myId, () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void loadList("silent"), 500);
+      });
+    } catch {
+      // Sem Supabase a lista mostra o erro da carga; nada a assinar.
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe?.();
+    };
+  }, [loadList, myId]);
+
   const openConversation = useCallback(
-    async (next: Target) => {
+    async (next: Target, summary?: ChatConversationSummary | null) => {
       const seq = ++openSeq.current;
+      setSelected(next);
       setLoadingChat(true);
       setError(null);
       setConversationId(null);
       setMessages([]);
+      setParticipantsReadAt(summary?.participantsReadAt ?? {});
       setHasOlder(false);
       setReplyingTo(null);
       setHighlightedId(null);
@@ -158,11 +344,25 @@ export default function Chat() {
           next.kind === "equipe"
             ? await ensureTeamChat()
             : await ensureDirectChat(next.person.id);
-        const loaded = await fetchChatMessages(id);
+        const [loaded, readAt] = await Promise.all([
+          fetchChatMessages(id),
+          // Ticks: se a consulta de leitura falhar, usa o resumo da
+          // lista em vez de quebrar a abertura da conversa.
+          fetchChatParticipantsReadAt(id).catch(
+            () => summary?.participantsReadAt ?? {},
+          ),
+        ]);
         if (seq !== openSeq.current) return;
         setConversationId(id);
         setMessages(loaded);
+        setParticipantsReadAt(readAt);
         setHasOlder(loaded.length >= 200);
+        // Abrir zera as não lidas desta conversa (lista e selo).
+        setSummaries((current) =>
+          current.map((s) =>
+            s.conversationId === id ? { ...s, unreadCount: 0 } : s,
+          ),
+        );
         const last = loaded[loaded.length - 1];
         if (myId && last) void markChatRead(id, myId, last.created_at);
       } catch (e) {
@@ -177,31 +377,68 @@ export default function Chat() {
     [myId],
   );
 
+  const backToList = useCallback(() => {
+    openSeq.current += 1;
+    const last = messages[messages.length - 1];
+    if (conversationId && myId && last) {
+      void markChatRead(conversationId, myId, last.created_at);
+    }
+    setSelected(null);
+    setConversationId(null);
+    setMessages([]);
+    setError(null);
+    setReplyingTo(null);
+    setPendingPhoto(null);
+    setPendingBooking(null);
+    setHighlightedId(null);
+    void loadList("silent");
+  }, [conversationId, loadList, messages, myId]);
+
+  // Botão voltar do Android dentro da conversa volta para a lista,
+  // como no WhatsApp — não sai do chat.
+  const backToListRef = useRef(backToList);
   useEffect(() => {
-    if (!session) return;
-    let active = true;
-    void (async () => {
-      try {
-        const loaded = await fetchChatPeople();
-        if (!active) return;
-        peopleById.current = new Map(loaded.map((p) => [p.id, p]));
-        setPeople(loaded.filter((p) => p.id !== myId));
-      } catch {
-        // A lista de pessoas é secundária; a conversa da equipe ainda abre
-        // (e é ela que mostra o erro da migration, se for o caso).
-      }
-      if (active) await openConversation({ kind: "equipe" });
-    })();
-    return () => {
-      active = false;
-    };
-    // Só na abertura da tela (e se a conta trocar).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.user.id]);
+    backToListRef.current = backToList;
+  });
+  useEffect(() => {
+    if (!selected) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      backToListRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [selected]);
 
   useEffect(() => {
     if (!conversationId) return;
-    const unsubscribe = subscribeChatMessages(
+    // last_read_at só avança: uma resposta atrasada não rebaixa o tick.
+    const mergeReadAt = (next: Record<string, string | null>) => {
+      setParticipantsReadAt((current) => {
+        let changed = false;
+        const merged = { ...current };
+        for (const [userId, readAt] of Object.entries(next)) {
+          const existing = merged[userId];
+          if (
+            readAt &&
+            (!existing ||
+              new Date(readAt).getTime() > new Date(existing).getTime())
+          ) {
+            merged[userId] = readAt;
+            changed = true;
+          } else if (!(userId in merged)) {
+            merged[userId] = readAt;
+            changed = true;
+          }
+        }
+        return changed ? merged : current;
+      });
+    };
+    const refreshReadAt = () => {
+      void fetchChatParticipantsReadAt(conversationId)
+        .then(mergeReadAt)
+        .catch(() => {});
+    };
+    const unsubscribeMessages = subscribeChatMessages(
       conversationId,
       (message) => {
         setMessages((current) => {
@@ -274,6 +511,7 @@ export default function Chat() {
             });
           })
           .catch(() => {});
+        refreshReadAt();
       },
       (updated) => {
         // Apagar chega como UPDATE: a bolha vira "Mensagem apagada" e
@@ -311,7 +549,19 @@ export default function Chat() {
         );
       },
     );
-    return unsubscribe;
+    // Tick azul ao vivo: assinatura de chat_participants + consulta
+    // periódica leve enquanto a conversa está aberta (a tabela ainda
+    // não está na publicação realtime — ver subscribeChatList).
+    const unsubscribeRead = subscribeChatParticipantsRead(
+      conversationId,
+      (userId, readAt) => mergeReadAt({ [userId]: readAt }),
+    );
+    const poll = setInterval(refreshReadAt, 20000);
+    return () => {
+      unsubscribeMessages();
+      unsubscribeRead();
+      clearInterval(poll);
+    };
     // profile só para o nome de reserva da própria mensagem.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, myId]);
@@ -324,6 +574,74 @@ export default function Chat() {
     );
     return () => clearTimeout(timer);
   }, [messages.length, conversationId]);
+
+  // Linhas da lista: equipe + cada profissional ativa (mesmo sem
+  // conversa ainda — ela só nasce ao abrir) + diretas existentes com
+  // quem não está mais ativa, para nenhuma não lida sumir da lista.
+  const entries = useMemo<ListEntry[]>(() => {
+    const teamSummary =
+      summaries.find((s) => s.kind === "equipe") ?? null;
+    const list: ListEntry[] = [
+      {
+        key: "equipe",
+        target: { kind: "equipe" },
+        title: "Equipe da clínica",
+        person: null,
+        summary: teamSummary,
+      },
+    ];
+    for (const person of people) {
+      list.push({
+        key: person.id,
+        target: { kind: "direta", person },
+        title: person.display_name,
+        person,
+        summary:
+          summaries.find(
+            (s) => s.kind === "direta" && s.otherPersonId === person.id,
+          ) ?? null,
+      });
+    }
+    for (const summary of summaries) {
+      if (
+        summary.kind !== "direta" ||
+        !summary.otherPersonId ||
+        summary.otherPersonId === myId ||
+        people.some((p) => p.id === summary.otherPersonId)
+      ) {
+        continue;
+      }
+      const title =
+        summary.lastMessage?.sender_id === summary.otherPersonId
+          ? summary.lastMessage.senderName
+          : "Profissional";
+      const person: ChatPerson = {
+        id: summary.otherPersonId,
+        display_name: title,
+        role: "profissional",
+        avatar_path: null,
+      };
+      list.push({
+        key: summary.otherPersonId,
+        target: { kind: "direta", person },
+        title,
+        person,
+        summary,
+      });
+    }
+    // Com mensagem: mais recente primeiro. Sem mensagem depois —
+    // equipe primeiro, depois alfabético.
+    return list.sort((a, b) => {
+      const aAt = a.summary?.lastMessage?.created_at;
+      const bAt = b.summary?.lastMessage?.created_at;
+      if (aAt && bAt) return bAt.localeCompare(aAt);
+      if (aAt) return -1;
+      if (bAt) return 1;
+      if (a.target.kind === "equipe") return -1;
+      if (b.target.kind === "equipe") return 1;
+      return a.title.localeCompare(b.title, "pt-BR");
+    });
+  }, [myId, people, summaries]);
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
   if (loading) return <BootScreen />;
@@ -598,304 +916,489 @@ export default function Chat() {
     }
   }
 
-  function selectTarget(next: Target) {
-    setTarget(next);
-    void openConversation(next);
-  }
-
-  const targetLabel =
-    target.kind === "equipe" ? "Equipe da clínica" : target.person.display_name;
+  const selectedLabel =
+    selected?.kind === "equipe"
+      ? "Equipe da clínica"
+      : (selected?.person.display_name ?? "");
+  const selectedSummary = selected
+    ? (entries.find(
+        (entry) =>
+          entry.target.kind === selected.kind &&
+          (selected.kind === "equipe" ||
+            (entry.target.kind === "direta" &&
+              entry.target.person.id === selected.person.id)),
+      )?.summary ?? null)
+    : null;
+  const participantCount = Object.keys(participantsReadAt).length;
+  const selectedSubtitle =
+    selected?.kind === "equipe"
+      ? participantCount > 0
+        ? `${participantCount} ${participantCount === 1 ? "participante" : "participantes"}`
+        : `${people.length + 1} participantes`
+      : selected
+        ? roleLabel(selected.person.role)
+        : "";
 
   return (
     <SafeAreaView
       className="flex-1 bg-background"
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{
+        flex: 1,
+        backgroundColor: selected ? wa.bg : colors.background,
+      }}
       edges={["top", "bottom"]}
     >
-      <KeyboardAvoidingView
-        className="flex-1"
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        {/* Cabeçalho no padrão do app: voltar flutuante, título centralizado. */}
-        <View className="relative px-5 pt-[76px]">
-          <Text
-            className="px-12 text-center text-[40px] font-bold text-foreground"
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.6}
-          >
-            Chat
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Voltar"
-          onPress={() => router.back()}
-          className="ml-5 h-11 w-25 flex-row gap-2 px-2 pr-3 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
-        >
-          <MaterialSymbol
-            name="chevron_left"
-            size={30}
-            color={colors.foreground}
-          />
-          <Text className="text-foreground">Voltar</Text>
-        </Pressable>
-
-        {/* Conversas: equipe + diretas com cada profissional ativa. */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ flexGrow: 0, flexShrink: 0, height: 52 }}
-          className="mt-5 border-b border-border"
-          contentContainerClassName="gap-2 px-5"
-          keyboardShouldPersistTaps="handled"
-        >
-          <ConversationChip
-            label="Equipe"
-            icon="groups_2"
-            selected={target.kind === "equipe"}
-            onPress={() => selectTarget({ kind: "equipe" })}
-          />
-          {people.map((person) => (
-            <ConversationChip
-              key={person.id}
-              label={firstName(person.display_name)}
-              personName={person.display_name}
-              avatarPath={person.avatar_path}
-              selected={
-                target.kind === "direta" && target.person.id === person.id
-              }
-              onPress={() => selectTarget({ kind: "direta", person })}
-            />
-          ))}
-        </ScrollView>
-
-        <ScrollView
-          ref={scrollRef}
-          className="flex-1"
-          style={{ flex: 1, minHeight: 0 }}
-          contentContainerClassName="px-5 py-5"
-          keyboardShouldPersistTaps="handled"
-          onScroll={({ nativeEvent }) => {
-            const { contentOffset, contentSize, layoutMeasurement } =
-              nativeEvent;
-            nearBottom.current =
-              contentSize.height - contentOffset.y - layoutMeasurement.height <
-              120;
-          }}
-          scrollEventThrottle={64}
-          onContentSizeChange={() => {
-            // Só acompanha o fim quem já estava no fim; quem subiu pra
-            // ler o histórico não é puxado de volta a cada mensagem.
-            if (nearBottom.current) {
-              scrollRef.current?.scrollToEnd({ animated: false });
-            }
-          }}
-        >
-          {loadingChat ? (
-            <Text className="text-center text-sm text-muted">
-              Abrindo a conversa…
+      {selected === null ? (
+        <>
+          {/* Cabeçalho no padrão do app: voltar flutuante, título centralizado. */}
+          <View className="relative px-5 pt-[76px]">
+            <Text
+              className="px-12 text-center text-[40px] font-bold text-foreground"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+            >
+              Chat
             </Text>
-          ) : error ? (
-            <View className="gap-3">
-              <EmptyState
-                icon="forum"
-                title={
-                  error.includes("migration")
-                    ? "Chat ainda não ativado"
-                    : "Não deu para abrir a conversa"
-                }
-                description={error}
-              />
-              <Button
-                size="lg"
-                className="w-full"
-                onPress={() => void openConversation(target)}
-              >
-                Tentar de novo
-              </Button>
-            </View>
-          ) : messages.length === 0 ? (
-            <EmptyState
-              icon="chat_bubble"
-              title={
-                target.kind === "equipe"
-                  ? "Nenhuma mensagem ainda"
-                  : `Conversa com ${firstName(targetLabel)}`
-              }
-              description={
-                target.kind === "equipe"
-                  ? "Mande a primeira mensagem para a equipe."
-                  : "Mande a primeira mensagem."
-              }
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+            onPress={() => router.back()}
+            className="ml-5 h-11 w-25 flex-row gap-2 px-2 pr-3 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
+          >
+            <MaterialSymbol
+              name="chevron_left"
+              size={30}
+              color={colors.foreground}
             />
-          ) : (
-            <>
-              {hasOlder ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mb-3 self-center"
-                  disabled={loadingOlder}
-                  onPress={() => void loadOlder()}
-                >
-                  {loadingOlder ? "Carregando…" : "Mensagens anteriores"}
-                </Button>
-              ) : null}
-            <View
-              onLayout={({ nativeEvent }) => {
-                groupY.current = nativeEvent.layout.y;
-              }}
-            >
-              <MessageGroup spacing="default">
-                {messages.map((message) => (
-                  <ChatMessageRow
-                    key={message.id}
-                    message={message}
-                    mine={message.sender_id === myId}
-                    showSender={
-                      message.sender_id !== myId && target.kind !== "direta"
-                    }
-                    highlighted={highlightedId === message.id}
-                    onLayoutY={(y) => rowY.current.set(message.id, y)}
-                    onCopy={() => void copyMessage(message)}
-                    onReply={() => startReply(message)}
-                    onDelete={() => void deleteMessage(message)}
-                    onQuotePress={goToQuoted}
-                    onPhotoPress={setViewingPhoto}
-                  />
-                ))}
-              </MessageGroup>
-            </View>
-            </>
-          )}
-        </ScrollView>
+            <Text className="text-foreground">Voltar</Text>
+          </Pressable>
 
-        <View
-          className="px-4 pb-3 pt-1"
-          style={{ flexGrow: 0, flexShrink: 0 }}
-        >
-          {replyingTo ? (
-            <View
-              className="mb-2 flex-row items-center gap-2 rounded-2xl border border-border bg-surface py-2 pl-3 pr-1.5"
-              style={{ borderLeftWidth: 3, borderLeftColor: colors.primary }}
+          {listError && people.length > 0 ? (
+            <Text
+              className="px-5 pt-3 text-[13px] leading-[18px]"
+              style={{ color: colors.destructive }}
             >
-              <MaterialSymbol
-                name="reply"
-                size={18}
-                color={colors.primary}
+              {listError}
+            </Text>
+          ) : null}
+
+          <ScrollView
+            className="mt-4 flex-1"
+            style={{ flex: 1, minHeight: 0 }}
+            contentContainerStyle={{ paddingBottom: 28 }}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void loadList("refresh")}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
               />
-              <View className="min-w-0 flex-1">
-                <Text
-                  className="text-[11px] font-semibold text-primary"
-                  numberOfLines={1}
-                >
-                  Respondendo a{" "}
-                  {replyingTo.sender_id === myId
-                    ? "você"
-                    : firstName(replyingTo.senderName)}
-                </Text>
-                <Text className="text-[13px] text-muted" numberOfLines={1}>
-                  {replyingTo.body ??
-                    (() => {
-                      const card = bookingCardFromMessage(replyingTo);
-                      return card
-                        ? bookingCardText(card)
-                        : replyingTo.attachment_path
-                          ? "Foto"
-                          : "";
-                    })()}
+            }
+          >
+            {listLoading ? (
+              <View className="items-center gap-3 pt-16">
+                <Loader
+                  variant="spinner"
+                  size={36}
+                  color={colors.primary}
+                  label="Carregando conversas"
+                />
+                <Text className="text-sm text-muted">
+                  Carregando conversas…
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Cancelar citação"
-                onPress={() => setReplyingTo(null)}
-                className="h-9 w-9 items-center justify-center rounded-full active:opacity-70"
+            ) : listError && people.length === 0 && summaries.length === 0 ? (
+              <View className="gap-3 px-5 pt-6">
+                <EmptyState
+                  icon="forum"
+                  title={
+                    listError.includes("migration")
+                      ? "Chat ainda não ativado"
+                      : "Não deu para carregar as conversas"
+                  }
+                  description={listError}
+                />
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onPress={() => void loadList("initial")}
+                >
+                  Tentar de novo
+                </Button>
+              </View>
+            ) : (
+              <>
+                {entries.map((entry) => (
+                  <ConversationListRow
+                    key={entry.key}
+                    entry={entry}
+                    myId={myId}
+                    onPress={() =>
+                      void openConversation(entry.target, entry.summary)
+                    }
+                  />
+                ))}
+                {people.length === 0 ? (
+                  <Text className="px-8 pt-6 text-center text-sm leading-5 text-muted">
+                    Nenhuma outra profissional ativa por aqui ainda. A
+                    conversa da equipe já está aberta acima.
+                  </Text>
+                ) : null}
+              </>
+            )}
+          </ScrollView>
+        </>
+      ) : (
+        <KeyboardAvoidingView
+          className="flex-1"
+          style={{ flex: 1, backgroundColor: wa.bg }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          {/* Cabeçalho compacto da conversa: voltar para a lista. */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingHorizontal: 8,
+              paddingVertical: 8,
+              backgroundColor: wa.header,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Voltar para a lista de conversas"
+              onPress={backToList}
+              android_ripple={{ color: "transparent" }}
+              style={{
+                height: 40,
+                width: 40,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 20,
+              }}
+            >
+              <MaterialSymbol name="arrow_back" size={24} color={wa.text} />
+            </Pressable>
+            {selected.kind === "equipe" ? (
+              <View
+                style={{
+                  height: 40,
+                  width: 40,
+                  borderRadius: 20,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: colors.primarySoft,
+                }}
               >
                 <MaterialSymbol
-                  name="close"
-                  size={18}
-                  color={colors.muted}
+                  name="groups_2"
+                  size={22}
+                  color={colors.primary}
+                  filled
                 />
-              </Pressable>
+              </View>
+            ) : (
+              <ProfileAvatar
+                name={selected.person.display_name}
+                avatarPath={selected.person.avatar_path}
+                size={40}
+              />
+            )}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 17,
+                  fontWeight: "600",
+                  color: wa.text,
+                }}
+              >
+                {selectedLabel}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 13, color: wa.muted }}
+              >
+                {selectedSubtitle}
+              </Text>
             </View>
-          ) : null}
-          <PromptInput
-            value={draft}
-            onValueChange={setDraft}
-            onSubmit={(text) => void onSend(text)}
-            placeholder={
-              target.kind === "equipe"
-                ? "Mensagem para a equipe…"
-                : `Mensagem para ${firstName(targetLabel)}…`
-            }
-            accessibilityLabel="Mensagem do chat"
-            disabled={loadingChat || Boolean(error) || !conversationId}
-            loading={sending}
-            maxLength={2000}
-            multiline
-            actions={[
-              {
-                value: "foto-galeria",
-                label: "Foto da galeria",
-                description: "Enviar uma foto nesta conversa",
-                icon: (
-                  <MaterialSymbol
-                    name="photo_library"
-                    size={20}
-                    color={colors.primary}
-                  />
-                ),
-              },
-              {
-                value: "foto-camera",
-                label: "Tirar foto",
-                description: "Fotografar e enviar nesta conversa",
-                icon: (
-                  <MaterialSymbol
-                    name="photo_camera"
-                    size={20}
-                    color={colors.primary}
-                  />
-                ),
-              },
-              {
-                value: "minha-reserva",
-                label: "Minha próxima reserva",
-                description: "Confirma os dados e envia um card no chat",
-                icon: (
-                  <MaterialSymbol
-                    name="event_available"
-                    size={20}
-                    color={colors.primary}
-                  />
-                ),
-              },
-            ]}
-            onAction={onPromptAction}
-            attachments={
-              pendingPhoto
-                ? [
-                    {
-                      id: "foto",
-                      label: "Foto pronta para enviar",
-                      icon: (
-                        <Image
-                          source={{ uri: pendingPhoto.uri }}
-                          accessibilityLabel="Foto escolhida para enviar"
-                          style={{ width: 28, height: 28, borderRadius: 8 }}
+          </View>
+
+          <ScrollView
+            ref={scrollRef}
+            className="flex-1"
+            style={{ flex: 1, minHeight: 0, backgroundColor: wa.bg }}
+            contentContainerStyle={{
+              paddingHorizontal: 12,
+              paddingVertical: 12,
+            }}
+            keyboardShouldPersistTaps="handled"
+            onScroll={({ nativeEvent }) => {
+              const { contentOffset, contentSize, layoutMeasurement } =
+                nativeEvent;
+              nearBottom.current =
+                contentSize.height -
+                  contentOffset.y -
+                  layoutMeasurement.height <
+                120;
+            }}
+            scrollEventThrottle={64}
+            onContentSizeChange={() => {
+              // Só acompanha o fim quem já estava no fim; quem subiu pra
+              // ler o histórico não é puxado de volta a cada mensagem.
+              if (nearBottom.current) {
+                scrollRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
+          >
+            {loadingChat ? (
+              <View className="items-center gap-3 pt-16">
+                <Loader
+                  variant="spinner"
+                  size={36}
+                  color={colors.primary}
+                  label="Abrindo a conversa"
+                />
+                <Text style={{ fontSize: 14, color: wa.muted }}>
+                  Abrindo a conversa…
+                </Text>
+              </View>
+            ) : error ? (
+              <View className="gap-3">
+                <EmptyState
+                  icon="forum"
+                  title={
+                    error.includes("migration")
+                      ? "Chat ainda não ativado"
+                      : "Não deu para abrir a conversa"
+                  }
+                  description={error}
+                />
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onPress={() =>
+                    void openConversation(selected, selectedSummary)
+                  }
+                >
+                  Tentar de novo
+                </Button>
+              </View>
+            ) : messages.length === 0 ? (
+              <EmptyState
+                icon="chat_bubble"
+                title={
+                  selected.kind === "equipe"
+                    ? "Nenhuma mensagem ainda"
+                    : `Conversa com ${firstName(selectedLabel)}`
+                }
+                description={
+                  selected.kind === "equipe"
+                    ? "Mande a primeira mensagem para a equipe."
+                    : "Mande a primeira mensagem."
+                }
+              />
+            ) : (
+              <>
+                {hasOlder ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="mb-3 self-center"
+                    disabled={loadingOlder}
+                    onPress={() => void loadOlder()}
+                  >
+                    {loadingOlder ? "Carregando…" : "Mensagens anteriores"}
+                  </Button>
+                ) : null}
+                <View
+                  onLayout={({ nativeEvent }) => {
+                    groupY.current = nativeEvent.layout.y;
+                  }}
+                >
+                  {messages.map((message, index) => {
+                    const previous = messages[index - 1];
+                    const day = dayKeyOf(new Date(message.created_at));
+                    const previousDay = previous
+                      ? dayKeyOf(new Date(previous.created_at))
+                      : null;
+                    const newDay = day !== previousDay;
+                    const firstInRun =
+                      newDay ||
+                      !previous ||
+                      previous.sender_id !== message.sender_id;
+                    return (
+                      <Fragment key={message.id}>
+                        {newDay ? <DateSeparator day={day} /> : null}
+                        <ChatMessageRow
+                          message={message}
+                          mine={message.sender_id === myId}
+                          myId={myId}
+                          showSenderName={
+                            selected.kind === "equipe" &&
+                            message.sender_id !== myId &&
+                            firstInRun
+                          }
+                          firstInRun={firstInRun}
+                          marginTop={index === 0 || newDay ? 0 : firstInRun ? 10 : 2}
+                          participantsReadAt={participantsReadAt}
+                          highlighted={highlightedId === message.id}
+                          onLayoutY={(y) => rowY.current.set(message.id, y)}
+                          onCopy={() => void copyMessage(message)}
+                          onReply={() => startReply(message)}
+                          onDelete={() => void deleteMessage(message)}
+                          onQuotePress={goToQuoted}
+                          onPhotoPress={setViewingPhoto}
                         />
-                      ),
-                    },
-                  ]
-                : []
-            }
-            onRemoveAttachment={() => setPendingPhoto(null)}
-          />
-        </View>
-      </KeyboardAvoidingView>
+                      </Fragment>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+          </ScrollView>
+
+          <View
+            className="px-4 pb-3 pt-1"
+            style={{
+              flexGrow: 0,
+              flexShrink: 0,
+              backgroundColor: wa.bg,
+            }}
+          >
+            {replyingTo ? (
+              <View
+                className="mb-2 flex-row items-center gap-2 rounded-2xl py-2 pl-3 pr-1.5"
+                style={{
+                  borderLeftWidth: 4,
+                  borderLeftColor: wa.green,
+                  backgroundColor: wa.other,
+                }}
+              >
+                <MaterialSymbol name="reply" size={18} color={wa.green} />
+                <View className="min-w-0 flex-1">
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "700",
+                      color:
+                        replyingTo.sender_id === myId
+                          ? wa.green
+                          : nameColor(replyingTo.sender_id, scheme),
+                    }}
+                  >
+                    Respondendo a{" "}
+                    {replyingTo.sender_id === myId
+                      ? "você"
+                      : firstName(replyingTo.senderName)}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 13, color: wa.muted }}
+                  >
+                    {replyingTo.body ??
+                      (() => {
+                        const card = bookingCardFromMessage(replyingTo);
+                        return card
+                          ? bookingCardText(card)
+                          : replyingTo.attachment_path
+                            ? "Foto"
+                            : "";
+                      })()}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancelar citação"
+                  onPress={() => setReplyingTo(null)}
+                  className="h-9 w-9 items-center justify-center rounded-full active:opacity-70"
+                >
+                  <MaterialSymbol name="close" size={18} color={wa.muted} />
+                </Pressable>
+              </View>
+            ) : null}
+            <PromptInput
+              value={draft}
+              onValueChange={setDraft}
+              onSubmit={(text) => void onSend(text)}
+              placeholder={
+                selected.kind === "equipe"
+                  ? "Mensagem para a equipe…"
+                  : `Mensagem para ${firstName(selectedLabel)}…`
+              }
+              accessibilityLabel="Mensagem do chat"
+              disabled={loadingChat || Boolean(error) || !conversationId}
+              loading={sending}
+              maxLength={2000}
+              multiline
+              actions={[
+                {
+                  value: "foto-galeria",
+                  label: "Foto da galeria",
+                  description: "Enviar uma foto nesta conversa",
+                  icon: (
+                    <MaterialSymbol
+                      name="photo_library"
+                      size={20}
+                      color={colors.primary}
+                    />
+                  ),
+                },
+                {
+                  value: "foto-camera",
+                  label: "Tirar foto",
+                  description: "Fotografar e enviar nesta conversa",
+                  icon: (
+                    <MaterialSymbol
+                      name="photo_camera"
+                      size={20}
+                      color={colors.primary}
+                    />
+                  ),
+                },
+                {
+                  value: "minha-reserva",
+                  label: "Minha próxima reserva",
+                  description: "Confirma os dados e envia um card no chat",
+                  icon: (
+                    <MaterialSymbol
+                      name="event_available"
+                      size={20}
+                      color={colors.primary}
+                    />
+                  ),
+                },
+              ]}
+              onAction={onPromptAction}
+              attachments={
+                pendingPhoto
+                  ? [
+                      {
+                        id: "foto",
+                        label: "Foto pronta para enviar",
+                        icon: (
+                          <Image
+                            source={{ uri: pendingPhoto.uri }}
+                            accessibilityLabel="Foto escolhida para enviar"
+                            style={{ width: 28, height: 28, borderRadius: 8 }}
+                          />
+                        ),
+                      },
+                    ]
+                  : []
+              }
+              onRemoveAttachment={() => setPendingPhoto(null)}
+            />
+          </View>
+        </KeyboardAvoidingView>
+      )}
       <Modal
         visible={Boolean(pendingBooking)}
         transparent
@@ -995,15 +1498,362 @@ export default function Chat() {
   );
 }
 
+type TickState = "none" | "done" | "delivered" | "read";
+
 /**
- * Uma mensagem do chat: bolha beUI com menu flutuante ao segurar
- * (copiar/citar/deletar), arrastar para citar, citação embutida
- * acima do corpo e estado "Mensagem apagada".
+ * Ticks da minha mensagem: sem nenhum outro participante, só enviada
+ * (done); com participantes, entregue (done_all cinza — o padrão do
+ * WhatsApp) e azul só quando todos os outros leram até ela.
+ */
+function tickState(
+  participantsReadAt: Record<string, string | null>,
+  myId: string | undefined,
+  createdAt: string,
+): TickState {
+  if (!myId) return "none";
+  const others = Object.keys(participantsReadAt).filter((id) => id !== myId);
+  if (others.length === 0) return "done";
+  return isReadByAllOthers(participantsReadAt, myId, createdAt)
+    ? "read"
+    : "delivered";
+}
+
+function Ticks({
+  state,
+  mutedColor,
+  size = 16,
+}: {
+  state: TickState;
+  mutedColor: string;
+  size?: number;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  if (state === "none") return null;
+  return (
+    <MaterialSymbol
+      name={state === "done" ? "done" : "done_all"}
+      size={size}
+      color={state === "read" ? WA[scheme].tickBlue : mutedColor}
+    />
+  );
+}
+
+/** Dias entre duas chaves de dia (b - a), sem fuso envolvido. */
+function daysBetween(a: DayKey, b: DayKey): number {
+  const toUtc = (day: DayKey) => {
+    const [year, month, dayOfMonth] = day.split("-").map(Number);
+    return Date.UTC(year, month - 1, dayOfMonth);
+  };
+  return Math.round((toUtc(b) - toUtc(a)) / 86400000);
+}
+
+/** Horário da lista, como no WhatsApp: hoje HH:mm, ontem, dia da semana, data. */
+function listTimeLabel(createdAt: string): string {
+  const day = dayKeyOf(new Date(createdAt));
+  const diff = daysBetween(day, todayKey());
+  if (diff <= 0) return formatTime(createdAt);
+  if (diff === 1) return "Ontem";
+  if (diff <= 6) return `${formatWeekdayShort(day)}.`;
+  return formatDayFull(day);
+}
+
+/** Rótulo do separador de data dentro da conversa. */
+function dateSeparatorLabel(day: DayKey): string {
+  const diff = daysBetween(day, todayKey());
+  if (diff <= 0) return "Hoje";
+  if (diff === 1) return "Ontem";
+  if (diff <= 6) {
+    const weekday = formatWeekdayLong(day);
+    return weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  }
+  return formatDayFull(day);
+}
+
+interface Preview {
+  icon: MaterialSymbolName | null;
+  prefix: string;
+  text: string;
+  italic: boolean;
+  ticks: TickState;
+}
+
+/** Prévia da última mensagem na lista, no padrão do WhatsApp. */
+function previewOf(entry: ListEntry, myId: string | undefined): Preview {
+  const last = entry.summary?.lastMessage;
+  if (!last) {
+    return {
+      icon: null,
+      prefix: "",
+      text: "Toque para conversar",
+      italic: false,
+      ticks: "none",
+    };
+  }
+  const mine = last.sender_id === myId;
+  const prefix =
+    entry.target.kind === "equipe" && !mine
+      ? `${firstName(last.senderName)}: `
+      : "";
+  const ticks = mine
+    ? tickState(entry.summary?.participantsReadAt ?? {}, myId, last.created_at)
+    : "none";
+  if (last.deleted_at) {
+    return { icon: "block", prefix, text: "Mensagem apagada", italic: true, ticks };
+  }
+  const card = bookingCardFromMessage(last);
+  if (card) {
+    const day = dayKeyOf(new Date(card.startsAt));
+    return {
+      icon: "event_available",
+      prefix,
+      text:
+        `Reserva: ${card.roomName} · ${formatWeekdayShort(day)} ` +
+        `${formatDayMonth(day)} ${formatTimeRange(card.startsAt, card.endsAt)}`,
+      italic: false,
+      ticks,
+    };
+  }
+  if (last.attachment_path) {
+    return {
+      icon: "photo_camera",
+      prefix,
+      text: last.body ? `Foto · ${last.body}` : "Foto",
+      italic: false,
+      ticks,
+    };
+  }
+  return {
+    icon: null,
+    prefix,
+    text: last.body ?? "Mensagem",
+    italic: false,
+    ticks,
+  };
+}
+
+/** Linha da lista de conversas: avatar, nome, prévia, horário e não lidas. */
+function ConversationListRow({
+  entry,
+  myId,
+  onPress,
+}: {
+  entry: ListEntry;
+  myId: string | undefined;
+  onPress: () => void;
+}) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
+  const wa = WA[scheme];
+  const unread = entry.summary?.unreadCount ?? 0;
+  const last = entry.summary?.lastMessage;
+  const preview = previewOf(entry, myId);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        `${entry.title}. ${preview.prefix}${preview.text}` +
+        (unread > 0
+          ? `. ${unread} ${unread === 1 ? "mensagem não lida" : "mensagens não lidas"}`
+          : "")
+      }
+      onPress={onPress}
+      android_ripple={{ color: "transparent" }}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      {entry.target.kind === "equipe" ? (
+        <View
+          style={{
+            height: 52,
+            width: 52,
+            borderRadius: 26,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.primarySoft,
+          }}
+        >
+          <MaterialSymbol
+            name="groups_2"
+            size={28}
+            color={colors.primary}
+            filled
+          />
+        </View>
+      ) : (
+        <ProfileAvatar
+          name={entry.title}
+          avatarPath={entry.person?.avatar_path}
+          size={52}
+        />
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              fontSize: 17,
+              fontWeight: unread > 0 ? "700" : "600",
+              color: colors.foreground,
+            }}
+          >
+            {entry.title}
+          </Text>
+          {last ? (
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontWeight: unread > 0 ? "700" : "400",
+                color: unread > 0 ? wa.green : colors.muted,
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {listTimeLabel(last.created_at)}
+            </Text>
+          ) : null}
+        </View>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            marginTop: 3,
+          }}
+        >
+          <Ticks state={preview.ticks} mutedColor={colors.muted} />
+          {preview.prefix ? (
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 14.5,
+                color: unread > 0 ? colors.foreground : colors.muted,
+              }}
+            >
+              {preview.prefix}
+            </Text>
+          ) : null}
+          {preview.icon ? (
+            <MaterialSymbol
+              name={preview.icon}
+              size={16}
+              color={colors.muted}
+            />
+          ) : null}
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              fontSize: 14.5,
+              fontWeight: unread > 0 ? "600" : "400",
+              fontStyle: preview.italic ? "italic" : "normal",
+              color: unread > 0 ? colors.foreground : colors.muted,
+            }}
+          >
+            {preview.text}
+          </Text>
+          {unread > 0 ? (
+            <View
+              style={{
+                minWidth: 22,
+                height: 22,
+                paddingHorizontal: 6,
+                marginLeft: 4,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 11,
+                backgroundColor: wa.green,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "700",
+                  color: "#FFFFFF",
+                }}
+              >
+                {unread > 99 ? "99+" : unread}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+      {/* Divisória recuada depois do avatar, como no WhatsApp. */}
+      <View
+        style={{
+          position: "absolute",
+          left: 84,
+          right: 0,
+          bottom: 0,
+          height: 1,
+          backgroundColor: colors.border,
+        }}
+      />
+    </Pressable>
+  );
+}
+
+/** Pílula central de data entre dias diferentes na conversa. */
+function DateSeparator({ day }: { day: DayKey }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const wa = WA[scheme];
+  return (
+    <View
+      style={{
+        alignSelf: "center",
+        marginVertical: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        borderRadius: 8,
+        backgroundColor: wa.datePill,
+        shadowColor: "#000000",
+        shadowOpacity: 0.08,
+        shadowRadius: 1,
+        shadowOffset: { width: 0, height: 1 },
+        elevation: 1,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 12.5,
+          fontWeight: "500",
+          color: wa.muted,
+        }}
+      >
+        {dateSeparatorLabel(day)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Uma mensagem da conversa: balão estilo WhatsApp com menu flutuante
+ * ao segurar (copiar/citar/deletar), arrastar para citar, citação
+ * embutida, horário e ticks dentro do balão e estado apagada.
+ *
+ * A largura é sempre definida: o balão tem no máximo 82% da área útil
+ * e card/foto têm largura em dp — nada de shrink-to-fit circular, que
+ * era o que colapsava o card de reserva letra a letra.
  */
 function ChatMessageRow({
   message,
   mine,
-  showSender,
+  myId,
+  showSenderName,
+  firstInRun,
+  marginTop,
+  participantsReadAt,
   highlighted,
   onLayoutY,
   onCopy,
@@ -1014,7 +1864,11 @@ function ChatMessageRow({
 }: {
   message: ChatMessageDetailed;
   mine: boolean;
-  showSender: boolean;
+  myId: string | undefined;
+  showSenderName: boolean;
+  firstInRun: boolean;
+  marginTop: number;
+  participantsReadAt: Record<string, string | null>;
   highlighted: boolean;
   onLayoutY: (y: number) => void;
   onCopy: () => void;
@@ -1025,81 +1879,184 @@ function ChatMessageRow({
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
+  const wa = WA[scheme];
+  const { width: windowWidth } = useWindowDimensions();
   const [menuOpen, setMenuOpen] = useState(false);
   const anchorRef = useRef<ViewInstance>(null);
   const deleted = Boolean(message.deleted_at);
   const quoted = message.quoted;
   const bookingCard = deleted ? null : bookingCardFromMessage(message);
-  // Com card, a bolha é ghost (sem fundo primário): a citação usa as
-  // cores de superfície para continuar legível nos dois temas.
-  const quotedOnPrimary = mine && !bookingCard;
+  const hasPhoto = !deleted && Boolean(message.attachment_path);
+  const photoOnly = hasPhoto && !message.body && !quoted && !showSenderName;
+
+  // Área útil da conversa: tela menos o respiro lateral (12 + 12).
+  const maxBubbleWidth = Math.floor((windowWidth - 24) * 0.82);
+  const cardBubbleWidth = Math.min(320, maxBubbleWidth);
+  const photoWidth = Math.min(280, maxBubbleWidth - 8);
+  const fixedBubbleWidth = bookingCard
+    ? cardBubbleWidth
+    : hasPhoto
+      ? photoWidth + 8
+      : undefined;
+
+  const ticks = mine
+    ? tickState(participantsReadAt, myId, message.created_at)
+    : "none";
+  const meta = (
+    <>
+      <Text
+        style={{
+          fontSize: 11,
+          color: photoOnly ? "#FFFFFF" : wa.muted,
+          fontVariant: ["tabular-nums"],
+        }}
+      >
+        {formatTime(message.created_at)}
+      </Text>
+      <Ticks
+        state={ticks}
+        mutedColor={photoOnly ? "#FFFFFF" : wa.muted}
+        size={15}
+      />
+    </>
+  );
+
+  // Arrastar para citar, como no message-bubble do beUI: em direção ao
+  // meio da tela, com seta aparecendo; soltar depois do limiar cita.
+  const direction = mine ? -1 : 1;
+  const drag = useSharedValue(0);
+  const armed = useSharedValue(0);
+  const reply = () => onReply();
+  const swipe = Gesture.Pan()
+    .enabled(!deleted)
+    .activeOffsetX(direction > 0 ? [-999, 12] : [-12, 999])
+    .failOffsetY([-10, 10])
+    .onUpdate((event) => {
+      const pull = Math.max(0, event.translationX * direction);
+      const travel = pull < 56 ? pull : 56 + (pull - 56) * 0.25;
+      drag.value = travel * direction;
+      armed.value = pull >= 56 ? 1 : 0;
+    })
+    .onEnd(() => {
+      if (armed.value === 1) scheduleOnRN(reply);
+      armed.value = 0;
+      drag.value = withSpring(0, { stiffness: 420, damping: 36, mass: 0.7 });
+    });
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: drag.value }],
+  }));
+  const arrowStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.abs(drag.value) / 56),
+  }));
 
   return (
     <View
       onLayout={({ nativeEvent }) => onLayoutY(nativeEvent.layout.y)}
       style={{
-        marginHorizontal: -8,
-        paddingHorizontal: 8,
-        marginVertical: -6,
-        paddingVertical: 6,
-        borderRadius: 18,
-        backgroundColor: highlighted ? colors.primarySoft : "transparent",
+        marginTop,
+        marginHorizontal: -12,
+        paddingHorizontal: 12,
+        paddingVertical: 0,
+        backgroundColor: highlighted ? wa.highlight : "transparent",
       }}
     >
-      <Message from={mine ? "user" : "assistant"} animateIn>
-        {mine ? null : (
-          <MessageAvatar>
-            <ProfileAvatar
-              name={message.senderName}
-              avatarPath={message.senderAvatarPath}
-              size={28}
-            />
-          </MessageAvatar>
-        )}
-        <MessageContent>
-          {showSender ? (
-            <MessageHeader>
-              <Text className="text-[11px] font-semibold text-muted">
-                {message.senderName}
-              </Text>
-            </MessageHeader>
-          ) : null}
-          <Menu
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            anchorRef={anchorRef}
+      <Menu open={menuOpen} onOpenChange={setMenuOpen} anchorRef={anchorRef}>
+        <View
+          ref={anchorRef}
+          collapsable={false}
+          style={{
+            alignSelf: mine ? "flex-end" : "flex-start",
+            width: fixedBubbleWidth,
+            maxWidth: maxBubbleWidth,
+          }}
+        >
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              {
+                position: "absolute",
+                top: "50%",
+                marginTop: -16,
+                height: 32,
+                width: 32,
+                borderRadius: 16,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: wa.other,
+                shadowColor: "#000000",
+                shadowOpacity: 0.12,
+                shadowRadius: 2,
+                shadowOffset: { width: 0, height: 1 },
+                elevation: 2,
+              },
+              mine ? { left: -40 } : { right: -40 },
+              arrowStyle,
+            ]}
           >
-            <View ref={anchorRef} collapsable={false}>
-              <MessageBubble
-                // Card de reserva é a própria superfície (ghost, sem
-                // bolha por trás): fundo duplo com altura medida em
-                // outra largura fazia o card vazar por baixo da bolha.
-                variant={
-                  deleted
-                    ? "outline"
-                    : bookingCard
-                      ? "ghost"
-                      : mine
-                        ? "solid"
-                        : "soft"
-                }
-                onLongPress={
-                  deleted ? undefined : () => setMenuOpen(true)
-                }
-                onReply={deleted ? undefined : onReply}
+            <MaterialSymbol name="reply" size={18} color={wa.muted} />
+          </Animated.View>
+          <GestureDetector gesture={swipe}>
+            <Animated.View style={dragStyle}>
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={
                   deleted
                     ? "Mensagem apagada"
                     : bookingCard
                       ? bookingCardText(bookingCard)
-                      : `Mensagem de ${message.senderName}`
+                      : hasPhoto
+                        ? `Foto de ${message.senderName}${message.body ? `: ${message.body}` : ""}`
+                        : `Mensagem de ${message.senderName}: ${message.body ?? ""}`
                 }
                 accessibilityHint={
                   deleted
                     ? undefined
                     : "Segure para copiar, citar ou deletar"
                 }
+                accessibilityActions={
+                  deleted
+                    ? undefined
+                    : [{ name: "reply", label: "Citar" }]
+                }
+                onAccessibilityAction={(event) => {
+                  if (event.nativeEvent.actionName === "reply") onReply();
+                }}
+                onLongPress={deleted ? undefined : () => setMenuOpen(true)}
+                style={{
+                  alignSelf: mine ? "flex-end" : "flex-start",
+                  width: fixedBubbleWidth ? "100%" : undefined,
+                  maxWidth: maxBubbleWidth,
+                  minWidth: 76,
+                  backgroundColor: mine ? wa.mine : wa.other,
+                  borderRadius: 8,
+                  // Cantinho do primeiro balão da sequência, no lado
+                  // de quem enviou, como a "caudinha" do WhatsApp.
+                  borderTopRightRadius: mine && firstInRun ? 2 : 8,
+                  borderTopLeftRadius: !mine && firstInRun ? 2 : 8,
+                  paddingHorizontal: bookingCard ? 6 : hasPhoto ? 4 : 10,
+                  paddingVertical: bookingCard || hasPhoto ? 6 : 7,
+                  opacity: deleted ? 0.85 : 1,
+                  shadowColor: "#000000",
+                  shadowOpacity: 0.08,
+                  shadowRadius: 1,
+                  shadowOffset: { width: 0, height: 1 },
+                  elevation: 1,
+                }}
               >
+                {showSenderName ? (
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 13,
+                      fontWeight: "700",
+                      marginBottom: 2,
+                      marginHorizontal: hasPhoto || bookingCard ? 4 : 0,
+                      color: nameColor(message.sender_id, scheme),
+                    }}
+                  >
+                    {message.senderName}
+                  </Text>
+                ) : null}
                 {quoted ? (
                   <Pressable
                     accessibilityRole="button"
@@ -1109,14 +2066,10 @@ function ChatMessageRow({
                       deleted ? undefined : () => setMenuOpen(true)
                     }
                     style={{
-                      borderLeftWidth: 3,
-                      borderLeftColor: quotedOnPrimary
-                        ? colors.onPrimary
-                        : colors.primary,
-                      backgroundColor: quotedOnPrimary
-                        ? "rgba(255,255,255,0.18)"
-                        : colors.primarySoft,
-                      borderRadius: 10,
+                      borderLeftWidth: 4,
+                      borderLeftColor: nameColor(quoted.sender_id, scheme),
+                      backgroundColor: mine ? wa.quoteMine : wa.quoteOther,
+                      borderRadius: 6,
                       paddingHorizontal: 8,
                       paddingVertical: 5,
                       marginBottom: 6,
@@ -1125,20 +2078,22 @@ function ChatMessageRow({
                     <Text
                       numberOfLines={1}
                       style={{
-                        fontSize: 11,
+                        fontSize: 12.5,
                         fontWeight: "700",
-                        color: quotedOnPrimary ? colors.onPrimary : colors.primary,
+                        color: nameColor(quoted.sender_id, scheme),
                       }}
                     >
-                      {quoted.senderName}
+                      {quoted.sender_id === myId
+                        ? "Você"
+                        : quoted.senderName}
                     </Text>
                     <Text
                       numberOfLines={2}
                       style={{
-                        fontSize: 12.5,
-                        lineHeight: 17,
+                        fontSize: 13,
+                        lineHeight: 18,
                         fontStyle: quoted.deleted_at ? "italic" : "normal",
-                        color: quotedOnPrimary ? colors.onPrimary : colors.muted,
+                        color: wa.muted,
                       }}
                     >
                       {quoted.deleted_at
@@ -1148,26 +2103,33 @@ function ChatMessageRow({
                   </Pressable>
                 ) : null}
                 {deleted ? (
-                  <View className="flex-row items-center gap-1.5">
-                    <MaterialSymbol
-                      name="block"
-                      size={15}
-                      color={colors.muted}
-                    />
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <MaterialSymbol name="block" size={16} color={wa.muted} />
                     <Text
-                      className="text-sm italic text-muted"
-                      style={{ lineHeight: 24 }}
+                      style={{
+                        fontSize: 15,
+                        fontStyle: "italic",
+                        color: wa.muted,
+                      }}
                     >
                       Mensagem apagada
                     </Text>
                   </View>
                 ) : (
                   <>
-                    {message.attachment_path ? (
+                    {hasPhoto && message.attachment_path ? (
                       <ChatPhoto
                         path={message.attachment_path}
-                        width={message.attachment_width}
-                        height={message.attachment_height}
+                        width={photoWidth}
+                        attachmentWidth={message.attachment_width}
+                        attachmentHeight={message.attachment_height}
+                        withCaption={Boolean(message.body)}
                         onPress={onPhotoPress}
                         onLongPress={() => setMenuOpen(true)}
                       />
@@ -1180,136 +2142,153 @@ function ChatMessageRow({
                         onLongPress={() => setMenuOpen(true)}
                         style={{ width: "100%" }}
                       >
-                        <BookingCardView card={bookingCard} mine={mine} />
+                        <BookingCardView
+                          card={bookingCard}
+                          mine={mine}
+                          width={cardBubbleWidth - 12}
+                        />
                       </Pressable>
                     ) : null}
                     {message.body ? (
-                      <MessageBubbleText>{message.body}</MessageBubbleText>
+                      <Text
+                        style={{
+                          fontSize: 15.5,
+                          lineHeight: 21,
+                          color: wa.text,
+                          marginHorizontal: hasPhoto ? 4 : 0,
+                          marginTop: hasPhoto ? 6 : 0,
+                        }}
+                      >
+                        {message.body}
+                      </Text>
                     ) : null}
                   </>
                 )}
-              </MessageBubble>
-            </View>
-            <MenuContent align={mine ? "end" : "start"} width={220}>
-              {message.body || bookingCard ? (
-                <MenuItem
-                  icon={
-                    <MaterialSymbol
-                      name="content_copy"
-                      size={18}
-                      color={colors.muted}
-                    />
-                  }
-                  onSelect={onCopy}
-                >
-                  Copiar
-                </MenuItem>
-              ) : null}
-              <MenuItem
-                icon={
-                  <MaterialSymbol
-                    name="reply"
-                    size={18}
-                    color={colors.muted}
-                  />
-                }
-                onSelect={onReply}
-              >
-                Citar
-              </MenuItem>
-              {mine ? (
-                <MenuItem
-                  destructive
-                  icon={
-                    <MaterialSymbol
-                      name="delete"
-                      size={18}
-                      color={colors.destructive}
-                    />
-                  }
-                  onSelect={onDelete}
-                >
-                  Deletar
-                </MenuItem>
-              ) : null}
-            </MenuContent>
-          </Menu>
-          <MessageFooter>
-            <Text
-              className="text-[11px] text-muted"
-              style={{ fontVariant: ["tabular-nums"] }}
+                {photoOnly ? (
+                  <View
+                    style={{
+                      position: "absolute",
+                      right: 10,
+                      bottom: 10,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 3,
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 10,
+                      backgroundColor: "rgba(0,0,0,0.45)",
+                    }}
+                  >
+                    {meta}
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      alignSelf: "flex-end",
+                      gap: 3,
+                      marginTop: 3,
+                      marginHorizontal: bookingCard || hasPhoto ? 4 : 0,
+                    }}
+                  >
+                    {meta}
+                  </View>
+                )}
+              </Pressable>
+            </Animated.View>
+          </GestureDetector>
+        </View>
+        <MenuContent align={mine ? "end" : "start"} width={220}>
+          {message.body || bookingCard ? (
+            <MenuItem
+              icon={
+                <MaterialSymbol
+                  name="content_copy"
+                  size={18}
+                  color={colors.muted}
+                />
+              }
+              onSelect={onCopy}
             >
-              {dayKeyOf(new Date(message.created_at)) === todayKey()
-                ? formatTime(message.created_at)
-                : `${formatDayMonth(dayKeyOf(new Date(message.created_at)))} · ${formatTime(message.created_at)}`}
-            </Text>
-          </MessageFooter>
-        </MessageContent>
-      </Message>
+              Copiar
+            </MenuItem>
+          ) : null}
+          <MenuItem
+            icon={
+              <MaterialSymbol name="reply" size={18} color={colors.muted} />
+            }
+            onSelect={onReply}
+          >
+            Citar
+          </MenuItem>
+          {mine ? (
+            <MenuItem
+              destructive
+              icon={
+                <MaterialSymbol
+                  name="delete"
+                  size={18}
+                  color={colors.destructive}
+                />
+              }
+              onSelect={onDelete}
+            >
+              Deletar
+            </MenuItem>
+          ) : null}
+        </MenuContent>
+      </Menu>
     </View>
   );
 }
 
 /**
- * Card de agendamento (0.15.0): nome da profissional, sala,
- * modalidade, dia e horário. Usado na bolha do chat e no card de
- * confirmação antes de enviar (confirm = fundo da superfície).
+ * Card de agendamento: nome da profissional, sala, modalidade, dia e
+ * horário. Na bolha ele tem largura definida em dp (width) e ocupa o
+ * balão inteiro; no modal de confirmação, 100% da largura do modal.
+ * Sem largura definida ele colapsava e quebrava o texto letra a letra.
  */
 function BookingCardView({
   card,
   mine,
   confirm = false,
+  width,
 }: {
   card: ChatBookingCard;
   mine: boolean;
   confirm?: boolean;
+  width?: number;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
+  const wa = WA[scheme];
   const day = formatDayLong(dayKeyOf(new Date(card.startsAt)));
   const time = formatTimeRange(card.startsAt, card.endsAt);
-  const foreground = confirm
-    ? colors.foreground
-    : mine
-      ? colors.onPrimary
-      : colors.foreground;
-  const muted = confirm
-    ? colors.muted
-    : mine
-      ? colors.onPrimary
-      : colors.muted;
-  const accent = confirm
-    ? colors.primary
-    : mine
-      ? colors.onPrimary
-      : colors.primary;
+  const foreground = confirm ? colors.foreground : wa.text;
+  const muted = confirm ? colors.muted : wa.muted;
+  const accent = colors.primary;
   return (
     <View
       style={{
-        // Largura definida (100% da bolha ghost) para a altura ser
-        // medida já na largura final: com minWidth solto, a data
-        // quebrava em 2 linhas depois da medição e o card vazava
-        // por baixo do fundo da bolha.
-        width: "100%",
+        width: width ?? "100%",
         maxWidth: "100%",
-        borderRadius: 18,
-        borderWidth: 1,
-        borderColor: confirm
-          ? colors.border
-          : mine
-            ? colors.primary
-            : colors.border,
+        borderRadius: 12,
+        borderWidth: confirm ? 1 : 0,
+        borderColor: colors.border,
         backgroundColor: confirm
           ? colors.primarySoft
           : mine
-            ? colors.primary
-            : colors.surface,
-        paddingHorizontal: 14,
+            ? wa.cardMine
+            : wa.cardOther,
+        paddingHorizontal: 12,
         paddingVertical: 12,
         gap: 8,
       }}
     >
-      <View className="flex-row items-center gap-2.5">
+      <View
+        style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+      >
         <View
           style={{
             height: 38,
@@ -1320,16 +2299,21 @@ function BookingCardView({
             backgroundColor: confirm
               ? colors.surface
               : mine
-                ? "rgba(255,255,255,0.22)"
-                : colors.primarySoft,
+                ? wa.cardIconMine
+                : wa.cardIconOther,
           }}
         >
           <MaterialSymbol name="event_available" size={21} color={accent} />
         </View>
-        <View className="min-w-0 flex-1">
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text
             numberOfLines={1}
-            style={{ fontSize: 11, fontWeight: "700", color: accent }}
+            style={{
+              fontSize: 11,
+              fontWeight: "700",
+              letterSpacing: 0.5,
+              color: accent,
+            }}
           >
             PRÓXIMA RESERVA
           </Text>
@@ -1386,11 +2370,13 @@ function BookingCardRow({
   iconColor: string;
 }) {
   return (
-    <View className="flex-row items-center gap-2">
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+    >
       <MaterialSymbol name={icon} size={17} color={iconColor} />
       <Text
         numberOfLines={2}
-        style={{ flex: 1, fontSize: 13.5, lineHeight: 18, color }}
+        style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 18, color }}
       >
         {text}
       </Text>
@@ -1399,25 +2385,30 @@ function BookingCardRow({
 }
 
 /**
- * Foto da mensagem: URL assinada do bucket privado, proporção real
- * (limitada para não esticar a bolha), toque amplia e segurar abre
- * o mesmo menu da mensagem.
+ * Foto da mensagem: URL assinada do bucket privado, largura definida
+ * em dp e proporção real (limitada para não esticar a bolha), toque
+ * amplia e segurar abre o mesmo menu da mensagem.
  */
 function ChatPhoto({
   path,
   width,
-  height,
+  attachmentWidth,
+  attachmentHeight,
+  withCaption,
   onPress,
   onLongPress,
 }: {
   path: string;
-  width: number | null;
-  height: number | null;
+  width: number;
+  attachmentWidth: number | null;
+  attachmentHeight: number | null;
+  withCaption: boolean;
   onPress: (url: string) => void;
   onLongPress: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
+  const wa = WA[scheme];
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -1432,7 +2423,9 @@ function ChatPhoto({
     };
   }, [path]);
   const ratio =
-    width && height ? Math.min(1.6, Math.max(0.6, width / height)) : 4 / 3;
+    attachmentWidth && attachmentHeight
+      ? Math.min(1.6, Math.max(0.6, attachmentWidth / attachmentHeight))
+      : 4 / 3;
   return (
     <Pressable
       accessibilityRole="button"
@@ -1443,14 +2436,14 @@ function ChatPhoto({
       }}
       onLongPress={onLongPress}
       style={{
-        width: 220,
+        width,
         aspectRatio: ratio,
-        borderRadius: 14,
+        borderRadius: 8,
         overflow: "hidden",
-        backgroundColor: colors.primarySoft,
+        backgroundColor: wa.quoteOther,
         alignItems: "center",
         justifyContent: "center",
-        marginBottom: 4,
+        marginBottom: withCaption ? 2 : 0,
       }}
     >
       {url ? (
@@ -1472,63 +2465,6 @@ function ChatPhoto({
   );
 }
 
-function ConversationChip({
-  label,
-  icon,
-  personName,
-  avatarPath,
-  selected,
-  onPress,
-}: {
-  label: string;
-  icon?: "groups_2";
-  personName?: string;
-  avatarPath?: string | null;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const colors = palette[scheme];
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Conversa: ${label}`}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      className={`h-11 flex-row items-center gap-2 rounded-full border px-4 active:opacity-75 ${
-        selected
-          ? "border-transparent bg-primary"
-          : "border-border bg-surface"
-      }`}
-    >
-      {icon ? (
-        <MaterialSymbol
-          name={icon}
-          size={20}
-          color={selected ? colors.onPrimary : colors.primary}
-          filled={selected}
-        />
-      ) : (
-        <ProfileAvatar
-          name={personName ?? label}
-          avatarPath={avatarPath}
-          size={24}
-          fallbackBackground={selected ? "rgba(255,255,255,0.2)" : undefined}
-          fallbackForeground={selected ? colors.onPrimary : undefined}
-        />
-      )}
-      <Text
-        className={`text-sm font-semibold ${
-          selected ? "text-on-primary" : "text-foreground"
-        }`}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
-

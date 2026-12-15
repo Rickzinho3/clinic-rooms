@@ -108,6 +108,14 @@ O que já existe:
   Na 0.15.1: card de reserva no chat vira a própria superfície
   (sem bolha por trás), corrigindo o fundo que terminava antes do
   conteúdo e a faixa sobrando embaixo.
+  Na 0.24.0 o chat vira estilo WhatsApp: abre na lista de conversas
+  (equipe + diretas, última mensagem, horário e bolha de não lidas —
+  também no card do módulo Chat na dock), balões com ticks de leitura
+  (azul quando todas as outras participantes leram), separadores de
+  data, nome colorido no grupo e card de reserva com largura definida,
+  sem quebrar o texto. Sem migration nova: não lidas e ticks saem do
+  `last_read_at` que já existia. Notificação push com o app fechado
+  continua futuro.
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/
@@ -222,7 +230,7 @@ independentemente do fuso do aparelho.
   no SQL Editor e reimplantar a Edge Function `criar-profissional`
   (ver docs/backend.md). Sem o SQL, o app não mostra o cargo.
 
-Versão atual: **0.22.0**.
+Versão atual: **0.24.0**.
 
 ## Stack
 
