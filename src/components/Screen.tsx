@@ -100,7 +100,7 @@ export function Screen({
               <MaterialSymbol
                 name="chevron_left"
                 size={30}
-                color={colors.primary}
+                color={colors.foreground}
               />
               <Text className="text-foreground">Voltar</Text>
             </Pressable>
