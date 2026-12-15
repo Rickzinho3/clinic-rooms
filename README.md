@@ -125,7 +125,15 @@ O que já existe:
   bolha aparece na hora com relógio, o campo limpa imediatamente,
   várias mensagens seguidas são permitidas e falha vira "não
   enviada" com toque para tentar de novo, sem perder o texto. Push
-  com o app fechado continua futuro.
+  com o app fechado continua futuro. Na 0.27.0 o chat guarda
+  mensagens localmente (cache por conta no aparelho, últimas 200 por
+  conversa): lista e conversa abrem na hora do cache e o servidor
+  funde em segundo plano, sem tela de carregando; sem rede, lê do
+  aparelho com aviso discreto. Configurações → Armazenamento mostra
+  quanto há guardado e limpa a cópia local (não apaga nada do
+  servidor); sair da conta limpa junto. Entram também pílula de não
+  lidas ao abrir, caudinha nos balões, fundo com padrão sutil próprio
+  e transição de página lista ↔ conversa.
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/

@@ -117,6 +117,22 @@ nasce com e-mail confirmado e o trigger cria o perfil.
 Sem a função implantada, o app avisa esse passo e nada é criado. O cadastro
 público continua desligado.
 
+## Cache local do chat (0.27.0)
+
+A lista de conversas e as mensagens recentes (últimas 200 por
+conversa, no máximo 30 conversas) ficam guardadas no aparelho
+(AsyncStorage, `src/lib/chat-cache.ts`), em chaves por conta
+(`entre-salas:chat-cache:v1:<userId>:...`). Abrir o chat renderiza do
+cache na hora e busca o servidor em segundo plano, fundindo sem
+duplicar; sem rede, a leitura continua do cache com aviso discreto.
+Só mensagem confirmada pelo servidor é gravada — bolha otimista
+pendente/falha nunca entra, e foto guarda só o `attachment_path` (a
+URL assinada é refeita ao exibir, porque expira). Limpar em
+**Configurações → Armazenamento** apaga só a cópia local da conta
+logada; sair da conta ou trocar de conta também limpa. Nada disso
+toca o servidor nem a conversa das outras pessoas, e nenhum dado de
+paciente existe no chat.
+
 ## Cargo de desenvolvedor (0.22.0)
 
 `profiles.role` aceita `desenvolvedor`, `admin` e `profissional`.

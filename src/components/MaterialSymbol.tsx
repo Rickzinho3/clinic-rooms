@@ -74,7 +74,8 @@ export const MATERIAL_SYMBOL_NAMES = [
   "image",
   "front_loader",
   "android",
-  'engineering'
+  'engineering',
+  "storage",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

@@ -719,7 +719,9 @@ const styles = StyleSheet.create({
   root: {
     alignItems: "center",
     justifyContent: "center",
-    alignSelf: "flex-start",
+    // Sem alignSelf fixo: quem chama decide. O antigo "flex-start"
+    // vencia o items-center das telas de carregando e o spinner
+    // encostava à esquerda, torto em relação ao texto (0.27.0).
   },
   row: { flexDirection: "row", alignItems: "center" },
   column: { alignItems: "center" },

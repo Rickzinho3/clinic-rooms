@@ -3,6 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -31,12 +32,15 @@ import Animated, {
   FadeIn,
   FadeOut,
   LinearTransition,
+  SlideInLeft,
+  SlideInRight,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Circle, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { BootScreen } from "../src/components/BootScreen";
@@ -86,6 +90,12 @@ import {
   type ChatTypingChannel,
   type ChatTypingSignal,
 } from "../src/lib/chat";
+import {
+  loadChatConversationCache,
+  loadChatListCache,
+  saveChatConversationCache,
+  saveChatListCache,
+} from "../src/lib/chat-cache";
 import { isSupabaseConfigured } from "../src/lib/config";
 import {
   dayKeyOf,
@@ -119,7 +129,12 @@ import { roleLabel } from "../src/lib/types";
  * Broadcast (sem texto no cabeçalho), entrada suave das mensagens
  * novas e envio otimista — a bolha aparece na hora com relógio e é
  * reconciliada com o servidor/eco sem duplicar. Push com o app
- * fechado continua futuro — nada aqui promete isso.
+ * fechado continua futuro — nada aqui promete isso. Na 0.27.0 a
+ * lista e as mensagens recentes ficam em cache local por conta
+ * (src/lib/chat-cache.ts): abrir renderiza do aparelho na hora e o
+ * servidor funde em segundo plano, sem tela de carregando; pílula
+ * de não lidas, caudinha nos balões e transição de página
+ * lista ↔ conversa entram junto.
  *
  * Os balões são customizados nesta tela (não usam message/message-bubble
  * do beUI): era a cadeia shrink-to-fit da bolha ghost do beUI que fazia
@@ -148,7 +163,10 @@ const WA = {
     cardIconOther: "#FFFFFF",
     datePill: "#FFFFFF",
     green: "#00A884",
+    greenText: "#008069",
     tickBlue: "#53BDEB",
+    unreadPill: "#FFFFFF",
+    pattern: "rgba(17,27,33,0.05)",
     highlight: "rgba(0,168,132,0.16)",
   },
   dark: {
@@ -166,7 +184,10 @@ const WA = {
     cardIconOther: "rgba(255,255,255,0.08)",
     datePill: "#182229",
     green: "#00A884",
+    greenText: "#25D366",
     tickBlue: "#53BDEB",
+    unreadPill: "#182229",
+    pattern: "rgba(233,237,239,0.045)",
     highlight: "rgba(0,168,132,0.28)",
   },
 } as const;
@@ -280,6 +301,30 @@ function findOptimisticMatch(
   );
 }
 
+/**
+ * Pílula "Mensagem não lida: N" (foto de referência): conta as dos
+ * outros, não apagadas, depois do meu last_read_at ao abrir, e marca
+ * antes de qual mensagem ela entra. countHint é o unreadCount do
+ * resumo da lista (pode passar da janela carregada).
+ */
+function computeUnreadDivider(
+  messages: ChatMessageDetailed[],
+  countHint: number,
+  myReadAt: string | null,
+  myId: string | undefined,
+): { count: number; beforeId: string | null } | null {
+  if (!myId) return null;
+  const unread = messages.filter(
+    (m) =>
+      m.sender_id !== myId &&
+      !m.deleted_at &&
+      (!myReadAt || m.created_at > myReadAt),
+  );
+  const count = Math.max(countHint, unread.length);
+  if (count <= 0) return null;
+  return { count, beforeId: unread[0]?.id ?? null };
+}
+
 interface ListEntry {
   key: string;
   target: Target;
@@ -300,6 +345,18 @@ export default function Chat() {
   const [listLoading, setListLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+  // Cache local (0.27.0): offline mostrando o que está no aparelho,
+  // pílula de não lidas congelada na abertura e direção da transição
+  // de página lista ↔ conversa.
+  const [listOffline, setListOffline] = useState(false);
+  const [chatOffline, setChatOffline] = useState(false);
+  const [unreadDivider, setUnreadDivider] = useState<{
+    count: number;
+    beforeId: string | null;
+  } | null>(null);
+  const [pageDirection, setPageDirection] = useState<
+    "none" | "forward" | "back"
+  >("none");
   // null = lista de conversas; preenchido = conversa aberta.
   const [selected, setSelected] = useState<Target | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -366,6 +423,17 @@ export default function Chat() {
   const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  // Cache: só grava depois da hidratação inicial, para o estado vazio
+  // de abertura não apagar o que está guardado.
+  const listCacheReady = useRef(false);
+  const peopleRef = useRef<ChatPerson[]>([]);
+  const summariesRef = useRef<ChatConversationSummary[]>([]);
+  useEffect(() => {
+    peopleRef.current = people;
+  }, [people]);
+  useEffect(() => {
+    summariesRef.current = summaries;
+  }, [summaries]);
 
   const myId = profile?.id ?? session?.user.id;
   const myIdRef = useRef(myId);
@@ -477,20 +545,41 @@ export default function Chat() {
       ]);
       if (seq !== listSeq.current) return;
       let nextError: string | null = null;
+      let nextPeople = peopleRef.current;
+      let nextSummaries = summariesRef.current;
       if (peopleResult.status === "fulfilled") {
         peopleById.current = new Map(
           peopleResult.value.map((p) => [p.id, p]),
         );
-        setPeople(peopleResult.value.filter((p) => p.id !== myId));
+        nextPeople = peopleResult.value.filter((p) => p.id !== myId);
+        setPeople(nextPeople);
       } else {
         nextError = traduzErroChat(peopleResult.reason);
       }
       if (summariesResult.status === "fulfilled") {
-        setSummaries(summariesResult.value);
+        nextSummaries = summariesResult.value;
+        setSummaries(nextSummaries);
       } else {
         nextError = traduzErroChat(summariesResult.reason);
       }
-      setListError(nextError);
+      const bothFailed =
+        peopleResult.status === "rejected" &&
+        summariesResult.status === "rejected";
+      const hasLocal =
+        peopleRef.current.length > 0 || summariesRef.current.length > 0;
+      if (bothFailed && hasLocal) {
+        // Sem rede com cache: mostra o aparelho e avisa discreto,
+        // sem tela de erro bloqueando a leitura.
+        setListOffline(true);
+        setListError(null);
+      } else {
+        setListOffline(false);
+        setListError(nextError);
+      }
+      if (!bothFailed) {
+        listCacheReady.current = true;
+        void saveChatListCache(myId, nextPeople, nextSummaries);
+      }
       setListLoading(false);
       setRefreshing(false);
     },
@@ -499,9 +588,20 @@ export default function Chat() {
 
   useEffect(() => {
     if (!session) return;
-    // listLoading já nasce true; "initial" fica para o botão de tentar
-    // de novo. O realtime abaixo
+    // Cache primeiro (lista na hora, sem "Carregando conversas…"),
+    // servidor em segundo plano fundindo por cima. listLoading já
+    // nasce true e só aparece sem cache; "initial" fica para o botão
+    // de tentar de novo.
+    const userId = session.user.id;
     void (async () => {
+      const cached = await loadChatListCache(userId);
+      if (cached) {
+        peopleById.current = new Map(cached.people.map((p) => [p.id, p]));
+        setPeople(cached.people);
+        setSummaries(cached.summaries);
+        setListLoading(false);
+      }
+      listCacheReady.current = true;
       await loadList("silent");
     })();
     // Só na abertura da tela (e se a conta trocar); o realtime
@@ -528,6 +628,37 @@ export default function Chat() {
       unsubscribe?.();
     };
   }, [loadList, myId]);
+
+  // Cache da lista sempre atual (não lidas, última mensagem, ticks):
+  // qualquer mudança de estado grava com debounce curto.
+  useEffect(() => {
+    if (!myId || !listCacheReady.current) return;
+    if (people.length === 0 && summaries.length === 0) return;
+    const timer = setTimeout(
+      () => void saveChatListCache(myId, people, summaries),
+      400,
+    );
+    return () => clearTimeout(timer);
+  }, [myId, people, summaries]);
+
+  // Cache da conversa aberta: enviada reconciliada, recebida ao vivo,
+  // apagada e leitura refletem aqui. Bolha pendente/falha é filtrada
+  // na gravação (chat-cache), nunca vira mensagem confirmada.
+  useEffect(() => {
+    if (!myId || !conversationId || loadingChat) return;
+    const timer = setTimeout(
+      () =>
+        void saveChatConversationCache(
+          myId,
+          conversationId,
+          messages,
+          participantsReadAt,
+          hasOlder,
+        ),
+      400,
+    );
+    return () => clearTimeout(timer);
+  }, [conversationId, hasOlder, loadingChat, messages, myId, participantsReadAt]);
 
   // Canais de "digitando" (Broadcast): um por conversa conhecida
   // (resumos da lista + conversa aberta), para a bolha na conversa e
@@ -585,39 +716,34 @@ export default function Chat() {
     async (next: Target, summary?: ChatConversationSummary | null) => {
       const seq = ++openSeq.current;
       emitTyping(false);
-      conversationIdRef.current = null;
-      setAnimatedIds(new Set());
-      setSelected(next);
-      setLoadingChat(true);
-      setError(null);
-      setConversationId(null);
-      updateMessages([]);
-      setParticipantsReadAt(summary?.participantsReadAt ?? {});
-      setHasOlder(false);
-      setReplyingTo(null);
-      setHighlightedId(null);
-      setPendingPhoto(null);
-      setPendingBooking(null);
-      rowY.current.clear();
-      nearBottom.current = true;
-      try {
-        const id =
-          next.kind === "equipe"
-            ? await ensureTeamChat()
-            : await ensureDirectChat(next.person.id);
-        const [loaded, readAt] = await Promise.all([
-          fetchChatMessages(id),
-          // Ticks: se a consulta de leitura falhar, usa o resumo da
-          // lista em vez de quebrar a abertura da conversa.
-          fetchChatParticipantsReadAt(id).catch(
-            () => summary?.participantsReadAt ?? {},
-          ),
-        ]);
+      const summaryUnread = summary?.unreadCount ?? 0;
+      const summaryMyReadAt =
+        myId && summary ? (summary.participantsReadAt[myId] ?? null) : null;
+
+      // Cache primeiro: se esta conversa já foi aberta, ela renderiza
+      // do aparelho na hora (sem "Abrindo a conversa…") e o servidor
+      // funde em segundo plano. A leitura do AsyncStorage é rápida o
+      // bastante para a transição já deslizar com a conversa pronta.
+      let cachedId: string | null = summary?.conversationId ?? null;
+      let cachedMessages: ChatMessageDetailed[] = [];
+      let cachedHasOlder = false;
+      let showedCache = false;
+      if (myId && cachedId) {
+        const cached = await loadChatConversationCache(myId, cachedId);
         if (seq !== openSeq.current) return;
-        // Envios otimistas/falhos desta conversa que ainda não estão
-        // no servidor voltam para a tela (não somem ao trocar de aba).
+        if (cached) {
+          showedCache = true;
+          cachedMessages = cached.messages;
+          cachedHasOlder = cached.hasOlder;
+        }
+      }
+
+      const pendingFor = (
+        id: string,
+        loaded: ChatMessageDetailed[],
+      ): ChatMessageDetailed[] => {
         const loadedIds = new Set(loaded.map((m) => m.id));
-        const stillPending = [...pendingSends.current.values()]
+        return [...pendingSends.current.values()]
           .filter(
             (pending) =>
               pending.conversationId === id &&
@@ -632,25 +758,146 @@ export default function Chat() {
                   message.clientId,
               ),
           );
+      };
+
+      setPageDirection("forward");
+      setAnimatedIds(new Set());
+      setSelected(next);
+      setError(null);
+      setChatOffline(false);
+      setReplyingTo(null);
+      setHighlightedId(null);
+      setPendingPhoto(null);
+      setPendingBooking(null);
+      rowY.current.clear();
+      nearBottom.current = true;
+      if (showedCache && cachedId) {
+        conversationIdRef.current = cachedId;
+        setConversationId(cachedId);
+        updateMessages(
+          sortMessages([
+            ...cachedMessages,
+            ...pendingFor(cachedId, cachedMessages),
+          ]),
+        );
+        setParticipantsReadAt(summary?.participantsReadAt ?? {});
+        setHasOlder(cachedHasOlder);
+        setLoadingChat(false);
+        // Pílula de não lidas congelada no que havia ao abrir.
+        setUnreadDivider(
+          computeUnreadDivider(
+            cachedMessages,
+            summaryUnread,
+            summaryMyReadAt,
+            myId,
+          ),
+        );
+      } else {
+        conversationIdRef.current = null;
+        setConversationId(null);
+        updateMessages([]);
+        setParticipantsReadAt(summary?.participantsReadAt ?? {});
+        setHasOlder(false);
+        setUnreadDivider(null);
+        setLoadingChat(true);
+      }
+      try {
+        const id =
+          next.kind === "equipe"
+            ? await ensureTeamChat()
+            : await ensureDirectChat(next.person.id);
+        let readAtFresh = true;
+        const [loaded, readAt] = await Promise.all([
+          fetchChatMessages(id),
+          // Ticks: se a consulta de leitura falhar, usa o resumo da
+          // lista em vez de quebrar a abertura da conversa.
+          fetchChatParticipantsReadAt(id).catch(() => {
+            readAtFresh = false;
+            return summary?.participantsReadAt ?? {};
+          }),
+        ]);
+        if (seq !== openSeq.current) return;
+        // Funde servidor com o que já está na tela (cache + realtime
+        // que chegou durante a busca + otimistas), sem duplicar e
+        // sem pulo de scroll. Janela completa do servidor (< 200)
+        // substitui o cache; janela cheia une as duas.
+        const current = messagesRef.current.filter(
+          (m) => m.conversation_id === id,
+        );
+        let merged: ChatMessageDetailed[];
+        if (loaded.length < 200) {
+          merged = sortMessages([...loaded, ...pendingFor(id, loaded)]);
+        } else {
+          const byId = new Map(current.map((m) => [m.id, m]));
+          for (const message of loaded) {
+            const existing = byId.get(message.id);
+            byId.set(message.id, {
+              ...message,
+              clientId: existing?.clientId,
+              senderAvatarPath:
+                existing?.senderAvatarPath ?? message.senderAvatarPath,
+              quoted: message.quoted ?? existing?.quoted ?? null,
+            });
+          }
+          const optimistic = current.filter(
+            (m) =>
+              m.deliveryState &&
+              !loaded.some(
+                (server) =>
+                  findOptimisticMatch([m], server)?.clientId === m.clientId,
+              ),
+          );
+          merged = sortMessages([...byId.values(), ...optimistic]);
+        }
         conversationIdRef.current = id;
         setConversationId(id);
-        updateMessages(sortMessages([...loaded, ...stillPending]));
+        updateMessages(merged);
         setParticipantsReadAt(readAt);
         setHasOlder(loaded.length >= 200);
+        setChatOffline(false);
+        if (!showedCache) {
+          setUnreadDivider(
+            computeUnreadDivider(
+              loaded,
+              // Leitura fresca manda: resumo velho não inventa não lida.
+              readAtFresh ? 0 : summaryUnread,
+              myId ? (readAt[myId] ?? summaryMyReadAt) : null,
+              myId,
+            ),
+          );
+        }
         // Abrir zera as não lidas desta conversa (lista e selo).
-        setSummaries((current) =>
-          current.map((s) =>
-            s.conversationId === id ? { ...s, unreadCount: 0 } : s,
+        setSummaries((currentSummaries) =>
+          currentSummaries.map((summaryItem) =>
+            summaryItem.conversationId === id
+              ? { ...summaryItem, unreadCount: 0 }
+              : summaryItem,
           ),
         );
         const last = loaded[loaded.length - 1];
         if (myId && last) void markChatRead(id, myId, last.created_at);
+        if (myId) {
+          void saveChatConversationCache(
+            myId,
+            id,
+            merged,
+            readAt,
+            loaded.length >= 200,
+          );
+        }
       } catch (e) {
         if (seq !== openSeq.current) return;
-        conversationIdRef.current = null;
-        setConversationId(null);
-        updateMessages([]);
-        setError(traduzErroChat(e));
+        if (showedCache) {
+          // Sem rede com cache: leitura continua do aparelho, com
+          // aviso discreto — nada de tela de erro.
+          setChatOffline(true);
+          setError(null);
+        } else {
+          conversationIdRef.current = null;
+          setConversationId(null);
+          updateMessages([]);
+          setError(traduzErroChat(e));
+        }
       } finally {
         if (seq === openSeq.current) setLoadingChat(false);
       }
@@ -665,19 +912,38 @@ export default function Chat() {
     const last = serverMessages[serverMessages.length - 1];
     if (conversationId && myId && last) {
       void markChatRead(conversationId, myId, last.created_at);
+      void saveChatConversationCache(
+        myId,
+        conversationId,
+        messages,
+        participantsReadAt,
+        hasOlder,
+      );
     }
     conversationIdRef.current = null;
     setAnimatedIds(new Set());
+    setPageDirection("back");
     setSelected(null);
     setConversationId(null);
     updateMessages([]);
     setError(null);
+    setChatOffline(false);
+    setUnreadDivider(null);
     setReplyingTo(null);
     setPendingPhoto(null);
     setPendingBooking(null);
     setHighlightedId(null);
     void loadList("silent");
-  }, [conversationId, emitTyping, loadList, messages, myId, updateMessages]);
+  }, [
+    conversationId,
+    emitTyping,
+    hasOlder,
+    loadList,
+    messages,
+    myId,
+    participantsReadAt,
+    updateMessages,
+  ]);
 
   // Botão voltar do Android dentro da conversa volta para a lista,
   // como no WhatsApp — não sai do chat.
@@ -1446,7 +1712,15 @@ export default function Chat() {
       edges={["top", "bottom"]}
     >
       {selected === null ? (
-        <>
+        <Animated.View
+          key="lista"
+          style={{ flex: 1 }}
+          entering={
+            pageDirection === "back"
+              ? pageEntering("back", reducedMotion)
+              : undefined
+          }
+        >
           {/* Cabeçalho no padrão do app: voltar flutuante, título centralizado. */}
           <View className="relative px-5 pt-[76px]">
             <Text
@@ -1472,6 +1746,14 @@ export default function Chat() {
             <Text className="text-foreground">Voltar</Text>
           </Pressable>
 
+          {listOffline ? (
+            <Text
+              className="px-5 pt-3 text-center text-[13px] leading-[18px]"
+              style={{ color: colors.muted }}
+            >
+              Sem conexão — mostrando as conversas salvas neste aparelho.
+            </Text>
+          ) : null}
           {listError && people.length > 0 ? (
             <Text
               className="px-5 pt-3 text-[13px] leading-[18px]"
@@ -1556,8 +1838,17 @@ export default function Chat() {
               </>
             )}
           </ScrollView>
-        </>
+        </Animated.View>
       ) : (
+        <Animated.View
+          key="conversa"
+          style={{ flex: 1, backgroundColor: wa.bg }}
+          entering={
+            pageDirection === "forward"
+              ? pageEntering("forward", reducedMotion)
+              : undefined
+          }
+        >
         <KeyboardAvoidingView
           className="flex-1"
           style={{ flex: 1, backgroundColor: wa.bg }}
@@ -1636,10 +1927,26 @@ export default function Chat() {
             </View>
           </View>
 
+          {chatOffline ? (
+            <Text
+              style={{
+                paddingHorizontal: 16,
+                paddingVertical: 6,
+                textAlign: "center",
+                fontSize: 12.5,
+                color: wa.muted,
+                backgroundColor: wa.header,
+              }}
+            >
+              Sem conexão — mostrando as mensagens salvas neste aparelho.
+            </Text>
+          ) : null}
+          <View style={{ flex: 1, minHeight: 0 }}>
+            <ChatBackgroundPattern color={wa.pattern} />
           <ScrollView
             ref={scrollRef}
             className="flex-1"
-            style={{ flex: 1, minHeight: 0, backgroundColor: wa.bg }}
+            style={{ flex: 1, minHeight: 0, backgroundColor: "transparent" }}
             contentContainerStyle={{
               paddingHorizontal: 12,
               paddingVertical: 12,
@@ -1748,9 +2055,19 @@ export default function Chat() {
                       newDay ||
                       !previous ||
                       previous.sender_id !== message.sender_id;
+                    const showUnreadPill =
+                      unreadDivider !== null &&
+                      (unreadDivider.beforeId === message.id ||
+                        (index === 0 &&
+                          !messages.some(
+                            (m) => m.id === unreadDivider.beforeId,
+                          )));
                     return (
                       <Fragment key={message.clientId ?? message.id}>
                         {newDay ? <DateSeparator day={day} /> : null}
+                        {showUnreadPill && unreadDivider ? (
+                          <UnreadPill count={unreadDivider.count} />
+                        ) : null}
                         <ChatMessageRow
                           message={message}
                           mine={message.sender_id === myId}
@@ -1791,6 +2108,7 @@ export default function Chat() {
               </>
             )}
           </ScrollView>
+          </View>
 
           <View
             className="px-4 pb-3 pt-1"
@@ -1925,6 +2243,7 @@ export default function Chat() {
             />
           </View>
         </KeyboardAvoidingView>
+        </Animated.View>
       )}
       <Modal
         visible={Boolean(pendingBooking)}
@@ -2369,6 +2688,116 @@ function ConversationListRow({
   );
 }
 
+/**
+ * Transição de página do chat (0.27.0): entrar numa conversa empurra
+ * da direita, voltar retorna da esquerda — mesmo vocabulário da
+ * agenda (deslize curto com fade). Reduced motion vira fade curto.
+ * A tela é uma só (lista/conversa por estado); a transição é a
+ * entrada do contêiner de cada página, sem reescrever a navegação.
+ */
+function pageEntering(direction: "forward" | "back", reducedMotion: boolean) {
+  if (reducedMotion) return FadeIn.duration(120);
+  return direction === "forward"
+    ? SlideInRight.duration(300)
+    : SlideInLeft.duration(300);
+}
+
+/** Pílula central de não lidas ao abrir, como na foto do WhatsApp. */
+function UnreadPill({ count }: { count: number }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const wa = WA[scheme];
+  return (
+    <View
+      accessibilityLabel={`${count} ${count === 1 ? "mensagem não lida" : "mensagens não lidas"}`}
+      style={{
+        alignSelf: "center",
+        marginVertical: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 999,
+        backgroundColor: wa.unreadPill,
+        shadowColor: "#000000",
+        shadowOpacity: 0.08,
+        shadowRadius: 1,
+        shadowOffset: { width: 0, height: 1 },
+        elevation: 1,
+      }}
+    >
+      <Text style={{ fontSize: 12.5, fontWeight: "500", color: wa.muted }}>
+        {count === 1 ? "Mensagem não lida: 1" : `Mensagens não lidas: ${count}`}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Fundo da conversa com padrão de rabiscos bem sutil, desenhado aqui
+ * (círculos, arcos e traços próprios — não é o papel de parede do
+ * WhatsApp). Fixo atrás da rolagem, claro e escuro pela cor do tema.
+ */
+const ChatBackgroundPattern = memo(function ChatBackgroundPattern({
+  color,
+}: {
+  color: string;
+}) {
+  const tiles = [];
+  const tile = 120;
+  for (let row = 0; row < 9; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const x = col * tile + (row % 2 === 0 ? 0 : tile / 2);
+      const y = row * tile;
+      tiles.push(
+        <Fragment key={`${row}-${col}`}>
+          <Circle cx={x + 26} cy={y + 30} r={11} stroke={color} strokeWidth={1.6} fill="none" />
+          <Path d={`M ${x + 62} ${y + 18} q 10 12 0 24 q -10 -12 0 -24`} stroke={color} strokeWidth={1.6} fill="none" />
+          <Path d={`M ${x + 18} ${y + 78} l 22 0 l -6 14 l -10 0 z`} stroke={color} strokeWidth={1.6} fill="none" />
+          <Circle cx={x + 88} cy={y + 86} r={4} fill={color} />
+          <Path d={`M ${x + 52} ${y + 104} q 8 -10 16 0`} stroke={color} strokeWidth={1.6} fill="none" />
+        </Fragment>,
+      );
+    }
+  }
+  return (
+    <Svg
+      pointerEvents="none"
+      width="100%"
+      height="100%"
+      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+    >
+      {tiles}
+    </Svg>
+  );
+});
+
+/**
+ * Caudinha triangular do primeiro balão da sequência (foto de
+ * referência): SVG pequeno encostado no canto superior do lado de
+ * quem enviou, na mesma cor do balão.
+ */
+function BubbleTail({ mine, color }: { mine: boolean; color: string }) {
+  return (
+    <Svg
+      pointerEvents="none"
+      width={12}
+      height={14}
+      style={{
+        position: "absolute",
+        top: 0,
+        ...(mine ? { right: -8 } : { left: -8 }),
+      }}
+    >
+      <Path
+        d={
+          mine
+            ? "M 0 0 L 12 0 C 8 2, 4 7, 0 14 Z"
+            : "M 12 0 L 0 0 C 4 2, 8 7, 12 14 Z"
+        }
+        fill={color}
+      />
+    </Svg>
+  );
+}
+
 /** Pílula central de data entre dias diferentes na conversa. */
 function DateSeparator({ day }: { day: DayKey }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
@@ -2380,7 +2809,7 @@ function DateSeparator({ day }: { day: DayKey }) {
         marginVertical: 12,
         paddingHorizontal: 12,
         paddingVertical: 5,
-        borderRadius: 8,
+        borderRadius: 999,
         backgroundColor: wa.datePill,
         shadowColor: "#000000",
         shadowOpacity: 0.08,
@@ -2541,6 +2970,7 @@ function TypingBubble({
         elevation: 1,
       }}
     >
+      <BubbleTail mine={false} color={wa.other} />
       {showNames ? (
         <Text
           numberOfLines={1}
@@ -2626,6 +3056,17 @@ function ChatMessageRow({
   const pending = message.deliveryState === "enviando";
   const failed = message.deliveryState === "falhou";
   const photoOnly = hasPhoto && !message.body && !quoted && !showSenderName;
+  // Horário/ticks como na foto: ao lado do texto em mensagem curta
+  // (e na legenda da foto); canto inferior direito nas longas.
+  const inlineMeta =
+    !photoOnly &&
+    !bookingCard &&
+    Boolean(message.body) &&
+    (hasPhoto ||
+      (!quoted &&
+        !showSenderName &&
+        !message.body!.includes("\n") &&
+        message.body!.length <= 42));
 
   // Área útil da conversa: tela menos o respiro lateral (12 + 12).
   const maxBubbleWidth = Math.floor((windowWidth - 24) * 0.82);
@@ -2794,6 +3235,12 @@ function ChatMessageRow({
                   elevation: 1,
                 }}
               >
+                {firstInRun ? (
+                  <BubbleTail
+                    mine={mine}
+                    color={mine ? wa.mine : wa.other}
+                  />
+                ) : null}
                 {showSenderName ? (
                   <Text
                     numberOfLines={1}
@@ -2818,11 +3265,15 @@ function ChatMessageRow({
                     }
                     style={{
                       borderLeftWidth: 4,
-                      borderLeftColor: nameColor(quoted.sender_id, scheme),
+                      borderLeftColor:
+                        quoted.sender_id === myId
+                          ? wa.greenText
+                          : nameColor(quoted.sender_id, scheme),
                       backgroundColor: mine ? wa.quoteMine : wa.quoteOther,
-                      borderRadius: 6,
-                      paddingHorizontal: 8,
-                      paddingVertical: 5,
+                      borderRadius: 12,
+                      overflow: "hidden",
+                      paddingHorizontal: 10,
+                      paddingVertical: 7,
                       marginBottom: 6,
                     }}
                   >
@@ -2831,7 +3282,10 @@ function ChatMessageRow({
                       style={{
                         fontSize: 12.5,
                         fontWeight: "700",
-                        color: nameColor(quoted.sender_id, scheme),
+                        color:
+                          quoted.sender_id === myId
+                            ? wa.greenText
+                            : nameColor(quoted.sender_id, scheme),
                       }}
                     >
                       {quoted.sender_id === myId
@@ -2896,7 +3350,7 @@ function ChatMessageRow({
                                   ),
                                 )
                               : 4 / 3,
-                          borderRadius: 8,
+                          borderRadius: 16,
                           overflow: "hidden",
                           backgroundColor: wa.quoteOther,
                           marginBottom: message.body ? 2 : 0,
@@ -2937,17 +3391,50 @@ function ChatMessageRow({
                       </Pressable>
                     ) : null}
                     {message.body ? (
-                      <Text
-                        style={{
-                          fontSize: 15.5,
-                          lineHeight: 21,
-                          color: wa.text,
-                          marginHorizontal: hasPhoto ? 4 : 0,
-                          marginTop: hasPhoto ? 6 : 0,
-                        }}
-                      >
-                        {message.body}
-                      </Text>
+                      inlineMeta ? (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "flex-end",
+                            gap: 8,
+                            marginHorizontal: hasPhoto ? 4 : 0,
+                            marginTop: hasPhoto ? 6 : 0,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              flexShrink: 1,
+                              fontSize: 15.5,
+                              lineHeight: 21,
+                              color: wa.text,
+                            }}
+                          >
+                            {message.body}
+                          </Text>
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 3,
+                              paddingBottom: 1,
+                            }}
+                          >
+                            {meta}
+                          </View>
+                        </View>
+                      ) : (
+                        <Text
+                          style={{
+                            fontSize: 15.5,
+                            lineHeight: 21,
+                            color: wa.text,
+                            marginHorizontal: hasPhoto ? 4 : 0,
+                            marginTop: hasPhoto ? 6 : 0,
+                          }}
+                        >
+                          {message.body}
+                        </Text>
+                      )
                     ) : null}
                   </>
                 )}
@@ -2968,7 +3455,7 @@ function ChatMessageRow({
                   >
                     {meta}
                   </View>
-                ) : (
+                ) : inlineMeta ? null : (
                   <View
                     style={{
                       flexDirection: "row",
@@ -3288,7 +3775,7 @@ function ChatPhoto({
       style={{
         width,
         aspectRatio: ratio,
-        borderRadius: 8,
+        borderRadius: 16,
         overflow: "hidden",
         backgroundColor: wa.quoteOther,
         alignItems: "center",

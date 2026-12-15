@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { clearChatCache } from "./chat-cache";
 import { supabase } from "./supabase";
 import type { Profile } from "./types";
 
@@ -76,8 +77,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         if (mounted) setLoading(false);
       });
+    let previousUserId: string | null = null;
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, nextSession) => {
+        // Troca de conta/sessão encerrada: o cache local do chat da
+        // conta anterior sai do aparelho (0.27.0).
+        const nextUserId = nextSession?.user.id ?? null;
+        if (previousUserId && previousUserId !== nextUserId) {
+          void clearChatCache(previousUserId);
+        }
+        previousUserId = nextUserId;
         setSession(nextSession);
         setLoading(false);
         void loadProfile(nextSession?.user.id);
@@ -105,7 +114,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return error ? traduzErroAuth(error.message) : null;
       },
       signOut: async () => {
+        const userId = session?.user.id;
         await supabase?.auth.signOut();
+        // Mensagens locais são da conta que saiu: limpa junto.
+        if (userId) await clearChatCache(userId);
         setProfile(null);
       },
       requestPasswordReset: async (email) => {
