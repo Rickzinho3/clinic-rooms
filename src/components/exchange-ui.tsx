@@ -341,7 +341,7 @@ export function NotificationRow({
           {unread ? (
             <View
               className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: colors.accent }}
+              style={{ backgroundColor: colors.primary }}
             />
           ) : null}
         </View>

@@ -8,20 +8,20 @@ export const variants: Record<
 > = {
   primary: { container: "bg-primary border-primary", label: "text-on-primary" },
   secondary: {
-    container: "bg-surface border-border",
-    label: "text-foreground",
+    container: "bg-primary-soft border-primary-soft",
+    label: "text-primary",
   },
   ghost: {
     container: "bg-transparent border-transparent",
-    label: "text-muted",
+    label: "text-primary",
   },
   outline: {
-    container: "bg-transparent border-border",
-    label: "text-foreground",
+    container: "bg-transparent border-primary",
+    label: "text-primary",
   },
   destructive: {
-    container: "border border-red-400 active:bg-red-400/5",
-    label: "text-red-400"
+    container: "border border-destructive active:bg-destructive/5",
+    label: "text-destructive"
   }
 };
 

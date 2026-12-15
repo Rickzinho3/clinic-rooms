@@ -315,14 +315,14 @@ function Dock({
                           alignItems: "center",
                           justifyContent: "center",
                           borderRadius: 11,
-                          backgroundColor: "#00A884",
+                          backgroundColor: colors.primary,
                         }}
                       >
                         <Text
                           style={{
                             fontSize: 12,
                             fontWeight: "700",
-                            color: "#FFFFFF",
+                            color: colors.onPrimary,
                           }}
                         >
                           {chatUnreadCount > 99 ? "99+" : chatUnreadCount}
@@ -442,7 +442,7 @@ function Dock({
                             alignItems: "center",
                             justifyContent: "center",
                             borderRadius: 9,
-                            backgroundColor: colors.accent,
+                            backgroundColor: colors.primary,
                           }}
                         >
                           <Text

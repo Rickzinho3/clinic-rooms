@@ -977,7 +977,7 @@ export function DayStrip({
           onPress={() => setWeekStart((w) => addDays(w, -7))}
           className="h-9 w-9 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
         >
-          <MaterialSymbol name="chevron_left" size={22} color={colors.foreground} />
+          <MaterialSymbol name="chevron_left" size={22} color={colors.primary} />
         </Pressable>
         <Text className="text-sm font-semibold text-foreground">
           {formatDayMonth(week[0])} – {formatDayMonth(week[6])}
@@ -988,7 +988,7 @@ export function DayStrip({
           onPress={() => setWeekStart((w) => addDays(w, 7))}
           className="h-9 w-9 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
         >
-          <MaterialSymbol name="chevron_right" size={22} color={colors.foreground} />
+          <MaterialSymbol name="chevron_right" size={22} color={colors.primary} />
         </Pressable>
       </View>
       <View className="flex-row gap-1.5">

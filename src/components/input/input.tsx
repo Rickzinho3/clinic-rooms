@@ -101,7 +101,7 @@ function ErrorMessage({
 }
 
 function SuccessCheck({ reduce }: { reduce: boolean }) {
-  const { color } = useResolveClassNames("text-success");
+  const { color } = useResolveClassNames("text-primary");
   const draw = useSharedValue(reduce ? 1 : 0);
 
   useEffect(() => {
@@ -172,9 +172,9 @@ export function Input({
   const { color: placeholder } = useResolveClassNames("text-muted/60");
   const { backgroundColor: idleBorder } = useResolveClassNames("bg-border");
   const { backgroundColor: focusBorder } =
-    useResolveClassNames("bg-foreground/40");
+    useResolveClassNames("bg-primary");
   const { backgroundColor: focusRing } =
-    useResolveClassNames("bg-foreground/10");
+    useResolveClassNames("bg-primary-soft");
   const { backgroundColor: errorBorder } =
     useResolveClassNames("bg-destructive");
   const { backgroundColor: errorRing } =

@@ -434,7 +434,7 @@ export default function Agenda() {
         <MaterialSymbol
           name="add"
           size={24}
-          color={colors.foreground}
+          color={colors.primary}
         />
         <Text className="text-foreground">Nova reserva</Text>
       </Pressable>
@@ -459,7 +459,7 @@ export default function Agenda() {
             <MaterialSymbol
               name="expand_more"
               size={20}
-              color={colors.foreground}
+              color={colors.primary}
             />
           </Pressable>
           <View className="flex-row items-center gap-3">
@@ -472,7 +472,7 @@ export default function Agenda() {
               <MaterialSymbol
                 name="chevron_left"
                 size={24}
-                color={colors.foreground}
+                color={colors.primary}
               />
             </Pressable>
             <Pressable
@@ -484,7 +484,7 @@ export default function Agenda() {
               <MaterialSymbol
                 name="chevron_right"
                 size={24}
-                color={colors.foreground}
+                color={colors.primary}
               />
             </Pressable>
           </View>
@@ -503,7 +503,7 @@ export default function Agenda() {
             <MaterialSymbol
               name="arrow_back"
               size={22}
-              color={colors.foreground}
+              color={colors.primary}
             />
           </Pressable> */}
           <Pressable
@@ -526,7 +526,7 @@ export default function Agenda() {
               <MaterialSymbol
                 name="expand_more"
                 size={20}
-                color={colors.foreground}
+                color={colors.primary}
               />
             </View>
           </Pressable>
@@ -539,7 +539,7 @@ export default function Agenda() {
             <MaterialSymbol
               name="chevron_left"
               size={24}
-              color={colors.foreground}
+              color={colors.primary}
             />
           </Pressable>
           <Pressable
@@ -551,7 +551,7 @@ export default function Agenda() {
             <MaterialSymbol
               name="chevron_right"
               size={24}
-              color={colors.foreground}
+              color={colors.primary}
             />
           </Pressable>
           {/* Nova reserva: circular igual ao botão de voltar (comentado
@@ -565,7 +565,7 @@ export default function Agenda() {
             <MaterialSymbol
               name="add"
               size={24}
-              color={colors.foreground}
+              color={colors.primary}
             />
           </Pressable> */}
         </View>
@@ -617,7 +617,7 @@ export default function Agenda() {
                         className="h-9 w-9 items-center justify-center rounded-full"
                         style={
                           selected
-                            ? { backgroundColor: colors.foreground }
+                            ? { backgroundColor: colors.primary }
                             : day === today
                               ? {
                                   borderWidth: 1.5,
@@ -633,7 +633,7 @@ export default function Agenda() {
                             fontWeight:
                               selected || day === today ? "700" : "500",
                             color: selected
-                              ? colors.background
+                              ? colors.onPrimary
                               : inMonth
                                 ? colors.foreground
                                 : colors.muted,
@@ -684,7 +684,7 @@ export default function Agenda() {
                 <Text
                   className="text-xs capitalize"
                   style={{
-                    color: selected ? colors.foreground : colors.muted,
+                    color: selected ? colors.primary : colors.muted,
                     fontWeight: selected ? "700" : "500",
                     textDecorationLine: selected ? "underline" : "none",
                   }}
@@ -695,7 +695,7 @@ export default function Agenda() {
                   className="mt-1.5 h-9 w-9 items-center justify-center rounded-[10px]"
                   style={
                     selected
-                      ? { backgroundColor: colors.foreground }
+                      ? { backgroundColor: colors.primary }
                       : day === today
                         ? { borderWidth: 1.5, borderColor: colors.primary }
                         : undefined
@@ -707,7 +707,7 @@ export default function Agenda() {
                       fontVariant: ["tabular-nums"],
                       fontWeight: selected || day === today ? "700" : "500",
                       color: selected
-                        ? colors.background
+                        ? colors.onPrimary
                         : colors.foreground,
                     }}
                   >
@@ -800,13 +800,13 @@ function SectionHeader({
         <MaterialSymbol
           name="expand_more"
           size={24}
-          color={colors.foreground}
+          color={colors.primary}
           style={expanded ? { transform: [{ rotate: "180deg" }] } : undefined}
         />
         {filtersActive ? (
           <View
             className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: colors.accent }}
+            style={{ backgroundColor: colors.primary }}
           />
         ) : null}
       </Pressable>
@@ -824,7 +824,7 @@ function SectionHeader({
 //       onPress={onPress}
 //       className="absolute right-0 top-[-571] h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-70"
 //     >
-//       <MaterialSymbol name="add" size={24} color={colors.foreground} />
+//       <MaterialSymbol name="add" size={24} color={colors.primary} />
 //     </Pressable>
 //   );
 // }
@@ -961,7 +961,7 @@ function DayList({
           >
             <View
               className="mt-0.5 h-9 w-9 items-center justify-center rounded-full border-[1.5px]"
-              style={{ borderColor: colors.accent }}
+              style={{ borderColor: colors.primary }}
             >
               <MaterialSymbol
                 name="block"
@@ -1067,16 +1067,16 @@ function DayTimeline({
                 <View className="mb-2 flex-row items-center gap-2">
                   <View
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: colors.accent }}
+                    style={{ backgroundColor: colors.primary }}
                   />
                   <View
                     className="flex-1 border-t border-dashed"
-                    style={{ borderColor: colors.accent }}
+                    style={{ borderColor: colors.primary }}
                   />
                   <Text
                     className="text-[11px] font-semibold"
                     style={{
-                      color: colors.accentStrong,
+                      color: colors.primary,
                       fontVariant: ["tabular-nums"],
                     }}
                   >

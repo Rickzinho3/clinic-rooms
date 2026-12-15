@@ -39,7 +39,7 @@ export default function Personalizacao() {
             icon={option.icon}
             label={option.label}
             // @ts-ignore
-            value={preference === option.value ? <MaterialSymbol name="check"/> : undefined}
+            value={preference === option.value ? <MaterialSymbol name="check" color={colors.primary}/> : undefined}
             accessibilityLabel={`${option.label}${
               preference === option.value ? ", selecionado" : ""
             }`}
