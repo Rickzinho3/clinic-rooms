@@ -1,8 +1,8 @@
 import * as Clipboard from "expo-clipboard";
-import * as DocumentPicker from "expo-document-picker";
-import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import * as Sharing from "expo-sharing";
+// expo-document-picker / expo-file-system / expo-sharing entram só
+// sob demanda (import dinâmico em pickFile/openOrDownloadFile): módulo
+// nativo novo não pode derrubar a tela do chat ao montar no Expo Go.
 import { Redirect, useRouter } from "expo-router";
 import {
   Fragment,
@@ -15,9 +15,11 @@ import {
 } from "react";
 import {
   BackHandler,
+  Dimensions,
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -42,7 +44,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -417,6 +422,51 @@ export default function Chat() {
   const groupY = useRef(0);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
+  const insets = useSafeAreaInsets();
+  // Teclado (0.29.1): o KeyboardAvoidingView não subia o input no
+  // Expo Go Android edge-to-edge (a janela não encolhe e o padding
+  // dele não se aplicava dentro do Animated.View/SafeArea). Quem
+  // manda agora é o evento do Keyboard: paddingBottom animado no
+  // container da conversa igual à parte do teclado que cobre a
+  // janela, menos o inset inferior que o SafeArea já reserva —
+  // sem dobrar se a janela encolher (adjustResize na build nativa,
+  // onde a sobreposição calculada é zero).
+  const keyboardPadding = useSharedValue(0);
+  const keyboardPaddingStyle = useAnimatedStyle(() => ({
+    paddingBottom: keyboardPadding.value,
+  }));
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const move = (to: number, duration?: number) => {
+      keyboardPadding.value = withTiming(to, {
+        duration: reducedMotion ? 0 : duration || 250,
+        easing: Easing.out(Easing.cubic),
+      });
+    };
+    const show = Keyboard.addListener(
+      ios ? "keyboardWillShow" : "keyboardDidShow",
+      (event) => {
+        const overlap =
+          Dimensions.get("window").height - event.endCoordinates.screenY;
+        move(Math.max(0, overlap - insets.bottom), event.duration);
+        if (nearBottom.current) {
+          setTimeout(
+            () => scrollRef.current?.scrollToEnd({ animated: true }),
+            (event.duration || 250) + 50,
+          );
+        }
+      },
+    );
+    const hide = Keyboard.addListener(
+      ios ? "keyboardWillHide" : "keyboardDidHide",
+      (event) => move(0, event.duration),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+      keyboardPadding.value = 0;
+    };
+  }, [insets.bottom, keyboardPadding, reducedMotion]);
   // Espelhos em ref para os callbacks de realtime/envio, que precisam
   // do valor atual sem recriar assinaturas a cada render.
   const messagesRef = useRef<ChatMessageDetailed[]>([]);
@@ -926,6 +976,7 @@ export default function Chat() {
 
   const backToList = useCallback(() => {
     openSeq.current += 1;
+    Keyboard.dismiss();
     emitTyping(false);
     const serverMessages = messages.filter((m) => !m.deliveryState);
     const last = serverMessages[serverMessages.length - 1];
@@ -1304,6 +1355,7 @@ export default function Chat() {
     pending.inFlight = true;
     patchPendingMessage(pending, { deliveryState: "enviando" });
     let uploadedNow: string | null = null;
+    let uploadedFileSize: number | null = null;
     try {
       const attachment = pending.photo
         ? {
@@ -1319,20 +1371,28 @@ export default function Chat() {
             height: pending.photo.height,
           }
         : pending.file
-          ? {
-              path:
-                pending.uploadedPath ??
-                (uploadedNow = await uploadChatFile(
+          ? await (async () => {
+              const file = pending.file!;
+              if (!pending.uploadedPath) {
+                const uploaded = await uploadChatFile(
                   pending.conversationId,
                   myId,
-                  pending.file.uri,
-                  pending.file.name,
-                  pending.file.mimeType,
-                )),
-              name: pending.file.name,
-              mimeType: pending.file.mimeType,
-              size: pending.file.size,
-            }
+                  file.uri,
+                  file.name,
+                  file.mimeType,
+                );
+                uploadedNow = uploaded.path;
+                uploadedFileSize = uploaded.size;
+              }
+              return {
+                path: pending.uploadedPath ?? uploadedNow!,
+                name: file.name,
+                mimeType: file.mimeType,
+                // Tamanho real lido no upload manda sobre o do
+                // seletor (que pode vir 0, ex. DOCX).
+                size: uploadedFileSize ?? file.size,
+              };
+            })()
           : null;
       if (uploadedNow) {
         pending.uploadedPath = uploadedNow;
@@ -1639,13 +1699,28 @@ export default function Chat() {
   }
 
   async function pickFile() {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: "*/*",
-      multiple: false,
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled || result.assets.length === 0) return;
-    const asset = result.assets[0];
+    let asset: {
+      uri: string;
+      name: string;
+      mimeType?: string;
+      size?: number;
+    };
+    try {
+      const DocumentPicker = await import("expo-document-picker");
+      const result = await DocumentPicker.getDocumentAsync({
+        type: "*/*",
+        multiple: false,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      asset = result.assets[0];
+    } catch {
+      toast("Não deu para escolher o arquivo", {
+        description: "Tente de novo; se persistir, reinicie o app.",
+        status: "error",
+      });
+      return;
+    }
     const ext = chatFileExtension(asset.name);
     if (CHAT_FILE_BLOCKED_EXTENSIONS.includes(ext)) {
       toast("Tipo de arquivo não aceito", {
@@ -1665,7 +1740,11 @@ export default function Chat() {
     setPendingFile({
       uri: asset.uri,
       name: asset.name,
-      mimeType: asset.mimeType ?? "application/octet-stream",
+      mimeType:
+        asset.mimeType ??
+        (ext === "docx"
+          ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          : "application/octet-stream"),
       size: asset.size ?? 0,
     });
   }
@@ -1679,6 +1758,8 @@ export default function Chat() {
     try {
       const url = await signedChatFileUrl(message.attachment_path);
       if (!url) throw new Error("sem-url");
+      const { File, Paths } = await import("expo-file-system");
+      const Sharing = await import("expo-sharing");
       const safeName = message.file_name.replace(/[^\w. -]+/g, "_");
       const destination = new File(Paths.cache, safeName);
       const downloaded = await File.downloadFileAsync(url, destination, {
@@ -1985,17 +2066,11 @@ export default function Chat() {
               : undefined
           }
         >
-        <KeyboardAvoidingView
-          className="flex-1"
-          style={{ flex: 1, backgroundColor: wa.bg }}
-          // "padding" nos dois: no Android edge-to-edge (SDK 53+) a
-          // janela não encolhe com o teclado e o behavior "height"
-          // não move nada — o input ficava atrás do teclado. Com
-          // padding, o KAV soma a altura do teclado e o input sobe;
-          // se a janela encolher (adjustResize), a sobreposição é
-          // zero e nada dobra. softwareKeyboardLayoutMode resize
-          // está no app.json para a build nativa.
-          behavior="padding"
+        <Animated.View
+          style={[
+            { flex: 1, backgroundColor: wa.bg },
+            keyboardPaddingStyle,
+          ]}
         >
           {/* Cabeçalho compacto da conversa: voltar para a lista. */}
           <View
@@ -2476,7 +2551,7 @@ export default function Chat() {
               }}
             />
           </View>
-        </KeyboardAvoidingView>
+        </Animated.View>
         </Animated.View>
       )}
       <Modal

@@ -540,6 +540,37 @@ export function chatFileExtension(name: string): string {
   return /^[a-z0-9]{1,10}$/.test(ext) ? ext : "bin";
 }
 
+/**
+ * Lê os bytes de um arquivo local via XMLHttpRequest (responseType
+ * arraybuffer) — caminho clássico do React Native para file:// e
+ * content://, sem depender da API nova do expo-file-system
+ * (`new File(uri).arrayBuffer()` reiniciava o app no Expo Go ao
+ * enviar arquivo, mesmo de 1 MB — 0.29.1). Qualquer falha vira
+ * rejeição tratada por quem chama (bolha "não enviada"), nunca crash.
+ */
+function readLocalFileBytes(uri: string): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("GET", uri, true);
+    request.responseType = "arraybuffer";
+    request.onload = () => {
+      if (request.status !== 0 && request.status !== 200) {
+        reject(new Error(`Não deu para ler o arquivo (${request.status}).`));
+        return;
+      }
+      const buffer = request.response as ArrayBuffer | null;
+      if (!buffer || buffer.byteLength === 0) {
+        reject(new Error("O arquivo escolhido está vazio ou ilegível."));
+        return;
+      }
+      resolve(new Uint8Array(buffer));
+    };
+    request.onerror = () =>
+      reject(new Error("Não deu para ler o arquivo escolhido."));
+    request.send();
+  });
+}
+
 /** Sobe o arquivo para o bucket privado chat-arquivos. */
 export async function uploadChatFile(
   conversationId: string,
@@ -547,10 +578,12 @@ export async function uploadChatFile(
   uri: string,
   name: string,
   mimeType: string,
-): Promise<string> {
+): Promise<{ path: string; size: number }> {
   const client = requireSupabase();
-  const { File } = await import("expo-file-system");
-  const bytes = new Uint8Array(await new File(uri).arrayBuffer());
+  const bytes = await readLocalFileBytes(uri);
+  if (bytes.byteLength > CHAT_FILE_MAX_BYTES) {
+    throw new Error("O arquivo passa do limite de 10 MB do chat.");
+  }
   const path = `${conversationId}/${senderId}/${Date.now()}-${Math.random()
     .toString(36)
     .slice(2, 10)}.${chatFileExtension(name)}`;
@@ -558,7 +591,10 @@ export async function uploadChatFile(
     .from(CHAT_FILES_BUCKET)
     .upload(path, bytes, { contentType: mimeType, upsert: false });
   if (error) throw error;
-  return path;
+  // Tamanho real dos bytes lidos: o seletor nem sempre informa o
+  // tamanho (ex. DOCX de alguns gerenciadores) e o banco exige
+  // file_size >= 1.
+  return { path, size: bytes.byteLength };
 }
 
 export async function removeChatFile(path: string): Promise<void> {
