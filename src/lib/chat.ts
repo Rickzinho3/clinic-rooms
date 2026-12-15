@@ -16,8 +16,8 @@ import type { ChatMessage, Profile } from "./types";
  */
 
 export const CHAT_PHOTOS_BUCKET = "chat-fotos";
-/** Limite do bucket (migration 20261214123000): 5 MB por foto. */
-export const CHAT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+/** Limite do bucket (migration 20261215210000): 25 MB por foto. */
+export const CHAT_PHOTO_MAX_BYTES = 25 * 1024 * 1024;
 export const CHAT_FILES_BUCKET = "chat-arquivos";
 /** Limite do bucket chat-arquivos (migration 0.29.0): 10 MB. */
 export const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;

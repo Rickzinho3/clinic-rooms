@@ -1,4 +1,7 @@
 import "../global.css";
+// Tarefa headless de resposta pela notificação: precisa ser
+// definida no carregamento do bundle, antes de qualquer tela.
+import "../src/lib/push-reply-task";
 
 import {
   MaterialSymbolsRounded_400Regular,

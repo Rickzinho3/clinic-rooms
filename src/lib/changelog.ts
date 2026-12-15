@@ -16,6 +16,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.2",
+    date: "2026-12-15",
+    items: [
+      "Responder mensagem pela notificação agora funciona mesmo fora do app ou com ele fechado, e a resposta aparece logo abaixo da mensagem recebida.",
+      "Campo de mensagem do chat com folga segura acima do teclado em qualquer aparelho.",
+      "Fotos do chat até 25 MB: tirar foto pela câmera não esbarra mais no limite antigo.",
+    ],
+  },
+  {
     version: "1.3.1",
     date: "2026-12-15",
     items: [

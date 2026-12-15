@@ -249,8 +249,8 @@ function nameColor(senderId: string, scheme: "light" | "dark"): string {
   return colors[hash % colors.length];
 }
 
-/** Folga entre a base do input e o topo do teclado (0.29.3). */
-const KEYBOARD_GAP = 10;
+/** Folga entre a base do input e o topo do teclado (1.3.2: 16). */
+const KEYBOARD_GAP = 16;
 
 interface PendingFile {
   uri: string;
@@ -444,18 +444,18 @@ export default function Chat() {
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
-  // Teclado (0.29.2): KeyboardAvoidingView (0.29.0) e o cálculo
-  // overlap = janela - screenY (0.29.1) falharam no Expo Go dele:
-  // no evento, a altura da janela já reflete o resize, então o
-  // overlap dava ~0 e o padding nunca subia. Agora a base é a
-  // altura direta do teclado (endCoordinates.height), descontando
-  // só o quanto a janela de fato encolheu em relação à altura sem
-  // teclado (build nativa com resize: encolhe tudo, padding ~0,
-  // sem dobrar; Expo Go edge-to-edge: não encolhe, padding cheio)
-  // e o inset inferior que o SafeArea já reserva.
+  // Teclado (1.3.2): base é a altura direta do teclado
+  // (endCoordinates.height), descontando só o quanto a janela de
+  // fato encolheu (resize nativo). NÃO descontar insets.bottom:
+  // em aparelhos com barra de gestos maior, esse desconto dobrava
+  // com o padding do container e o input ficava um pouco abaixo
+  // do teclado (aparelho do amigo, 1.3.1). Folga conservadora de
+  // 16 acima do teclado em qualquer aparelho; se a janela encolher
+  // depois do evento (resize tardio), recalcula na mudança.
   const keyboardPadding = useSharedValue(0);
   const fullWindowHeight = useRef(Dimensions.get("window").height);
   const keyboardOpen = useRef(false);
+  const keyboardHeight = useRef(0);
   const keyboardPaddingStyle = useAnimatedStyle(() => ({
     paddingBottom: keyboardPadding.value,
   }));
@@ -467,25 +467,32 @@ export default function Chat() {
         easing: Easing.out(Easing.cubic),
       });
     };
+    const applyKeyboardPadding = (duration?: number) => {
+      const shrunk = Math.min(
+        keyboardHeight.current,
+        Math.max(
+          0,
+          fullWindowHeight.current - Dimensions.get("window").height,
+        ),
+      );
+      move(
+        Math.max(0, keyboardHeight.current - shrunk) + KEYBOARD_GAP,
+        duration,
+      );
+    };
     const dimensions = Dimensions.addEventListener("change", ({ window }: { window: { height: number } }) => {
-      if (!keyboardOpen.current) fullWindowHeight.current = window.height;
+      if (!keyboardOpen.current) {
+        fullWindowHeight.current = window.height;
+      } else {
+        applyKeyboardPadding(120);
+      }
     });
     const show = Keyboard.addListener(
       ios ? "keyboardWillShow" : "keyboardDidShow",
       (event) => {
         keyboardOpen.current = true;
-        const shrunk = Math.max(
-          0,
-          fullWindowHeight.current - Dimensions.get("window").height,
-        );
-        // + folga (0.29.3): sem ela a base do input colava no topo
-        // do teclado no aparelho dele. Na build nativa com resize o
-        // cálculo zera e sobra só a folga; ao fechar volta a 0.
-        move(
-          Math.max(0, event.endCoordinates.height - shrunk - insets.bottom) +
-            KEYBOARD_GAP,
-          event.duration,
-        );
+        keyboardHeight.current = event.endCoordinates.height;
+        applyKeyboardPadding(event.duration);
         if (nearBottom.current) {
           setTimeout(
             () => scrollRef.current?.scrollToEnd({ animated: true }),
@@ -498,6 +505,7 @@ export default function Chat() {
       ios ? "keyboardWillHide" : "keyboardDidHide",
       (event) => {
         keyboardOpen.current = false;
+        keyboardHeight.current = 0;
         move(0, event.duration);
       },
     );
@@ -1789,7 +1797,7 @@ export default function Chat() {
     const approxBytes = Math.floor((asset.base64.length * 3) / 4);
     if ((asset.fileSize ?? approxBytes) > CHAT_PHOTO_MAX_BYTES) {
       toast("Foto muito grande", {
-        description: "O limite é 5 MB por foto no chat.",
+        description: "O limite é 25 MB por foto no chat.",
         status: "error",
       });
       return;
