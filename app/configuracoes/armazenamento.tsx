@@ -12,6 +12,12 @@ import { Button } from "../../src/components/button";
 import { GroupedRow, GroupedSection } from "../../src/components/grouped";
 import { Screen } from "../../src/components/Screen";
 import { toast } from "../../src/components/toast";
+import {
+  deleteDownloadedUpdateFiles,
+  formatFileSize,
+  getDownloadedUpdateFiles,
+  type DownloadedUpdateFiles,
+} from "../../src/lib/app-update";
 import { useAuth } from "../../src/lib/auth";
 import {
   clearChatCache,
@@ -26,7 +32,8 @@ import { isSupabaseConfigured } from "../../src/lib/config";
  * abrir as conversas na hora. Mostra quanto há guardado e limpa com
  * confirmação. Limpar não apaga nada do servidor nem da conversa das
  * outras pessoas; na próxima abertura o chat busca do servidor uma
- * vez e o cache se reconstrói.
+ * vez e o cache se reconstrói. Desde a 1.1.0 também apaga os arquivos
+ * de atualização (APKs já baixados), exatamente como no Orbit.
  */
 export default function Armazenamento() {
   const router = useRouter();
@@ -35,8 +42,13 @@ export default function Armazenamento() {
   const [stats, setStats] = useState<ChatCacheStats | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [updateFiles, setUpdateFiles] =
+    useState<DownloadedUpdateFiles | null>(null);
+  const [confirmUpdatesOpen, setConfirmUpdatesOpen] = useState(false);
+  const [deletingUpdates, setDeletingUpdates] = useState(false);
 
   const refresh = useCallback(async () => {
+    setUpdateFiles(await getDownloadedUpdateFiles());
     if (!userId) return;
     setStats(await getChatCacheStats(userId));
   }, [userId]);
@@ -52,6 +64,28 @@ export default function Armazenamento() {
   if (!session) return <Redirect href="/(auth)/login" />;
 
   const empty = !stats || (stats.conversations === 0 && stats.messages === 0);
+  const updatesEmpty = !updateFiles || updateFiles.count === 0;
+
+  async function onDeleteUpdateFiles() {
+    if (deletingUpdates) return;
+    setDeletingUpdates(true);
+    const deleted = await deleteDownloadedUpdateFiles();
+    setDeletingUpdates(false);
+    setConfirmUpdatesOpen(false);
+    await refresh();
+    toast(
+      deleted > 0
+        ? "Arquivos de atualização apagados"
+        : "Nenhum arquivo de atualização guardado",
+      {
+        description:
+          deleted > 0
+            ? "O app instalado continua o mesmo; só os APKs baixados saíram."
+            : undefined,
+        status: deleted > 0 ? "success" : "info",
+      },
+    );
+  }
 
   async function onClear() {
     if (!userId || clearing) return;
@@ -103,6 +137,79 @@ export default function Armazenamento() {
       >
         Limpar mensagens locais
       </Button>
+
+      <GroupedSection label="Arquivos de atualização">
+        <GroupedRow
+          icon="download"
+          label="APKs baixados"
+          value={updateFiles ? String(updateFiles.count) : "…"}
+        />
+        <GroupedRow
+          icon="storage"
+          label="Espaço usado"
+          value={
+            updateFiles
+              ? updateFiles.bytes > 0
+                ? formatFileSize(updateFiles.bytes)
+                : "0 KB"
+              : "…"
+          }
+        />
+      </GroupedSection>
+
+      <Text className="px-1 text-center text-xs leading-5 text-muted">
+        {updatesEmpty
+          ? "Nenhum arquivo de atualização guardado neste aparelho."
+          : "São os APKs baixados ao atualizar o app. Depois de instalar, eles só ocupam espaço — apagar não muda a versão instalada."}
+      </Text>
+
+      <Button
+        size="lg"
+        variant="destructive"
+        className="w-full"
+        disabled={updatesEmpty || deletingUpdates}
+        onPress={() => setConfirmUpdatesOpen(true)}
+      >
+        Apagar arquivos de atualização
+      </Button>
+
+      <BottomSheet
+        open={confirmUpdatesOpen}
+        onClose={() => {
+          if (!deletingUpdates) setConfirmUpdatesOpen(false);
+        }}
+        accessibilityLabel="Apagar arquivos de atualização"
+        labels={{ close: "Fechar", handle: "Alça da folha" }}
+      >
+        <BottomSheetHeader
+          title="Apagar arquivos de atualização?"
+          description={`Apaga ${updateFiles?.count ?? 0} APK${(updateFiles?.count ?? 0) === 1 ? "" : "s"} baixado${(updateFiles?.count ?? 0) === 1 ? "" : "s"} (${updateFiles ? formatFileSize(updateFiles.bytes) : "0 KB"}) guardado${(updateFiles?.count ?? 0) === 1 ? "" : "s"} neste aparelho. A versão instalada do app não muda.`}
+        />
+        <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
+          <View className="gap-3">
+            <Button
+              size="lg"
+              variant="destructive"
+              className="w-full"
+              disabled={deletingUpdates}
+              onPress={() => void onDeleteUpdateFiles()}
+            >
+              {deletingUpdates
+                ? "Apagando…"
+                : "Apagar arquivos de atualização"}
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="w-full"
+              disabled={deletingUpdates}
+              onPress={() => setConfirmUpdatesOpen(false)}
+            >
+              Cancelar
+            </Button>
+          </View>
+        </BottomSheetScrollView>
+      </BottomSheet>
 
       <BottomSheet
         open={confirmOpen}

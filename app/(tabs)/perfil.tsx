@@ -15,12 +15,13 @@ import { APP_VERSION } from "../../src/lib/config";
 import { roleLabel } from "../../src/lib/types";
 
 /**
- * Configurações (lapidação 0.8.0): card da usuária no topo e módulos
- * agrupados, cada um com sua página — Conta (senha; foto e nome no card acima), Aplicativo
- * (Personalização de tema/cor e Armazenamento), Administração
- * (só admin ativa, direto nas páginas existentes) e Sobre. Nenhum módulo
- * inventado: só o que o app realmente tem. A rota continua perfil.tsx
- * para não quebrar links.
+ * Configurações: card da usuária no topo e módulos agrupados na ordem
+ * das configurações do Orbit (1.1.1) — Aplicativo (Personalização e
+ * Armazenamento, onde ficam também os arquivos de atualização),
+ * Administração (só admin ativa), Conta (senha; foto e nome no card
+ * acima) e Sobre (Atualizações e Sobre o App). Nenhum módulo inventado
+ * nem removido: só os que o app realmente tem, reorganizados. A rota
+ * continua perfil.tsx para não quebrar links.
  */
 export default function Configuracoes() {
   const router = useRouter();
@@ -34,9 +35,7 @@ export default function Configuracoes() {
   const papel = profile ? roleLabel(profile.role) : undefined;
 
   return (
-    <Screen
-      title="Configurações"
-    >
+    <Screen dockClearance title="Configurações">
       <UserCard
         name={profile?.display_name ?? session?.user.email ?? ""}
         email={profile?.email ?? session?.user.email ?? undefined}
@@ -54,12 +53,18 @@ export default function Configuracoes() {
         </Text>
       ) : null}
 
-      <GroupedSection label="Conta">
+      <GroupedSection label="Aplicativo">
         <GroupedRow
-          icon="lock"
-          label="Senha"
+          icon="palette"
+          label="Personalização"
           chevron
-          onPress={() => router.push("/configuracoes/senha")}
+          onPress={() => router.push("/configuracoes/personalizacao")}
+        />
+        <GroupedRow
+          icon="storage"
+          label="Armazenamento"
+          chevron
+          onPress={() => router.push("/configuracoes/armazenamento")}
         />
       </GroupedSection>
 
@@ -92,19 +97,16 @@ export default function Configuracoes() {
         </GroupedSection>
       ) : null}
 
-      <GroupedSection label="Aplicativo">
+      <GroupedSection label="Conta">
         <GroupedRow
-          icon="palette"
-          label="Personalização"
+          icon="lock"
+          label="Senha"
           chevron
-          onPress={() => router.push("/configuracoes/personalizacao")}
+          onPress={() => router.push("/configuracoes/senha")}
         />
-        <GroupedRow
-          icon="storage"
-          label="Armazenamento"
-          chevron
-          onPress={() => router.push("/configuracoes/armazenamento")}
-        />
+      </GroupedSection>
+
+      <GroupedSection label="Sobre">
         <GroupedRow
           icon="download"
           label="Atualizações"
@@ -112,9 +114,6 @@ export default function Configuracoes() {
           chevron
           onPress={() => router.push("/configuracoes/atualizacoes")}
         />
-      </GroupedSection>
-
-      <GroupedSection label="Sobre">
         <GroupedRow
           icon="info"
           label="Sobre o App"

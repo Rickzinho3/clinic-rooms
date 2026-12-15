@@ -19,8 +19,9 @@ import { Divider } from "./divider/Divider";
  * Moldura comum de toda tela (padrão do Henrique): espaçamento superior
  * generoso, título grande centralizado e subtítulo curto centralizado.
  * O botão de voltar das telas internas flutua à esquerda sem tirar o
- * título do centro. O respiro inferior é grande o bastante para a
- * barra inferior flutuante (+ FAB) nunca cobrir o fim do conteúdo.
+ * título do centro. A folga inferior pra dock só entra nas telas das
+ * abas (`dockClearance`): fora delas não há dock, e a folga virava
+ * espaço vazio com rolagem à toa quando o conteúdo cabia (1.1.0).
  */
 export function Screen({
   title,
@@ -28,7 +29,9 @@ export function Screen({
   refreshing,
   onRefresh,
   onBack,
+  topLeftAction,
   topRightAction,
+  dockClearance = false,
   children,
 }: {
   title: string;
@@ -38,18 +41,24 @@ export function Screen({
   onRefresh?: () => void;
   /** Botão de voltar (opcional), para telas fora das abas. */
   onBack?: () => void;
+  /** Ação flutuante no canto superior esquerdo (ex.: perfil na Home). */
+  topLeftAction?: ReactNode;
   /** Ação flutuante no canto superior direito (ex.: avisos na Home). */
   topRightAction?: ReactNode;
+  /** true só nas telas das abas, onde a dock flutuante aparece. */
+  dockClearance?: boolean;
   children: ReactNode;
 }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
-  // Dock flutuante: 64 de altura + distância da borda (safe area ou 12).
-  // O respiro final soma isso a uma margem generosa para o último item
-  // rolar até ficar bem acima da dock. O espaçamento superior vai como
-  // padding (pt-[116px]), nunca margem: margem no contentContainer não
-  // entra na área rolável e come o fim da rolagem (bug da 0.8.2).
-  const bottomPadding = 32 + Math.max(insets.bottom, 12) + 56;
+  // Com dock: 64 de altura + distância da borda (safe area ou 12), somados
+  // a uma margem generosa para o último item rolar até ficar bem acima
+  // dela. Sem dock: só o respiro final comum. O espaçamento superior vai
+  // como padding (pt-[116px]), nunca margem: margem no contentContainer
+  // não entra na área rolável e come o fim da rolagem (bug da 0.8.2).
+  const bottomPadding = dockClearance
+    ? 32 + Math.max(insets.bottom, 12) + 56
+    : 32 + insets.bottom;
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <ScrollView
@@ -68,6 +77,11 @@ export function Screen({
         }
       >
         <View className="relative my-10">
+          {topLeftAction ? (
+            <View className="absolute left-0 top-[-100] z-10">
+              {topLeftAction}
+            </View>
+          ) : null}
           {topRightAction ? (
             <View className="absolute right-0 top-[-100] z-10">
               {topRightAction}
@@ -75,7 +89,7 @@ export function Screen({
           ) : null}
           <Text
             className={`text-center text-[48px] font-bold text-foreground ${
-              onBack || topRightAction ? "px-12" : ""
+              onBack || topLeftAction || topRightAction ? "px-12" : ""
             }`}
             numberOfLines={1}
             adjustsFontSizeToFit
