@@ -143,6 +143,18 @@ O que já existe:
   teclado e citar já abre o teclado entram junto. Conversa vazia
   mostra card "Conversa protegida" honesto: hoje só participantes
   veem as mensagens; criptografia de ponta a ponta é futuro.
+  Na 0.30.0 o nome do desenvolvedor aparece em gradiente índigo→rosé
+  também no chat, a conversa ganha menu (ver perfil/participantes e
+  **limpar conversa só para mim**) e tocar no avatar — na lista ou
+  dentro da conversa — abre o perfil da pessoa em somente leitura,
+  sem expor e-mail. Limpar não apaga nada do servidor nem da tela
+  das outras participantes: grava o marco `cleared_at` da própria
+  participante (RPC `clear_chat_conversation`), que persiste entre
+  aparelhos e marca a conversa como lida até ali — **requer rodar**
+  `supabase/migrations/20261215003000_chat_limpar_conversa.sql` no
+  SQL Editor, depois das anteriores; não rode migrations antigas do
+  chat depois dela. Push com o app fechado e criptografia de ponta
+  a ponta continuam futuros.
   Na 0.15.2: aba Trocas volta a mostrar o conteúdo — o banner de
   orientação vira coluna (texto em cima, botão Agenda embaixo), sem o
   painel verde enorme que empurrava Avisos/Recebidas/Enviadas/

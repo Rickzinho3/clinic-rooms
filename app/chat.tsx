@@ -52,8 +52,14 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { BootScreen } from "../src/components/BootScreen";
+import {
+  BottomSheet,
+  BottomSheetHeader,
+  BottomSheetScrollView,
+} from "../src/components/bottom-sheet";
 import { Button } from "../src/components/button";
 import { EmptyState } from "../src/components/EmptyState";
+import { GradientName } from "../src/components/GradientName";
 import { Loader } from "../src/components/loader";
 import {
   MaterialSymbol,
@@ -73,6 +79,7 @@ import {
   bookingCardFromMessage,
   createChatTypingChannel,
   bookingCardText,
+  clearChatConversation,
   deleteChatMessage,
   ensureDirectChat,
   ensureTeamChat,
@@ -81,6 +88,8 @@ import {
   fetchChatMessages,
   fetchChatParticipantsReadAt,
   fetchChatPeople,
+  fetchChatPerson,
+  fetchMyChatClearedAt,
   fetchMyNextBooking,
   isReadByAllOthers,
   markChatRead,
@@ -105,6 +114,7 @@ import {
   type ChatTypingSignal,
 } from "../src/lib/chat";
 import {
+  clearChatConversationCache,
   loadChatConversationCache,
   loadChatListCache,
   saveChatConversationCache,
@@ -420,6 +430,15 @@ export default function Chat() {
   // Card de confirmação da minha próxima reserva (ação do botão +).
   const [pendingBooking, setPendingBooking] =
     useState<ChatBookingCard | null>(null);
+  // Menu da conversa, perfil/participantes e limpar conversa (0.30.0).
+  const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
+  const conversationMenuAnchor = useRef<ViewInstance>(null);
+  const [profileSheet, setProfileSheet] = useState<
+    { kind: "person"; person: ChatPerson } | { kind: "group" } | null
+  >(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearingConversation, setClearingConversation] = useState(false);
+  const clearedAtRef = useRef<string | null>(null);
   const [sendingBooking, setSendingBooking] = useState(false);
   const rowY = useRef(new Map<string, number>());
   const groupY = useRef(0);
@@ -810,6 +829,11 @@ export default function Chat() {
       const summaryUnread = summary?.unreadCount ?? 0;
       const summaryMyReadAt =
         myId && summary ? (summary.participantsReadAt[myId] ?? null) : null;
+      // Marco do limpar conversa conhecido pelo resumo; o servidor
+      // confirma depois de garantir a conversa (pode ter limpado em
+      // outro aparelho).
+      let clearedAt = summary?.clearedAt ?? null;
+      clearedAtRef.current = clearedAt;
 
       // Cache primeiro: se esta conversa já foi aberta, ela renderiza
       // do aparelho na hora (sem "Abrindo a conversa…") e o servidor
@@ -824,7 +848,9 @@ export default function Chat() {
         if (seq !== openSeq.current) return;
         if (cached) {
           showedCache = true;
-          cachedMessages = cached.messages;
+          cachedMessages = clearedAt
+            ? cached.messages.filter((m) => m.created_at > clearedAt!)
+            : cached.messages;
           cachedHasOlder = cached.hasOlder;
         }
       }
@@ -898,9 +924,24 @@ export default function Chat() {
           next.kind === "equipe"
             ? await ensureTeamChat()
             : await ensureDirectChat(next.person.id);
+        if (myId) {
+          const freshClearedAt = await fetchMyChatClearedAt(id, myId).catch(
+            () => clearedAt,
+          );
+          if (freshClearedAt) clearedAt = freshClearedAt;
+          clearedAtRef.current = clearedAt;
+          if (clearedAt) {
+            const mark = clearedAt;
+            updateMessages((current) =>
+              current.filter(
+                (m) => m.deliveryState || m.created_at > mark,
+              ),
+            );
+          }
+        }
         let readAtFresh = true;
         const [loaded, readAt] = await Promise.all([
-          fetchChatMessages(id),
+          fetchChatMessages(id, 200, undefined, clearedAt),
           // Ticks: se a consulta de leitura falhar, usa o resumo da
           // lista em vez de quebrar a abertura da conversa.
           fetchChatParticipantsReadAt(id).catch(() => {
@@ -914,7 +955,9 @@ export default function Chat() {
         // sem pulo de scroll. Janela completa do servidor (< 200)
         // substitui o cache; janela cheia une as duas.
         const current = messagesRef.current.filter(
-          (m) => m.conversation_id === id,
+          (m) =>
+            m.conversation_id === id &&
+            (!clearedAt || m.deliveryState || m.created_at > clearedAt),
         );
         let merged: ChatMessageDetailed[];
         if (loaded.length < 200) {
@@ -1014,6 +1057,7 @@ export default function Chat() {
       );
     }
     conversationIdRef.current = null;
+    clearedAtRef.current = null;
     setAnimatedIds(new Set());
     setPageDirection("back");
     setSelected(null);
@@ -1088,6 +1132,13 @@ export default function Chat() {
     const unsubscribeMessages = subscribeChatMessages(
       conversationId,
       (message) => {
+        // Anterior ao meu marco de limpeza não volta para mim.
+        if (
+          clearedAtRef.current &&
+          message.created_at <= clearedAtRef.current
+        ) {
+          return;
+        }
         // Chegou mensagem de quem estava digitando: a bolha some.
         clearTypingUser(conversationId, message.sender_id);
         updateMessages((current) => {
@@ -1108,6 +1159,11 @@ export default function Chat() {
               (message.sender_id === myId
                 ? (profile?.display_name ?? "Você")
                 : "Profissional"),
+            senderRole:
+              person?.role ??
+              (message.sender_id === myId
+                ? (profile?.role ?? "profissional")
+                : "profissional"),
             senderAvatarPath: person?.avatar_path ?? null,
             quoted: quotedOriginal
               ? quotedFromMessage(quotedOriginal)
@@ -1164,7 +1220,12 @@ export default function Chat() {
         // reconexões, o que é novo entra animado.
         const animateFresh = subscribedOnce;
         subscribedOnce = true;
-        void fetchChatMessages(conversationId)
+        void fetchChatMessages(
+          conversationId,
+          200,
+          undefined,
+          clearedAtRef.current,
+        )
           .then((loaded) => {
             updateMessages((current) => {
               let next = [...current];
@@ -1268,7 +1329,11 @@ export default function Chat() {
 
   const openTypingUsers = conversationId
     ? Object.entries(typingByConversation[conversationId] ?? {}).map(
-        ([id, user]) => ({ id, name: user.name }),
+        ([id, user]) => ({
+          id,
+          name: user.name,
+          role: people.find((person) => person.id === id)?.role,
+        }),
       )
     : [];
   useEffect(() => {
@@ -1324,6 +1389,7 @@ export default function Chat() {
         id: summary.otherPersonId,
         display_name: title,
         role: "profissional",
+        status: "inativo",
         avatar_path: null,
       };
       list.push({
@@ -1450,6 +1516,7 @@ export default function Chat() {
         ...sent,
         clientId: pending.clientId,
         senderName: profile?.display_name ?? sent.senderName,
+        senderRole: profile?.role ?? sent.senderRole,
         senderAvatarPath:
           pending.message.senderAvatarPath ?? sent.senderAvatarPath,
         quoted:
@@ -1557,6 +1624,7 @@ export default function Chat() {
       file_size: file?.size ?? null,
       created_at: new Date().toISOString(),
       senderName: profile?.display_name ?? "Você",
+      senderRole: profile?.role ?? "profissional",
       senderAvatarPath: profile?.avatar_path ?? null,
       quoted: quoting ? quotedFromMessage(quoting) : null,
       deliveryState: "enviando",
@@ -1924,10 +1992,15 @@ export default function Chat() {
     nearBottom.current = false;
     try {
       const oldest = messages[0];
-      const older = await fetchChatMessages(conversationId, 200, {
-        created_at: oldest.created_at,
-        id: oldest.id,
-      });
+      const older = await fetchChatMessages(
+        conversationId,
+        200,
+        {
+          created_at: oldest.created_at,
+          id: oldest.id,
+        },
+        clearedAtRef.current,
+      );
       setHasOlder(older.length >= 200);
       updateMessages((current) => {
         const known = new Set(current.map((m) => m.id));
@@ -1937,6 +2010,112 @@ export default function Chat() {
       toast(traduzErroChat(e), { status: "error" });
     } finally {
       setLoadingOlder(false);
+    }
+  }
+
+  const mePerson: ChatPerson | null =
+    profile && myId
+      ? {
+          id: myId,
+          display_name: profile.display_name,
+          role: profile.role,
+          status: profile.status,
+          avatar_path: profile.avatar_path,
+        }
+      : null;
+
+  /** Abre o perfil (bottom sheet) e atualiza os dados em segundo plano. */
+  function openProfile(person: ChatPerson) {
+    Keyboard.dismiss();
+    setProfileSheet({ kind: "person", person });
+    void fetchChatPerson(person.id)
+      .then((fresh) => {
+        if (!fresh) return;
+        peopleById.current.set(fresh.id, fresh);
+        setProfileSheet((current) =>
+          current?.kind === "person" && current.person.id === fresh.id
+            ? { kind: "person", person: fresh }
+            : current,
+        );
+      })
+      .catch(() => {
+        // Perfil abre com o que já está na tela; atualizar é bônus.
+      });
+  }
+
+  function openGroupProfile() {
+    Keyboard.dismiss();
+    setProfileSheet({ kind: "group" });
+  }
+
+  /** Participantes do grupo: eu + profissionais ativas, por nome. */
+  const groupParticipants: ChatPerson[] = [
+    ...(mePerson ? [mePerson] : []),
+    ...people,
+  ].sort((a, b) => a.display_name.localeCompare(b.display_name, "pt-BR"));
+
+  function messagePerson(person: ChatPerson) {
+    setProfileSheet(null);
+    if (
+      selected?.kind === "direta" &&
+      selected.person.id === person.id
+    ) {
+      return;
+    }
+    const summary =
+      summaries.find(
+        (item) =>
+          item.kind === "direta" && item.otherPersonId === person.id,
+      ) ?? null;
+    void openConversation({ kind: "direta", person }, summary);
+  }
+
+  /**
+   * Limpar conversa só para mim (0.30.0): marco cleared_at no
+   * servidor, histórico some da minha tela/lista/cache e continua
+   * para os outros. Mensagem nova depois do marco aparece normal.
+   */
+  async function onClearConversation() {
+    if (!conversationId || !myId || clearingConversation) return;
+    setClearingConversation(true);
+    try {
+      const clearedAt = await clearChatConversation(conversationId);
+      clearedAtRef.current = clearedAt;
+      updateMessages((current) =>
+        current.filter(
+          (m) => m.deliveryState || m.created_at > clearedAt,
+        ),
+      );
+      setHasOlder(false);
+      setUnreadDivider(null);
+      setReplyingTo(null);
+      setSummaries((current) =>
+        current.map((summary) =>
+          summary.conversationId === conversationId
+            ? {
+                ...summary,
+                lastMessage:
+                  summary.lastMessage &&
+                  summary.lastMessage.created_at > clearedAt
+                    ? summary.lastMessage
+                    : null,
+                unreadCount: 0,
+                clearedAt,
+              }
+            : summary,
+        ),
+      );
+      await clearChatConversationCache(myId, conversationId);
+      setConfirmClearOpen(false);
+      toast("Conversa limpa para você", {
+        description:
+          "As mensagens continuam para as outras pessoas. Novas mensagens aparecem aqui normalmente.",
+        status: "success",
+      });
+    } catch (e) {
+      toast(traduzErroChat(e), { status: "error" });
+    } finally {
+      setClearingConversation(false);
     }
   }
 
@@ -2088,6 +2267,13 @@ export default function Chat() {
                     onPress={() =>
                       void openConversation(entry.target, entry.summary)
                     }
+                    onAvatarPress={() =>
+                      entry.target.kind === "equipe"
+                        ? openGroupProfile()
+                        : entry.person
+                          ? openProfile(entry.person)
+                          : undefined
+                    }
                   />
                 ))}
                 {people.length === 0 ? (
@@ -2144,49 +2330,139 @@ export default function Chat() {
             >
               <MaterialSymbol name="arrow_back" size={24} color={wa.text} />
             </Pressable>
-            {selected.kind === "equipe" ? (
-              <View
-                style={{
-                  height: 40,
-                  width: 40,
-                  borderRadius: 20,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: colors.primarySoft,
-                }}
-              >
-                <MaterialSymbol
-                  name="groups_2"
-                  size={22}
-                  color={colors.primary}
-                  filled
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                selected.kind === "equipe"
+                  ? "Ver participantes da equipe"
+                  : `Ver perfil de ${selectedLabel}`
+              }
+              onPress={() =>
+                selected.kind === "equipe"
+                  ? openGroupProfile()
+                  : openProfile(selected.person)
+              }
+              android_ripple={{ color: "transparent" }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              {selected.kind === "equipe" ? (
+                <View
+                  style={{
+                    height: 40,
+                    width: 40,
+                    borderRadius: 20,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.primarySoft,
+                  }}
+                >
+                  <MaterialSymbol
+                    name="groups_2"
+                    size={22}
+                    color={colors.primary}
+                    filled
+                  />
+                </View>
+              ) : (
+                <ProfileAvatar
+                  name={selected.person.display_name}
+                  avatarPath={selected.person.avatar_path}
+                  size={40}
                 />
+              )}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {selected.kind === "direta" &&
+                selected.person.role === "desenvolvedor" ? (
+                  <GradientName
+                    name={selectedLabel}
+                    className="text-[17px] font-semibold"
+                  />
+                ) : (
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 17,
+                      fontWeight: "600",
+                      color: wa.text,
+                    }}
+                  >
+                    {selectedLabel}
+                  </Text>
+                )}
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 13, color: wa.muted }}
+                >
+                  {selectedSubtitle}
+                </Text>
               </View>
-            ) : (
-              <ProfileAvatar
-                name={selected.person.display_name}
-                avatarPath={selected.person.avatar_path}
-                size={40}
-              />
-            )}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 17,
-                  fontWeight: "600",
-                  color: wa.text,
-                }}
-              >
-                {selectedLabel}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{ fontSize: 13, color: wa.muted }}
-              >
-                {selectedSubtitle}
-              </Text>
-            </View>
+            </Pressable>
+            <Menu
+              open={conversationMenuOpen}
+              onOpenChange={setConversationMenuOpen}
+              anchorRef={conversationMenuAnchor}
+            >
+              <View ref={conversationMenuAnchor} collapsable={false}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Opções da conversa"
+                  onPress={() => setConversationMenuOpen(true)}
+                  android_ripple={{ color: "transparent" }}
+                  style={{
+                    height: 40,
+                    width: 40,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 20,
+                  }}
+                >
+                  <MaterialSymbol
+                    name="more_vert"
+                    size={24}
+                    color={wa.text}
+                  />
+                </Pressable>
+              </View>
+              <MenuContent align="end" width={240}>
+                <MenuItem
+                  icon={
+                    <MaterialSymbol
+                      name={selected.kind === "equipe" ? "groups_2" : "person"}
+                      size={18}
+                      color={colors.muted}
+                    />
+                  }
+                  onSelect={() =>
+                    selected.kind === "equipe"
+                      ? openGroupProfile()
+                      : openProfile(selected.person)
+                  }
+                >
+                  {selected.kind === "equipe"
+                    ? "Participantes"
+                    : "Ver perfil"}
+                </MenuItem>
+                <MenuItem
+                  destructive
+                  icon={
+                    <MaterialSymbol
+                      name="delete_sweep"
+                      size={18}
+                      color={colors.destructive}
+                    />
+                  }
+                  onSelect={() => setConfirmClearOpen(true)}
+                >
+                  Limpar conversa
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           </View>
 
           {chatOffline ? (
@@ -2379,9 +2655,17 @@ export default function Chat() {
                           myId={myId}
                           showSenderName={
                             selected.kind === "equipe" &&
-                            message.sender_id !== myId &&
-                            firstInRun
+                            firstInRun &&
+                            (message.sender_id !== myId ||
+                              message.senderRole === "desenvolvedor")
                           }
+                          onSenderPress={() => {
+                            const person =
+                              message.sender_id === myId
+                                ? mePerson
+                                : peopleById.current.get(message.sender_id);
+                            if (person) openProfile(person);
+                          }}
                           firstInRun={firstInRun}
                           marginTop={index === 0 || newDay ? 0 : firstInRun ? 10 : 2}
                           participantsReadAt={participantsReadAt}
@@ -2440,22 +2724,47 @@ export default function Chat() {
               >
                 <MaterialSymbol name="reply" size={18} color={wa.green} />
                 <View className="min-w-0 flex-1">
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontSize: 11,
-                      fontWeight: "700",
-                      color:
-                        replyingTo.sender_id === myId
-                          ? wa.green
-                          : nameColor(replyingTo.sender_id, scheme),
-                    }}
-                  >
-                    Respondendo a{" "}
-                    {replyingTo.sender_id === myId
-                      ? "você"
-                      : firstName(replyingTo.senderName)}
-                  </Text>
+                  {replyingTo.sender_id !== myId &&
+                  replyingTo.senderRole === "desenvolvedor" ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: wa.muted,
+                        }}
+                      >
+                        Respondendo a
+                      </Text>
+                      <GradientName
+                        name={firstName(replyingTo.senderName)}
+                        className="text-[11px] font-bold"
+                      />
+                    </View>
+                  ) : (
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: "700",
+                        color:
+                          replyingTo.sender_id === myId
+                            ? wa.green
+                            : nameColor(replyingTo.sender_id, scheme),
+                      }}
+                    >
+                      Respondendo a{" "}
+                      {replyingTo.sender_id === myId
+                        ? "você"
+                        : firstName(replyingTo.senderName)}
+                    </Text>
+                  )}
                   <Text
                     numberOfLines={1}
                     style={{ fontSize: 13, color: wa.muted }}
@@ -2693,6 +3002,173 @@ export default function Chat() {
           </Pressable>
         </View>
       </Modal>
+      {/* Perfil somente leitura / participantes (0.30.0): tocar na
+          foto na lista ou no cabeçalho abre aqui, sem sair do chat.
+          Sem email: ele só aparece na administração. */}
+      <BottomSheet
+        open={profileSheet !== null}
+        onClose={() => setProfileSheet(null)}
+        accessibilityLabel={
+          profileSheet?.kind === "group"
+            ? "Participantes da equipe"
+            : "Perfil"
+        }
+        labels={{ close: "Fechar", handle: "Alça da folha" }}
+      >
+        {profileSheet?.kind === "person" ? (
+          <>
+            <BottomSheetHeader title="Perfil" />
+            <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
+              <View className="items-center gap-2">
+                <ProfileAvatar
+                  name={profileSheet.person.display_name}
+                  avatarPath={profileSheet.person.avatar_path}
+                  size={96}
+                />
+                {profileSheet.person.role === "desenvolvedor" ? (
+                  <GradientName
+                    name={profileSheet.person.display_name}
+                    className="text-center text-2xl font-bold"
+                  />
+                ) : (
+                  <Text className="text-center text-2xl font-bold text-foreground">
+                    {profileSheet.person.display_name}
+                  </Text>
+                )}
+                <Text className="text-center text-sm text-muted">
+                  {roleLabel(profileSheet.person.role)}
+                  {" · "}
+                  {profileSheet.person.status === "ativo"
+                    ? "Ativa"
+                    : "Inativa"}
+                  {profileSheet.person.id === myId ? " · Você" : ""}
+                </Text>
+              </View>
+              {profileSheet.person.id !== myId ? (
+                <Button
+                  size="lg"
+                  className="mt-6 w-full"
+                  onPress={() => messagePerson(profileSheet.person)}
+                >
+                  Enviar mensagem
+                </Button>
+              ) : null}
+            </BottomSheetScrollView>
+          </>
+        ) : profileSheet?.kind === "group" ? (
+          <>
+            <BottomSheetHeader
+              title="Equipe da clínica"
+              description={`${groupParticipants.length} ${groupParticipants.length === 1 ? "participante" : "participantes"}`}
+            />
+            <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
+              <View className="items-center pb-4">
+                <View
+                  style={{
+                    height: 96,
+                    width: 96,
+                    borderRadius: 48,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.primarySoft,
+                  }}
+                >
+                  <MaterialSymbol
+                    name="groups_2"
+                    size={52}
+                    color={colors.primary}
+                    filled
+                  />
+                </View>
+              </View>
+              {groupParticipants.map((person) => (
+                <Pressable
+                  key={person.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver perfil de ${person.display_name}`}
+                  onPress={() => openProfile(person)}
+                  android_ripple={{ color: "transparent" }}
+                  style={({ pressed }) => ({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    paddingVertical: 10,
+                    opacity: pressed ? 0.7 : 1,
+                  })}
+                >
+                  <ProfileAvatar
+                    name={person.display_name}
+                    avatarPath={person.avatar_path}
+                    size={48}
+                  />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    {person.role === "desenvolvedor" ? (
+                      <GradientName
+                        name={person.display_name}
+                        suffix={person.id === myId ? " (você)" : undefined}
+                        className="text-base font-semibold"
+                      />
+                    ) : (
+                      <Text
+                        numberOfLines={1}
+                        className="text-base font-semibold text-foreground"
+                      >
+                        {person.display_name}
+                        {person.id === myId ? " (você)" : ""}
+                      </Text>
+                    )}
+                    <Text className="text-sm text-muted">
+                      {roleLabel(person.role)}
+                    </Text>
+                  </View>
+                  <MaterialSymbol
+                    name="chevron_right"
+                    size={20}
+                    color={colors.muted}
+                  />
+                </Pressable>
+              ))}
+            </BottomSheetScrollView>
+          </>
+        ) : null}
+      </BottomSheet>
+
+      {/* Limpar conversa: confirmação honesta, só para mim. */}
+      <BottomSheet
+        open={confirmClearOpen}
+        onClose={() => {
+          if (!clearingConversation) setConfirmClearOpen(false);
+        }}
+        accessibilityLabel="Limpar conversa"
+        labels={{ close: "Fechar", handle: "Alça da folha" }}
+      >
+        <BottomSheetHeader
+          title="Limpar esta conversa?"
+          description="O histórico some só para você, em qualquer aparelho. As mensagens continuam para as outras pessoas, e as novas aparecem aqui normalmente."
+        />
+        <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
+          <View className="gap-3">
+            <Button
+              size="lg"
+              variant="destructive"
+              className="w-full"
+              disabled={clearingConversation || !conversationId}
+              onPress={() => void onClearConversation()}
+            >
+              {clearingConversation ? "Limpando…" : "Limpar para mim"}
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="w-full"
+              disabled={clearingConversation}
+              onPress={() => setConfirmClearOpen(false)}
+            >
+              Cancelar
+            </Button>
+          </View>
+        </BottomSheetScrollView>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
@@ -2787,6 +3263,7 @@ function dateSeparatorLabel(day: DayKey): string {
 interface Preview {
   icon: MaterialSymbolName | null;
   prefix: string;
+  prefixGradient: boolean;
   text: string;
   italic: boolean;
   ticks: TickState;
@@ -2799,6 +3276,7 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
     return {
       icon: null,
       prefix: "",
+      prefixGradient: false,
       text: "Toque para conversar",
       italic: false,
       ticks: "none",
@@ -2809,11 +3287,12 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
     entry.target.kind === "equipe" && !mine
       ? `${firstName(last.senderName)}: `
       : "";
+  const prefixGradient = Boolean(prefix) && last.senderRole === "desenvolvedor";
   const ticks = mine
     ? tickState(entry.summary?.participantsReadAt ?? {}, myId, last.created_at)
     : "none";
   if (last.deleted_at) {
-    return { icon: "block", prefix, text: "Mensagem apagada", italic: true, ticks };
+    return { icon: "block", prefix, prefixGradient, text: "Mensagem apagada", italic: true, ticks };
   }
   const card = bookingCardFromMessage(last);
   if (card) {
@@ -2821,6 +3300,7 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
     return {
       icon: "event_available",
       prefix,
+      prefixGradient,
       text:
         `Reserva: ${card.roomName} · ${formatWeekdayShort(day)} ` +
         `${formatDayMonth(day)} ${formatTimeRange(card.startsAt, card.endsAt)}`,
@@ -2832,6 +3312,7 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
     return {
       icon: "attach_file",
       prefix,
+      prefixGradient,
       text: last.body ? `${last.file_name} · ${last.body}` : last.file_name,
       italic: false,
       ticks,
@@ -2841,6 +3322,7 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
     return {
       icon: "photo_camera",
       prefix,
+      prefixGradient,
       text: last.body ? `Foto · ${last.body}` : "Foto",
       italic: false,
       ticks,
@@ -2849,6 +3331,7 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
   return {
     icon: null,
     prefix,
+    prefixGradient,
     text: last.body ?? "Mensagem",
     italic: false,
     ticks,
@@ -2871,11 +3354,13 @@ function ConversationListRow({
   myId,
   typingNames,
   onPress,
+  onAvatarPress,
 }: {
   entry: ListEntry;
   myId: string | undefined;
   typingNames: string[];
   onPress: () => void;
+  onAvatarPress: () => void;
 }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
@@ -2907,31 +3392,44 @@ function ConversationListRow({
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      {entry.target.kind === "equipe" ? (
-        <View
-          style={{
-            height: 52,
-            width: 52,
-            borderRadius: 26,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.primarySoft,
-          }}
-        >
-          <MaterialSymbol
-            name="groups_2"
-            size={28}
-            color={colors.primary}
-            filled
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          entry.target.kind === "equipe"
+            ? "Ver participantes da equipe"
+            : `Ver perfil de ${entry.title}`
+        }
+        onPress={onAvatarPress}
+        android_ripple={{ color: "transparent" }}
+        hitSlop={6}
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      >
+        {entry.target.kind === "equipe" ? (
+          <View
+            style={{
+              height: 52,
+              width: 52,
+              borderRadius: 26,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.primarySoft,
+            }}
+          >
+            <MaterialSymbol
+              name="groups_2"
+              size={28}
+              color={colors.primary}
+              filled
+            />
+          </View>
+        ) : (
+          <ProfileAvatar
+            name={entry.title}
+            avatarPath={entry.person?.avatar_path}
+            size={52}
           />
-        </View>
-      ) : (
-        <ProfileAvatar
-          name={entry.title}
-          avatarPath={entry.person?.avatar_path}
-          size={52}
-        />
-      )}
+        )}
+      </Pressable>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View
           style={{
@@ -2940,17 +3438,24 @@ function ConversationListRow({
             gap: 8,
           }}
         >
-          <Text
-            numberOfLines={1}
-            style={{
-              flex: 1,
-              fontSize: 17,
-              fontWeight: unread > 0 ? "700" : "600",
-              color: colors.foreground,
-            }}
-          >
-            {entry.title}
-          </Text>
+          {entry.person?.role === "desenvolvedor" ? (
+            <GradientName
+              name={entry.title}
+              className={`flex-1 text-[17px] ${unread > 0 ? "font-bold" : "font-semibold"}`}
+            />
+          ) : (
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                fontSize: 17,
+                fontWeight: unread > 0 ? "700" : "600",
+                color: colors.foreground,
+              }}
+            >
+              {entry.title}
+            </Text>
+          )}
           {last ? (
             <Text
               style={{
@@ -2976,15 +3481,23 @@ function ConversationListRow({
             <Ticks state={preview.ticks} mutedColor={colors.muted} />
           )}
           {!typing && preview.prefix ? (
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: 14.5,
-                color: unread > 0 ? colors.foreground : colors.muted,
-              }}
-            >
-              {preview.prefix}
-            </Text>
+            preview.prefixGradient ? (
+              <GradientName
+                name={preview.prefix.replace(/: $/, "")}
+                suffix=": "
+                className="text-[14.5px]"
+              />
+            ) : (
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 14.5,
+                  color: unread > 0 ? colors.foreground : colors.muted,
+                }}
+              >
+                {preview.prefix}
+              </Text>
+            )
           ) : null}
           {!typing && preview.icon ? (
             <MaterialSymbol
@@ -3299,7 +3812,7 @@ function TypingBubble({
   showNames,
   reducedMotion,
 }: {
-  users: { id: string; name: string }[];
+  users: { id: string; name: string; role?: string }[];
   showNames: boolean;
   reducedMotion: boolean;
 }) {
@@ -3343,12 +3856,22 @@ function TypingBubble({
             color: wa.muted,
           }}
         >
-          {users.map((user, index) => (
-            <Text key={user.id} style={{ color: nameColor(user.id, scheme) }}>
-              {index > 0 ? ", " : ""}
-              {firstName(user.name)}
-            </Text>
-          ))}
+          {users.map((user, index) =>
+            user.role === "desenvolvedor" ? (
+              <Text key={user.id}>
+                {index > 0 ? ", " : ""}
+                <GradientName
+                  name={firstName(user.name)}
+                  className="text-[12.5px] font-bold"
+                />
+              </Text>
+            ) : (
+              <Text key={user.id} style={{ color: nameColor(user.id, scheme) }}>
+                {index > 0 ? ", " : ""}
+                {firstName(user.name)}
+              </Text>
+            ),
+          )}
         </Text>
       ) : null}
       <Loader variant="dots" size={24} color={wa.muted} label={label} />
@@ -3393,6 +3916,7 @@ function ChatMessageRow({
   reducedMotion,
   highlighted,
   onLayoutY,
+  onSenderPress,
   onCopy,
   onReply,
   onDelete,
@@ -3414,6 +3938,7 @@ function ChatMessageRow({
   reducedMotion: boolean;
   highlighted: boolean;
   onLayoutY: (y: number) => void;
+  onSenderPress: () => void;
   onCopy: () => void;
   onReply: () => void;
   onDelete: () => void;
@@ -3629,18 +4154,36 @@ function ChatMessageRow({
                   />
                 ) : null}
                 {showSenderName ? (
-                  <Text
-                    numberOfLines={1}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ver perfil de ${message.senderName}`}
+                    onPress={onSenderPress}
+                    android_ripple={{ color: "transparent" }}
+                    hitSlop={4}
                     style={{
-                      fontSize: 13,
-                      fontWeight: "700",
+                      alignSelf: "flex-start",
                       marginBottom: 2,
                       marginHorizontal: hasPhoto || bookingCard ? 4 : 0,
-                      color: nameColor(message.sender_id, scheme),
                     }}
                   >
-                    {message.senderName}
-                  </Text>
+                    {message.senderRole === "desenvolvedor" ? (
+                      <GradientName
+                        name={message.senderName}
+                        className="text-[13px] font-bold"
+                      />
+                    ) : (
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 13,
+                          fontWeight: "700",
+                          color: nameColor(message.sender_id, scheme),
+                        }}
+                      >
+                        {message.senderName}
+                      </Text>
+                    )}
+                  </Pressable>
                 ) : null}
                 {quoted ? (
                   <Pressable
@@ -3664,21 +4207,29 @@ function ChatMessageRow({
                       marginBottom: 6,
                     }}
                   >
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: "700",
-                        color:
-                          quoted.sender_id === myId
-                            ? wa.greenText
-                            : nameColor(quoted.sender_id, scheme),
-                      }}
-                    >
-                      {quoted.sender_id === myId
-                        ? "Você"
-                        : quoted.senderName}
-                    </Text>
+                    {quoted.sender_id !== myId &&
+                    quoted.senderRole === "desenvolvedor" ? (
+                      <GradientName
+                        name={quoted.senderName}
+                        className="text-[12.5px] font-bold"
+                      />
+                    ) : (
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: "700",
+                          color:
+                            quoted.sender_id === myId
+                              ? wa.greenText
+                              : nameColor(quoted.sender_id, scheme),
+                        }}
+                      >
+                        {quoted.sender_id === myId
+                          ? "Você"
+                          : quoted.senderName}
+                      </Text>
+                    )}
                     <Text
                       numberOfLines={2}
                       style={{

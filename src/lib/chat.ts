@@ -31,6 +31,7 @@ export interface ChatPerson {
   id: string;
   display_name: string;
   role: Profile["role"];
+  status: Profile["status"];
   avatar_path: string | null;
 }
 
@@ -39,6 +40,7 @@ export interface ChatQuotedMessage {
   id: string;
   sender_id: string;
   senderName: string;
+  senderRole: Profile["role"];
   /** null quando a citada foi apagada ou é só foto. */
   body: string | null;
   deleted_at: string | null;
@@ -50,6 +52,7 @@ export interface ChatQuotedMessage {
 
 export interface ChatMessageDetailed extends ChatMessage {
   senderName: string;
+  senderRole: Profile["role"];
   senderAvatarPath: string | null;
   quoted: ChatQuotedMessage | null;
   /**
@@ -157,6 +160,8 @@ export function isChatMigrationMissing(error: unknown): boolean {
     m.includes("ensure_direct_chat") ||
     m.includes("delete_chat_message") ||
     m.includes("send_chat_booking_card") ||
+    m.includes("clear_chat_conversation") ||
+    m.includes("cleared_at") ||
     m.includes("reply_to_id") ||
     m.includes("deleted_at") ||
     m.includes("attachment_path") ||
@@ -188,7 +193,7 @@ export function traduzErroChat(error: unknown): string {
         : "";
   const suffix = detail ? ` (${detail.slice(0, 180)})` : "";
   if (isChatMigrationMissing(error)) {
-    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — supabase/migrations/20261214124500_chat_card_reserva.sql — e tente de novo.${suffix}`;
+    return `O chat ainda não foi ativado no banco (ou o cache do Supabase não recarregou). Rode a última migration do chat no SQL Editor — a última migration do chat em supabase/migrations/ — e tente de novo.${suffix}`;
   }
   return `${traduzErroDados(error)}${suffix}`;
 }
@@ -197,7 +202,7 @@ export async function fetchChatPeople(): Promise<ChatPerson[]> {
   const client = requireSupabase();
   const { data, error } = await client
     .from("profiles")
-    .select("id, display_name, role")
+    .select("id, display_name, role, status")
     .eq("status", "ativo")
     .order("display_name");
   if (error) throw error;
@@ -206,6 +211,23 @@ export async function fetchChatPeople(): Promise<ChatPerson[]> {
     ...person,
     avatar_path: avatarPaths.get(person.id) ?? null,
   }));
+}
+
+/** Perfil público de uma pessoa do chat (sem email: ele só aparece na administração). */
+export async function fetchChatPerson(
+  personId: string,
+): Promise<ChatPerson | null> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("profiles")
+    .select("id, display_name, role, status")
+    .eq("id", personId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const avatarPaths = await fetchAvatarPaths();
+  const person = data as Omit<ChatPerson, "avatar_path">;
+  return { ...person, avatar_path: avatarPaths.get(person.id) ?? null };
 }
 
 export async function ensureTeamChat(): Promise<string> {
@@ -233,21 +255,21 @@ type QuotedRow = {
   deleted_at: string | null;
   attachment_path?: string | null;
   file_name?: string | null;
-  sender: { display_name: string } | null;
+  sender: { display_name: string; role: Profile["role"] } | null;
 };
 
 type MessageRow = ChatMessage & {
-  sender: { display_name: string } | null;
+  sender: { display_name: string; role: Profile["role"] } | null;
   quoted?: QuotedRow | null;
 };
 
 const MESSAGE_SELECT =
-  "*, sender:profiles!chat_messages_sender_id_fkey(display_name), " +
+  "*, sender:profiles!chat_messages_sender_id_fkey(display_name, role), " +
   "quoted:chat_messages!chat_messages_reply_to_id_fkey(" +
   "id, sender_id, kind, payload, body, deleted_at, attachment_path, file_name, " +
-  "sender:profiles!chat_messages_sender_id_fkey(display_name))";
+  "sender:profiles!chat_messages_sender_id_fkey(display_name, role))";
 const MESSAGE_SELECT_SEM_CITACAO =
-  "*, sender:profiles!chat_messages_sender_id_fkey(display_name)";
+  "*, sender:profiles!chat_messages_sender_id_fkey(display_name, role)";
 
 function detailed(
   row: MessageRow,
@@ -266,12 +288,14 @@ function detailed(
     file_mime_type: message.file_mime_type ?? null,
     file_size: message.file_size ?? null,
     senderName: sender?.display_name ?? "Profissional",
+    senderRole: sender?.role ?? "profissional",
     senderAvatarPath: avatarPaths.get(message.sender_id) ?? null,
     quoted: quoted
       ? {
           id: quoted.id,
           sender_id: quoted.sender_id,
           senderName: quoted.sender?.display_name ?? "Profissional",
+          senderRole: quoted.sender?.role ?? "profissional",
           body: quoted.deleted_at
             ? null
             : (quoted.body ??
@@ -302,6 +326,7 @@ export function quotedFromMessage(
     id: message.id,
     sender_id: message.sender_id,
     senderName: message.senderName,
+    senderRole: message.senderRole ?? "profissional",
     body: message.deleted_at
       ? null
       : (message.body ??
@@ -322,6 +347,10 @@ export async function fetchChatMessages(
   conversationId: string,
   limit = 200,
   before?: { created_at: string; id: string },
+  // Marco do "limpar conversa" (0.30.0): só mensagens depois dele
+  // aparecem para mim; as anteriores continuam no servidor e para
+  // os outros participantes.
+  clearedAt?: string | null,
 ): Promise<ChatMessageDetailed[]> {
   const client = requireSupabase();
   const run = async (select: string) => {
@@ -329,6 +358,7 @@ export async function fetchChatMessages(
       .from("chat_messages")
       .select(select)
       .eq("conversation_id", conversationId);
+    if (clearedAt) query = query.gt("created_at", clearedAt);
     if (before) {
       // Cursor estável (created_at, id): mensagens do mesmo instante não
       // somem nem duplicam entre páginas.
@@ -741,6 +771,42 @@ export async function markChatRead(
 }
 
 /**
+ * Limpar conversa só para mim (0.30.0): grava o marco cleared_at na
+ * minha linha de participante pela RPC (horário do servidor). As
+ * mensagens continuam no banco e para os outros; para mim, só as
+ * posteriores ao marco aparecem — em qualquer aparelho.
+ */
+export async function clearChatConversation(
+  conversationId: string,
+): Promise<string> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("clear_chat_conversation", {
+    p_conversation_id: conversationId,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Meu marco de limpeza numa conversa (null = nunca limpei / migration pendente). */
+export async function fetchMyChatClearedAt(
+  conversationId: string,
+  myId: string,
+): Promise<string | null> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("chat_participants")
+    .select("cleared_at")
+    .eq("conversation_id", conversationId)
+    .eq("user_id", myId)
+    .maybeSingle();
+  if (error) {
+    if (isChatMigrationMissing(error)) return null;
+    throw error;
+  }
+  return (data as { cleared_at: string | null } | null)?.cleared_at ?? null;
+}
+
+/**
  * Assina mensagens novas e alteradas da conversa (apagar chega como
  * UPDATE com body null); retorna a função de cancelar.
  */
@@ -813,6 +879,7 @@ export interface ChatLastMessage {
   id: string;
   sender_id: string;
   senderName: string;
+  senderRole: Profile["role"];
   kind: ChatMessage["kind"];
   body: string | null;
   deleted_at: string | null;
@@ -830,6 +897,8 @@ export interface ChatConversationSummary {
   otherPersonId: string | null;
   lastMessage: ChatLastMessage | null;
   unreadCount: number;
+  /** Marco do meu "limpar conversa" (0.30.0); null = nunca limpei. */
+  clearedAt: string | null;
   /** userId -> last_read_at de todos os participantes (para os ticks). */
   participantsReadAt: Record<string, string | null>;
 }
@@ -837,18 +906,31 @@ export interface ChatConversationSummary {
 interface MyParticipation {
   conversation_id: string;
   last_read_at: string | null;
+  cleared_at: string | null;
 }
 
 async function fetchMyParticipations(
   myId: string,
 ): Promise<MyParticipation[]> {
   const client = requireSupabase();
+  const withCleared = await client
+    .from("chat_participants")
+    .select("conversation_id, last_read_at, cleared_at")
+    .eq("user_id", myId);
+  if (!withCleared.error) {
+    return (withCleared.data as MyParticipation[] | null) ?? [];
+  }
+  // Migration do limpar conversa ainda não rodada: a lista abre sem
+  // o marco em vez de quebrar; limpar avisa o caminho pelo erro.
+  if (!isChatMigrationMissing(withCleared.error)) throw withCleared.error;
   const { data, error } = await client
     .from("chat_participants")
     .select("conversation_id, last_read_at")
     .eq("user_id", myId);
   if (error) throw error;
-  return (data as MyParticipation[] | null) ?? [];
+  return ((data as Omit<MyParticipation, "cleared_at">[] | null) ?? []).map(
+    (row) => ({ ...row, cleared_at: null }),
+  );
 }
 
 /**
@@ -860,6 +942,7 @@ async function countUnreadInConversation(
   conversationId: string,
   myId: string,
   myLastReadAt: string | null,
+  myClearedAt: string | null = null,
 ): Promise<number> {
   const client = requireSupabase();
   let query = client
@@ -868,7 +951,14 @@ async function countUnreadInConversation(
     .eq("conversation_id", conversationId)
     .neq("sender_id", myId)
     .is("deleted_at", null);
-  if (myLastReadAt) query = query.gt("created_at", myLastReadAt);
+  // Não lida é depois da leitura E depois do marco de limpeza.
+  const threshold =
+    myLastReadAt && myClearedAt
+      ? myLastReadAt > myClearedAt
+        ? myLastReadAt
+        : myClearedAt
+      : (myLastReadAt ?? myClearedAt);
+  if (threshold) query = query.gt("created_at", threshold);
   const { count, error } = await query;
   if (error) throw error;
   return count ?? 0;
@@ -882,6 +972,9 @@ export async function fetchChatConversationList(
   if (mine.length === 0) return [];
   const conversationIds = mine.map((p) => p.conversation_id);
   const myReadAt = new Map(mine.map((p) => [p.conversation_id, p.last_read_at]));
+  const myClearedAt = new Map(
+    mine.map((p) => [p.conversation_id, p.cleared_at]),
+  );
 
   const [conversationsResult, participantsResult] = await Promise.all([
     client
@@ -915,14 +1008,19 @@ export async function fetchChatConversationList(
 
   return Promise.all(
     conversations.map(async (conversation) => {
+      const clearedAt = myClearedAt.get(conversation.id) ?? null;
+      let lastQuery = client
+        .from("chat_messages")
+        .select(
+          "id, sender_id, kind, body, deleted_at, attachment_path, file_name, payload, created_at, " +
+            "sender:profiles!chat_messages_sender_id_fkey(display_name, role)",
+        )
+        .eq("conversation_id", conversation.id);
+      // Prévia respeita o limpar conversa: última mensagem anterior
+      // ao marco não aparece para mim.
+      if (clearedAt) lastQuery = lastQuery.gt("created_at", clearedAt);
       const [lastResult, unreadCount] = await Promise.all([
-        client
-          .from("chat_messages")
-          .select(
-            "id, sender_id, kind, body, deleted_at, attachment_path, file_name, payload, created_at, " +
-              "sender:profiles!chat_messages_sender_id_fkey(display_name)",
-          )
-          .eq("conversation_id", conversation.id)
+        lastQuery
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .limit(1)
@@ -931,12 +1029,13 @@ export async function fetchChatConversationList(
           conversation.id,
           myId,
           myReadAt.get(conversation.id) ?? null,
+          clearedAt,
         ),
       ]);
       if (lastResult.error) throw lastResult.error;
       const lastRow = lastResult.data as
         | (Omit<ChatLastMessage, "senderName"> & {
-            sender: { display_name: string } | null;
+            sender: { display_name: string; role: Profile["role"] } | null;
           })
         | null;
       const participantsReadAt =
@@ -955,6 +1054,7 @@ export async function fetchChatConversationList(
               id: lastRow.id,
               sender_id: lastRow.sender_id,
               senderName: lastRow.sender?.display_name ?? "Profissional",
+              senderRole: lastRow.sender?.role ?? "profissional",
               kind: lastRow.kind,
               body: lastRow.body,
               deleted_at: lastRow.deleted_at ?? null,
@@ -965,6 +1065,7 @@ export async function fetchChatConversationList(
             }
           : null,
         unreadCount,
+        clearedAt,
         participantsReadAt,
       };
     }),
@@ -981,7 +1082,12 @@ export async function countUnreadChatMessages(
   const mine = await fetchMyParticipations(myId);
   const counts = await Promise.all(
     mine.map((p) =>
-      countUnreadInConversation(p.conversation_id, myId, p.last_read_at),
+      countUnreadInConversation(
+        p.conversation_id,
+        myId,
+        p.last_read_at,
+        p.cleared_at,
+      ),
     ),
   );
   return counts.reduce((total, count) => total + count, 0);

@@ -34,5 +34,5 @@ export const DEFAULT_SESSION_MINUTES = 50;
 
 export const APP_NAME = "Superar";
 export const APP_TAGLINE = "Espaço terapêutico";
-export const APP_VERSION = "0.29.3";
+export const APP_VERSION = "0.30.0";
 

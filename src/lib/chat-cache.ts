@@ -109,8 +109,20 @@ export async function loadChatListCache(
     );
     if (!cached || !Array.isArray(cached.summaries)) return null;
     return {
-      people: Array.isArray(cached.people) ? cached.people : [],
-      summaries: cached.summaries,
+      // Cache de versão anterior pode não ter status/clearedAt/senderRole.
+      people: (Array.isArray(cached.people) ? cached.people : []).map(
+        (person) => ({ ...person, status: person.status ?? "ativo" }),
+      ),
+      summaries: cached.summaries.map((summary) => ({
+        ...summary,
+        clearedAt: summary.clearedAt ?? null,
+        lastMessage: summary.lastMessage
+          ? {
+              ...summary.lastMessage,
+              senderRole: summary.lastMessage.senderRole ?? "profissional",
+            }
+          : null,
+      })),
       savedAt: cached.savedAt,
     };
   } catch {
@@ -146,7 +158,16 @@ export async function loadChatConversationCache(
     if (!cached || !Array.isArray(cached.messages)) return null;
     return {
       conversationId,
-      messages: sanitizeMessages(cached.messages),
+      messages: sanitizeMessages(cached.messages).map((message) => ({
+        ...message,
+        senderRole: message.senderRole ?? "profissional",
+        quoted: message.quoted
+          ? {
+              ...message.quoted,
+              senderRole: message.quoted.senderRole ?? "profissional",
+            }
+          : null,
+      })),
       participantsReadAt: cached.participantsReadAt ?? {},
       hasOlder: Boolean(cached.hasOlder),
       savedAt: cached.savedAt,
@@ -252,5 +273,17 @@ export async function clearChatCache(userId?: string): Promise<void> {
   } catch {
     // Limpar é best-effort: se o storage falhar, a próxima abertura
     // simplesmente busca do servidor como sempre.
+  }
+}
+
+/** Apaga só o cache de uma conversa (limpar conversa, 0.30.0). */
+export async function clearChatConversationCache(
+  userId: string,
+  conversationId: string,
+): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(conversationKey(userId, conversationId));
+  } catch {
+    // Best-effort, como o resto do cache.
   }
 }

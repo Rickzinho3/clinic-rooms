@@ -84,6 +84,8 @@ export const MATERIAL_SYMBOL_NAMES = [
   "folder_zip",
   "table_chart",
   "slideshow",
+  "more_vert",
+  "delete_sweep",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

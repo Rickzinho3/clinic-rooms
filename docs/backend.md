@@ -144,6 +144,33 @@ baixar/abrir. Executáveis/scripts são barrados no app por extensão.
 Cache local guarda só metadados. Aplicar:
 `supabase/migrations/20261214231500_chat_arquivos.sql` no SQL Editor.
 
+## Chat: perfil, menu e limpar conversa (0.30.0)
+
+O nome do desenvolvedor aparece em gradiente índigo→rosé também no
+chat. A conversa tem menu (ver perfil/participantes e **limpar
+conversa só para mim**) e tocar no avatar — na lista de conversas ou
+dentro da conversa — abre o perfil da pessoa em somente leitura,
+sem expor e-mail.
+
+Limpar é estilo WhatsApp: nenhuma mensagem é apagada — elas
+continuam no servidor e visíveis para as outras participantes. O
+que muda é o marco `chat_participants.cleared_at` (timestamptz) da
+própria participante: o app esconde dela as mensagens até esse
+instante. Como o marco mora no banco, ele persiste entre aparelhos.
+A limpeza é pela RPC `clear_chat_conversation(p_conversation_id)`
+(security definer): exige usuária ativa (`is_active_user()`) e
+participação na conversa, grava `cleared_at = now()` e avança
+`last_read_at` junto (`greatest(last_read_at, now())`, nunca volta),
+devolvendo o marco. O grant de update de `chat_participants` passa
+a ser só `(last_read_at, cleared_at)`; a policy
+`chat_participants_update_own` (própria linha + usuária ativa)
+continua a mesma, sem enfraquecer. Aplicar:
+`supabase/migrations/20261215003000_chat_limpar_conversa.sql` no SQL
+Editor, depois das migrations anteriores do chat; não rode
+migrations antigas do chat depois dela. Push com o app fechado e
+criptografia de ponta a ponta continuam futuros — nada disso é
+prometido hoje.
+
 ## Cargo de desenvolvedor (0.22.0)
 
 `profiles.role` aceita `desenvolvedor`, `admin` e `profissional`.
