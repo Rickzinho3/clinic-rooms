@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.5",
+    date: "2026-12-16",
+    items: [
+      "Verificar atualização agora leva um tempo mínimo de busca, sem os textos piscando ao tocar no botão.",
+    ],
+  },
+  {
     version: "1.11.4",
     date: "2026-12-16",
     items: [

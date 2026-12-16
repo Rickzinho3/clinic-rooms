@@ -38,19 +38,29 @@ export default function Atualizacoes() {
 
   const verificar = useCallback(async () => {
     setEstado({ tipo: "verificando" });
+    // Tempo mínimo de busca (1.11.5): a resposta costuma voltar tão
+    // rápido que o texto de status e o da última versão só piscavam.
+    // Segura o estado "verificando" por pelo menos 1,2s antes de
+    // mostrar o resultado, sem travar a tela.
+    const inicio = Date.now();
+    let resultado: Estado;
     try {
       const ultima = await fetchLatestAppUpdate();
-      if (compareVersions(ultima.version, currentAppVersion) > 0) {
-        setEstado({ tipo: "nova", update: ultima });
-      } else {
-        setEstado({ tipo: "atualizado", ultima: ultima.version });
-      }
+      resultado =
+        compareVersions(ultima.version, currentAppVersion) > 0
+          ? { tipo: "nova", update: ultima }
+          : { tipo: "atualizado", ultima: ultima.version };
     } catch (error) {
-      setEstado({
+      resultado = {
         tipo: "erro",
         mensagem: error instanceof Error ? error.message : String(error),
-      });
+      };
     }
+    const restante = 1200 - (Date.now() - inicio);
+    if (restante > 0) {
+      await new Promise((resolve) => setTimeout(resolve, restante));
+    }
+    setEstado(resultado);
   }, []);
 
   useEffect(() => {
