@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { View } from "react-native";
+import { useRouter, useTheme } from "expo-router";
+import { Pressable, View, Text } from "react-native";
 
 import { AdminGate } from "../../src/components/admin/admin-ui";
 import { ErrorCard, RoomDot, SkeletonCards } from "../../src/components/agenda-ui";
@@ -8,6 +8,8 @@ import { EmptyState } from "../../src/components/EmptyState";
 import { GroupedCard, GroupedRow, SectionLabel } from "../../src/components/grouped";
 import { Screen } from "../../src/components/Screen";
 import { useAdminData } from "../../src/hooks/use-admin-data";
+import { MaterialSymbol } from "../../src/components/MaterialSymbol";
+import { useAppTheme } from "../../src/lib/theme-provider";
 
 /** Administração → Salas (fase 6): lista com ativas/inativas e cadastro. */
 export default function AdminSalas() {
@@ -17,6 +19,7 @@ export default function AdminSalas() {
 function AdminSalasContent() {
   const router = useRouter();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
+  const { colors } = useAppTheme()
 
   return (
     <Screen
@@ -25,13 +28,27 @@ function AdminSalasContent() {
       onRefresh={() => void refresh()}
       onBack={() => router.back()}
     >
-      <Button
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Voltar"
+        // onPress={onBack}
+        onPress={() => router.push("/admin/sala/nova")}
+        className="absolute right-0 top-[-72] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
+      >
+        <MaterialSymbol
+          name="add"
+          size={30}
+          style={{ color: colors.foreground }}
+        />
+        <Text className="text-foreground">Adicionar</Text>
+      </Pressable>
+      {/* <Button
         size="lg"
         className="w-full"
         onPress={() => router.push("/admin/sala/nova")}
       >
         Nova sala
-      </Button>
+      </Button> */}
 
       {loading && !data ? (
         <SkeletonCards />

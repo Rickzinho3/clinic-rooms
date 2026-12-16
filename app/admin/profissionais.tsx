@@ -44,7 +44,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
         accessibilityLabel="Voltar"
         // onPress={onBack}
         onPress={() => router.push("/admin/profissional/nova")}
-        className="absolute right-0 top-[-70] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
+        className="absolute right-0 top-[-72] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
       >
         <MaterialSymbol
           name="add"

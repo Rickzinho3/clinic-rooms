@@ -430,12 +430,12 @@ export default function Agenda() {
         accessibilityRole="button"
         accessibilityLabel="Nova reserva"
         onPress={newBooking}
-        className="ml-auto h-11 flex-row gap-2 px-2 pr-3 items-center justify-center rounded-full border-2 border-border border-dashed bg-surface active:opacity-70"
+        className="ml-auto h-11 flex-row gap-2 px-2 pr-3 items-center justify-center rounded-full border-2 border-border border-dotted bg-surface active:opacity-70"
       >
         <MaterialSymbol
           name="add"
           size={24}
-          color={colors.primary}
+          color={colors.foreground}
         />
         <Text className="text-foreground">Nova reserva</Text>
       </Pressable>
