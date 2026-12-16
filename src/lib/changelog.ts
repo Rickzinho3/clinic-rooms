@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.9.2",
+    date: "2026-12-16",
+    items: [
+      "Abrir e fechar o perfil não mostra mais fundo branco: a transição usa a cor do tema e o conteúdo fica até a tela fechar.",
+    ],
+  },
+  {
     version: "1.9.0",
     date: "2026-12-16",
     items: [

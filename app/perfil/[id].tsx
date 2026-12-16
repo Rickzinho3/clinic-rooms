@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BootScreen } from "../../src/components/BootScreen";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { GradientName } from "../../src/components/GradientName";
@@ -46,7 +45,9 @@ export default function Perfil() {
   const [person, setPerson] = useState<ChatPersonProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadedForId, setLoadedForId] = useState<string | null>(null);
-  const loadingPerson = loadedForId !== id;
+  // Na saída, o parâmetro pode sumir antes do fim da animação: com a
+  // pessoa já carregada, o conteúdo fica montado até a tela fechar.
+  const loadingPerson = !person && loadedForId !== id;
 
   useEffect(() => {
     if (!session || !id) return;
@@ -75,8 +76,7 @@ export default function Perfil() {
   }, [session, id]);
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
-  if (loading || (session && loadingPerson)) return <BootScreen />;
-  if (!session) return <Redirect href="/(auth)/login" />;
+  if (!session && !loading) return <Redirect href="/(auth)/login" />;
 
   const backButton = (
     <Pressable
@@ -90,11 +90,41 @@ export default function Perfil() {
     </Pressable>
   );
 
+  if (loading || loadingPerson) {
+    // Fundo do tema durante a transição — nunca a BootScreen branca.
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+        }}
+      >
+        {backButton}
+        <View className="mt-2 items-center">
+          <View
+            className="h-[140px] w-[140px] rounded-full"
+            style={{ backgroundColor: colors.surfaceMuted }}
+          />
+          <View
+            className="mt-4 h-7 w-44 rounded-full"
+            style={{ backgroundColor: colors.surfaceMuted }}
+          />
+          <View
+            className="mt-2 h-4 w-28 rounded-full"
+            style={{ backgroundColor: colors.surfaceMuted }}
+          />
+        </View>
+      </View>
+    );
+  }
+
   if (loadError || !person) {
     return (
       <View
-        className="flex-1 bg-background px-5"
-        style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }}
+        className="flex-1 px-5"
+        style={{ backgroundColor: colors.background, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }}
       >
         {backButton}
         <View className="mt-10 gap-5">
@@ -120,7 +150,8 @@ export default function Perfil() {
 
   return (
     <ScrollView
-      className="flex-1 bg-background"
+      className="flex-1"
+      style={{ backgroundColor: colors.background }}
       contentContainerStyle={{
         paddingTop: insets.top + 8,
         paddingBottom: insets.bottom + 32,

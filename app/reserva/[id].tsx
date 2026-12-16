@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 
 import { BookingForm } from "../../src/components/booking-form";
 import { NewBookingModal } from "../../src/components/new-booking-modal";
-import { BootScreen } from "../../src/components/BootScreen";
+import { View } from "react-native";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { Screen } from "../../src/components/Screen";
 import { useAuth } from "../../src/lib/auth";
 import { fetchBooking, traduzErroReserva } from "../../src/lib/booking-mutations";
 import { isSupabaseConfigured } from "../../src/lib/config";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { isAdminRole, type Booking } from "../../src/lib/types";
 
 /**
@@ -20,13 +21,14 @@ import { isAdminRole, type Booking } from "../../src/lib/types";
 export default function EditarReserva() {
   const { loading, session, profile } = useAuth();
   const router = useRouter();
+  const { colors } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadedForId, setLoadedForId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [newBookingOpen, setNewBookingOpen] = useState(false);
-  const loadingBooking = loadedForId !== id;
+  const loadingBooking = !booking && loadedForId !== id;
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30000);
@@ -54,7 +56,10 @@ export default function EditarReserva() {
   }, [session, id]);
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
-  if (loading || (session && loadingBooking)) return <BootScreen />;
+  if (loading || (session && loadingBooking)) {
+    // Fundo do tema na transição, nunca a BootScreen branca.
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
   if (!session) return <Redirect href="/(auth)/login" />;
 
   const blocked: { title: string; description: string } | null = (() => {
