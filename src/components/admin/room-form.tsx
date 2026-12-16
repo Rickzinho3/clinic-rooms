@@ -281,7 +281,7 @@ export function RoomForm({
         leftIcon={({ size, color: iconColor }) => (
           <MaterialSymbol name="group" size={size} color={iconColor} />
         )}
-      />{" "}
+      />
     </View>
   );
 
@@ -324,7 +324,7 @@ export function RoomForm({
             </Pressable>
           );
         })}
-      </View>{" "}
+      </View>
     </View>
   );
 
@@ -350,7 +350,7 @@ export function RoomForm({
             Agenda, se for o caso.
           </InfoCard>
         </View>
-      ) : null}{" "}
+      ) : null}
     </View>
   );
 

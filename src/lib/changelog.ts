@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.5.1",
+    date: "2026-12-16",
+    items: [
+      "Correção: o cadastro de nova sala em etapas abria com erro; agora abre normalmente.",
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-12-16",
     items: [
