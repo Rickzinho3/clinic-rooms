@@ -178,11 +178,11 @@ export default function Perfil() {
             {isMe ? " (você)" : ""}
           </Text>
         )}
-        <Text className="mt-1 text-center text-sm text-muted">
+        {/* <Text className="mt-1 text-center text-sm text-muted">
           {roleLabel(person.role)}
           {" · "}
           {statusLabel}
-        </Text>
+        </Text> */}
       </View>
 
       {isDeveloper && !isMe ? (
