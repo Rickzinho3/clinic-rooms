@@ -493,6 +493,7 @@ export function RoomForm({
           stepIndex > 0 ? () => goStep(STEP_ORDER[stepIndex - 1]) : undefined
         }
         bottomInset={insets.bottom}
+        dragHandleOnly
         accessibilityLabel="Nova sala"
       >
         <View>

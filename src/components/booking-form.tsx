@@ -1004,6 +1004,7 @@ export function BookingForm({
               : undefined
           }
           bottomInset={insets.bottom}
+          dragHandleOnly
           accessibilityLabel="Nova reserva"
         >
           <View>

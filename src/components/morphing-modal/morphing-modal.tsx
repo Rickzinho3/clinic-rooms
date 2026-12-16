@@ -90,6 +90,11 @@ export type MorphingModalProps = {
   bottomInset?: number;
   /** Whether a swipe down or a tap outside closes it. Defaults to true. */
   dismissible?: boolean;
+  /**
+   * Content scrolls inside the card (forms): only the grab handle at the
+   * top drags to dismiss, so scrolling the content never closes it.
+   */
+  dragHandleOnly?: boolean;
   /** Read by screen readers when the modal opens. */
   accessibilityLabel?: string;
   className?: string;
@@ -110,6 +115,7 @@ export function MorphingModal({
   children,
   bottomInset = 0,
   dismissible = true,
+  dragHandleOnly = false,
   accessibilityLabel,
   className = "",
   disableAnimation = false,
@@ -228,6 +234,42 @@ export function MorphingModal({
 
   if (!present) return null;
 
+  const card = (
+    <Animated.View
+      accessibilityViewIsModal
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.card, panelStyle]}
+      className={`border border-border bg-background ${className}`}
+    >
+      <ModalContext.Provider value={{ close, reduce }}>
+        <Animated.View style={[styles.clip, sizeStyle]}>
+          {items.map((item) => (
+            <ViewLayer
+              key={item.key}
+              appear={item.appear && measured}
+              exiting={item.exiting}
+              reduce={reduce}
+              topPadding={dragHandleOnly ? 36 : 20}
+              onMeasure={item.exiting ? undefined : onMeasure}
+            >
+              {latest.current.get(item.key) ?? item.value}
+            </ViewLayer>
+          ))}
+        </Animated.View>
+      </ModalContext.Provider>
+      {dragHandleOnly ? (
+        <GestureDetector gesture={pan}>
+          <View
+            accessibilityLabel="Arrastar para fechar"
+            style={styles.handleZone}
+          >
+            <View className="h-1.5 w-12 rounded-full bg-foreground/20" />
+          </View>
+        </GestureDetector>
+      ) : null}
+    </Animated.View>
+  );
+
   return (
     <Overlay onRequestClose={() => (onBack ? onBack() : close())}>
       <Animated.View
@@ -248,30 +290,11 @@ export function MorphingModal({
           { paddingBottom: Math.max(EDGE, bottomInset - 20) },
         ]}
       >
-        <GestureDetector gesture={pan}>
-          <Animated.View
-            accessibilityViewIsModal
-            accessibilityLabel={accessibilityLabel}
-            style={[styles.card, panelStyle]}
-            className={`border border-border bg-background ${className}`}
-          >
-            <ModalContext.Provider value={{ close, reduce }}>
-              <Animated.View style={[styles.clip, sizeStyle]}>
-                {items.map((item) => (
-                  <ViewLayer
-                    key={item.key}
-                    appear={item.appear && measured}
-                    exiting={item.exiting}
-                    reduce={reduce}
-                    onMeasure={item.exiting ? undefined : onMeasure}
-                  >
-                    {latest.current.get(item.key) ?? item.value}
-                  </ViewLayer>
-                ))}
-              </Animated.View>
-            </ModalContext.Provider>
-          </Animated.View>
-        </GestureDetector>
+        {dragHandleOnly ? (
+          card
+        ) : (
+          <GestureDetector gesture={pan}>{card}</GestureDetector>
+        )}
       </View>
     </Overlay>
   );
@@ -286,12 +309,14 @@ function ViewLayer({
   appear,
   exiting,
   reduce,
+  topPadding = 20,
   onMeasure,
   children,
 }: {
   appear: boolean;
   exiting: boolean;
   reduce: boolean;
+  topPadding?: number;
   onMeasure?: (height: number) => void;
   children: ReactNode;
 }) {
@@ -319,7 +344,7 @@ function ViewLayer({
       accessibilityElementsHidden={exiting}
       importantForAccessibility={exiting ? "no-hide-descendants" : "auto"}
       onLayout={({ nativeEvent }) => onMeasure?.(nativeEvent.layout.height)}
-      style={[styles.view, style]}
+      style={[styles.view, { paddingTop: topPadding }, style]}
     >
       {children}
     </Animated.View>
@@ -407,5 +432,22 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   clip: { overflow: "hidden" },
-  view: { position: "absolute", top: 0, left: 0, right: 0, padding: 20 },
+  view: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+  },
+  handleZone: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
+  },
 });

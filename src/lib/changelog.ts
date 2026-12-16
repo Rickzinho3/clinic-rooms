@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-16",
     items: [
       "Correção: o cadastro de nova sala em etapas abria com erro; agora abre normalmente.",
+      "Nos cadastros em etapas, rolar o conteúdo não fecha mais a janela; para fechar arrastando, use a alça no topo.",
     ],
   },
   {
