@@ -35,6 +35,11 @@ export interface ChatPerson {
   avatar_path: string | null;
 }
 
+/** Perfil completo da tela própria (1.8.0): inclui o e-mail. */
+export interface ChatPersonProfile extends ChatPerson {
+  email: string;
+}
+
 /** Resumo da mensagem citada, para exibir acima do corpo. */
 export interface ChatQuotedMessage {
   id: string;
@@ -227,6 +232,27 @@ export async function fetchChatPerson(
   if (!data) return null;
   const avatarPaths = await fetchAvatarPaths();
   const person = data as Omit<ChatPerson, "avatar_path">;
+  return { ...person, avatar_path: avatarPaths.get(person.id) ?? null };
+}
+
+/**
+ * Perfil completo para a tela própria de perfil (1.8.0, igual ao
+ * WhatsApp): foto, nome, e-mail, papel e status. O bottom sheet do
+ * toque na mensagem do grupo continua com fetchChatPerson, sem e-mail.
+ */
+export async function fetchChatPersonProfile(
+  personId: string,
+): Promise<ChatPersonProfile | null> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("profiles")
+    .select("id, display_name, email, role, status")
+    .eq("id", personId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const avatarPaths = await fetchAvatarPaths();
+  const person = data as Omit<ChatPersonProfile, "avatar_path">;
   return { ...person, avatar_path: avatarPaths.get(person.id) ?? null };
 }
 

@@ -2031,7 +2031,21 @@ export default function Chat() {
         }
       : null;
 
-  /** Abre o perfil (bottom sheet) e atualiza os dados em segundo plano. */
+  /**
+   * Perfil em tela própria (1.8.0, igual ao WhatsApp): cabeçalho da
+   * conversa, foto na lista, menu "Ver perfil" e participantes do
+   * grupo levam para /perfil/[id] (foto, nome, e-mail, papel, status).
+   */
+  function openProfilePage(person: ChatPerson) {
+    Keyboard.dismiss();
+    setProfileSheet(null);
+    router.push(`/perfil/${person.id}`);
+  }
+
+  /**
+   * Bottom sheet de perfil: só no toque em quem enviou a mensagem no
+   * grupo (nome/foto na mensagem), como o Henrique pediu na 1.8.0.
+   */
   function openProfile(person: ChatPerson) {
     Keyboard.dismiss();
     setProfileSheet({ kind: "person", person });
@@ -2272,7 +2286,7 @@ export default function Chat() {
                       entry.target.kind === "equipe"
                         ? openGroupProfile()
                         : entry.person
-                          ? openProfile(entry.person)
+                          ? openProfilePage(entry.person)
                           : undefined
                     }
                   />
@@ -2353,7 +2367,7 @@ export default function Chat() {
               onPress={() =>
                 selected.kind === "equipe"
                   ? openGroupProfile()
-                  : openProfile(selected.person)
+                  : openProfilePage(selected.person)
               }
               android_ripple={{ color: "transparent" }}
               style={{
@@ -2454,7 +2468,7 @@ export default function Chat() {
                   onSelect={() =>
                     selected.kind === "equipe"
                       ? openGroupProfile()
-                      : openProfile(selected.person)
+                      : openProfilePage(selected.person)
                   }
                 >
                   {selected.kind === "equipe"
@@ -3015,9 +3029,9 @@ export default function Chat() {
           </Pressable>
         </View>
       </Modal>
-      {/* Perfil somente leitura / participantes (0.30.0): tocar na
-          foto na lista ou no cabeçalho abre aqui, sem sair do chat.
-          Sem email: ele só aparece na administração. */}
+      {/* Bottom sheet de perfil (só toque em quem enviou a mensagem
+          no grupo, 1.8.0) e participantes da equipe. Sem e-mail aqui:
+          ele aparece na tela própria de perfil. */}
       <BottomSheet
         open={profileSheet !== null}
         onClose={() => setProfileSheet(null)}
@@ -3099,7 +3113,7 @@ export default function Chat() {
                   key={person.id}
                   accessibilityRole="button"
                   accessibilityLabel={`Ver perfil de ${person.display_name}`}
-                  onPress={() => openProfile(person)}
+                  onPress={() => openProfilePage(person)}
                   android_ripple={{ color: "transparent" }}
                   style={({ pressed }) => ({
                     flexDirection: "row",

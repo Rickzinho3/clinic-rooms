@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.8.0",
+    date: "2026-12-16",
+    items: [
+      "Perfil no chat igual ao WhatsApp: tocar no cabeçalho da conversa, na foto da lista ou em Ver perfil abre a tela própria da pessoa, com foto, nome, e-mail, papel e status.",
+      "No grupo, tocar em quem enviou a mensagem continua abrindo o perfil na folha inferior, sem sair da conversa.",
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-12-16",
     items: [
