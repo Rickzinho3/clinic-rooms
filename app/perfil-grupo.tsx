@@ -2,6 +2,8 @@ import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  Image,
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -23,7 +25,7 @@ import {
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { toast } from "../src/components/toast";
 import { traduzErroDados } from "../src/lib/agenda-data";
-import { AVATARS_BUCKET } from "../src/lib/avatar";
+import { AVATARS_BUCKET, signedAvatarUrl } from "../src/lib/avatar";
 import { useAuth } from "../src/lib/auth";
 import {
   fetchChatPeople,
@@ -63,6 +65,7 @@ export default function PerfilGrupo() {
   const [photoMenu, setPhotoMenu] = useState<"opcoes" | "excluir" | null>(
     null,
   );
+  const [fullPhotoUrl, setFullPhotoUrl] = useState<string | null>(null);
   const menuAnchor = useRef<ViewInstance>(null);
 
   const canEdit = isAdminRole(profile?.role) && profile?.status === "ativo";
@@ -170,6 +173,17 @@ export default function PerfilGrupo() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function onViewFullPhoto() {
+    if (!group?.avatar_path) return;
+    const url = await signedAvatarUrl(group.avatar_path);
+    if (!url) {
+      toast("Não foi possível abrir a foto do grupo", { status: "error" });
+      return;
+    }
+    setPhotoMenu(null);
+    setFullPhotoUrl(url);
   }
 
   async function onDeletePhoto() {
@@ -313,10 +327,14 @@ export default function PerfilGrupo() {
 
         <View className="mt-2 items-center">
           <Pressable
-            disabled={!canEdit || saving}
+            disabled={saving || (!canEdit && !group?.avatar_path)}
             onPress={() => setPhotoMenu("opcoes")}
-            accessibilityRole={canEdit ? "button" : undefined}
-            accessibilityLabel={canEdit ? "Foto do grupo" : undefined}
+            accessibilityRole={
+              canEdit || group?.avatar_path ? "button" : undefined
+            }
+            accessibilityLabel={
+              canEdit || group?.avatar_path ? "Foto do grupo" : undefined
+            }
           >
             {group?.avatar_path ? (
               <ProfileAvatar
@@ -453,6 +471,32 @@ export default function PerfilGrupo() {
             <View>
               <MorphingModalHeader title="Foto do grupo" />
               <View className="mt-2">
+                {group?.avatar_path ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver foto completa"
+                    android_ripple={{ color: "transparent" }}
+                    onPress={() => void onViewFullPhoto()}
+                    style={({ pressed }) => ({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 14,
+                      paddingHorizontal: 8,
+                      paddingVertical: 14,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <MaterialSymbol
+                      name="open_in_full"
+                      size={24}
+                      color={colors.primary}
+                    />
+                    <Text className="text-base text-foreground">
+                      Ver foto completa
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {canEdit ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -481,7 +525,8 @@ export default function PerfilGrupo() {
                     {group?.avatar_path ? "Trocar foto" : "Adicionar foto"}
                   </Text>
                 </Pressable>
-                {group?.avatar_path ? (
+                ) : null}
+                {canEdit && group?.avatar_path ? (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Excluir foto"
@@ -544,6 +589,34 @@ export default function PerfilGrupo() {
           )}
         </MorphingModal>
       ) : null}
+
+      <Modal
+        visible={fullPhotoUrl !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFullPhotoUrl(null)}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Fechar foto completa"
+          onPress={() => setFullPhotoUrl(null)}
+          style={{
+            flex: 1,
+            backgroundColor: "#000000",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {fullPhotoUrl ? (
+            <Image
+              source={{ uri: fullPhotoUrl }}
+              accessibilityLabel="Foto completa do grupo"
+              resizeMode="contain"
+              style={{ width: "100%", height: "100%" }}
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
 
       {editOpen ? (
         <MorphingModal
