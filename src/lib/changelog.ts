@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.4",
+    date: "2026-12-16",
+    items: [
+      "Mensagem apagada no chat mostra só o horário, sem os ticks de leitura.",
+    ],
+  },
+  {
     version: "1.11.3",
     date: "2026-12-16",
     items: [

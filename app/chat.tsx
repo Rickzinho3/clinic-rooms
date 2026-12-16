@@ -3324,7 +3324,7 @@ function previewOf(entry: ListEntry, myId: string | undefined): Preview {
     ? tickState(entry.summary?.participantsReadAt ?? {}, myId, last.created_at)
     : "none";
   if (last.deleted_at) {
-    return { icon: "block", prefix, prefixGradient, text: "Mensagem apagada", italic: true, ticks };
+    return { icon: "block", prefix, prefixGradient, text: "Mensagem apagada", italic: true, ticks: "none" };
   }
   const card = bookingCardFromMessage(last);
   if (card) {
@@ -4034,7 +4034,7 @@ function ChatMessageRow({
         ? Math.min(300, maxBubbleWidth)
         : undefined;
 
-  const ticks: TickState = !mine
+  const ticks: TickState = !mine || deleted
     ? "none"
     : pending
       ? "pending"
