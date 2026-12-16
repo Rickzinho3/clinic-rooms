@@ -19,7 +19,6 @@ import { useResolveClassNames } from "uniwind";
 import { usePresence } from "../../hooks/use-presence";
 import { useReducedMotionPreference } from "../../hooks/use-reduced-motion";
 import {
-  ArrowUpGlyph,
   CrossGlyph,
   MicGlyph,
   PlusGlyph,
@@ -38,6 +37,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../menu/menu";
+import { MaterialSymbol } from "../MaterialSymbol";
 
 export type PromptModel = {
   value: string;
@@ -451,10 +451,10 @@ export function PromptInput({
             ) : item.value === "voice" ? (
               <MicGlyph size={20} color={foreground} strokeWidth={1.8} />
             ) : (
-              <ArrowUpGlyph
-                size={18}
+              <MaterialSymbol
+                name="send"
+                size={20}
                 color={canSubmit ? onPrimary : muted}
-                strokeWidth={2.25}
               />
             )}
           </SwapIcon>

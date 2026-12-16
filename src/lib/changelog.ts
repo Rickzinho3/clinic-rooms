@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.7",
+    date: "2026-12-16",
+    items: [
+      "Botão de enviar do chat agora usa o ícone Send.",
+    ],
+  },
+  {
     version: "1.11.6",
     date: "2026-12-16",
     items: [
