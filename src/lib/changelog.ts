@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.5",
+    date: "2026-12-16",
+    items: [
+      "Campo do chat acima do teclado também no aplicativo instalado: no APK o Android não levanta o campo sozinho como no Expo Go, então agora o app compensa a altura do teclado só quando a tela não encolhe.",
+    ],
+  },
+  {
     version: "1.10.4",
     date: "2026-12-16",
     items: [
