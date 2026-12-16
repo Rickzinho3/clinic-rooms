@@ -15,7 +15,6 @@ import {
 } from "react";
 import {
   BackHandler,
-  Dimensions,
   Image,
   Keyboard,
   Modal,
@@ -249,8 +248,8 @@ function nameColor(senderId: string, scheme: "light" | "dark"): string {
   return colors[hash % colors.length];
 }
 
-/** Folga entre a base do input e o topo do teclado (1.3.2: 16). */
-const KEYBOARD_GAP = 16;
+/** Folga fixa entre a base do input e o topo do teclado. */
+const KEYBOARD_GAP = 8;
 
 interface PendingFile {
   uri: string;
@@ -449,74 +448,28 @@ export default function Chat() {
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
-  // Teclado (1.3.2): base é a altura direta do teclado
-  // (endCoordinates.height), descontando só o quanto a janela de
-  // fato encolheu (resize nativo). NÃO descontar insets.bottom:
-  // em aparelhos com barra de gestos maior, esse desconto dobrava
-  // com o padding do container e o input ficava um pouco abaixo
-  // do teclado (aparelho do amigo, 1.3.1). Folga conservadora de
-  // 16 acima do teclado em qualquer aparelho; se a janela encolher
-  // depois do evento (resize tardio), recalcula na mudança.
-  // Padding do teclado em estado comum, numa View comum (1.10.3):
-  // nada de Reanimated neste caminho — o GLIDE (LinearTransition)
-  // dentro do prompt-input e o padding animado faziam o composer
-  // deslizar/pular ao abrir o teclado, mesmo com o valor aplicado
-  // de uma vez (1.10.1). Sem animação: o input só aparece acima do
-  // teclado quando ele ativa.
+  // Teclado (1.10.4): estratégia simples, sem cálculo de altura.
+  // Android usa softwareKeyboardLayoutMode "resize" (app.json): o
+  // sistema já encolhe a janela e o composer sobe junto, colado
+  // acima do teclado. Somar a altura do teclado por cima disso
+  // contava duas vezes — era o input lá em cima, longe do teclado,
+  // subindo passo a passo a cada evento de resize (print do
+  // Henrique na 1.10.3: a altura da janela nem sempre reflete o
+  // encolhimento edge-to-edge, o desconto zerava e o padding
+  // somava o teclado inteiro). Aqui só entra a folga fixa.
+  // iOS não tem resize: o teclado cobre a tela, então o padding
+  // é a altura dele.
+  // Sem animação própria: padding em estado comum, View comum e
+  // disableAnimation no PromptInput — nada anima o composer.
   const [keyboardPadding, setKeyboardPadding] = useState(0);
-  // Altura da janela SEM teclado. Nunca sobrescrever pra baixo: o
-  // resize nativo (softwareKeyboardLayoutMode: resize) encolhe a
-  // janela DURANTE a subida do teclado, antes do keyboardDidShow;
-  // a versão anterior gravava essa altura já encolhida como "cheia",
-  // o desconto do resize zerava e o padding somava a altura inteira
-  // do teclado por cima da janela já encolhida — o pulo lá em cima,
-  // que depois voltava quando outro evento recalculava.
-  const fullWindow = useRef({
-    width: Dimensions.get("window").width,
-    height: Dimensions.get("window").height,
-  });
-  const keyboardOpen = useRef(false);
-  const keyboardHeight = useRef(0);
   useEffect(() => {
     const ios = Platform.OS === "ios";
-    const applyKeyboardPadding = () => {
-      const shrunk = Math.min(
-        keyboardHeight.current,
-        Math.max(
-          0,
-          fullWindow.current.height - Dimensions.get("window").height,
-        ),
-      );
-      setKeyboardPadding(
-        Math.max(0, keyboardHeight.current - shrunk) + KEYBOARD_GAP,
-      );
-    };
-    const dimensions = Dimensions.addEventListener(
-      "change",
-      ({ window }: { window: { width: number; height: number } }) => {
-        if (window.width !== fullWindow.current.width) {
-          // Rotação: a referência de altura cheia recomeça.
-          fullWindow.current = { width: window.width, height: window.height };
-        } else if (!keyboardOpen.current) {
-          // Só cresce: encolher com teclado fechado no papel é o
-          // resize da abertura chegando antes do keyboardDidShow.
-          fullWindow.current.height = Math.max(
-            fullWindow.current.height,
-            window.height,
-          );
-        } else {
-          // Resize tardio com o teclado já aberto: recalcula uma vez,
-          // direto, sem animar.
-          applyKeyboardPadding();
-        }
-      },
-    );
     const show = Keyboard.addListener(
       ios ? "keyboardWillShow" : "keyboardDidShow",
       (event) => {
-        keyboardOpen.current = true;
-        keyboardHeight.current = event.endCoordinates.height;
-        applyKeyboardPadding();
+        setKeyboardPadding(
+          ios ? event.endCoordinates.height + KEYBOARD_GAP : KEYBOARD_GAP,
+        );
         if (nearBottom.current) {
           setTimeout(
             () => scrollRef.current?.scrollToEnd({ animated: false }),
@@ -528,8 +481,6 @@ export default function Chat() {
     const hide = Keyboard.addListener(
       ios ? "keyboardWillHide" : "keyboardDidHide",
       () => {
-        keyboardOpen.current = false;
-        keyboardHeight.current = 0;
         setKeyboardPadding(0);
         // Teclado baixou: tira o foco do input, pra ele não ficar
         // "digitando" sem teclado e reabrir sozinho.
@@ -537,7 +488,6 @@ export default function Chat() {
       },
     );
     return () => {
-      dimensions.remove();
       show.remove();
       hide.remove();
       setKeyboardPadding(0);

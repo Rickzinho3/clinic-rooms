@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.4",
+    date: "2026-12-16",
+    items: [
+      "Campo do chat colado acima do teclado, sem subir lá pra cima nem animar passo a passo: quem levanta o campo é o próprio Android, e baixar o teclado tira o foco.",
+    ],
+  },
+  {
     version: "1.10.3",
     date: "2026-12-16",
     items: [
