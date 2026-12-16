@@ -60,6 +60,9 @@ export default function PerfilGrupo() {
   const [saving, setSaving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState<"opcoes" | "excluir" | null>(
+    null,
+  );
   const menuAnchor = useRef<ViewInstance>(null);
 
   const canEdit = isAdminRole(profile?.role) && profile?.status === "ativo";
@@ -159,6 +162,33 @@ export default function PerfilGrupo() {
     } catch (saveError) {
       await client.storage.from(AVATARS_BUCKET).remove([uploadedPath]);
       toast("Não foi possível salvar a foto do grupo", {
+        description: isChatMigrationMissing(saveError)
+          ? "O perfil do grupo ainda não foi ativado no banco. Rode a migration supabase/migrations/20261216133000_perfil_grupo.sql no SQL Editor do Supabase e tente de novo."
+          : traduzErroDados(saveError),
+        status: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onDeletePhoto() {
+    if (!group?.avatar_path || saving || !supabase) return;
+    const client = supabase;
+    const oldPath = group.avatar_path;
+    setSaving(true);
+    try {
+      await updateGroupProfile({
+        name: group.name,
+        description: group.description,
+        avatarPath: "",
+      });
+      await client.storage.from(AVATARS_BUCKET).remove([oldPath]);
+      setGroup({ ...group, avatar_path: null });
+      setPhotoMenu(null);
+      toast("Foto do grupo excluída", { status: "success" });
+    } catch (saveError) {
+      toast("Não foi possível excluir a foto do grupo", {
         description: isChatMigrationMissing(saveError)
           ? "O perfil do grupo ainda não foi ativado no banco. Rode a migration supabase/migrations/20261216133000_perfil_grupo.sql no SQL Editor do Supabase e tente de novo."
           : traduzErroDados(saveError),
@@ -284,9 +314,9 @@ export default function PerfilGrupo() {
         <View className="mt-2 items-center">
           <Pressable
             disabled={!canEdit || saving}
-            onPress={() => void onPickPhoto()}
+            onPress={() => setPhotoMenu("opcoes")}
             accessibilityRole={canEdit ? "button" : undefined}
-            accessibilityLabel={canEdit ? "Alterar foto do grupo" : undefined}
+            accessibilityLabel={canEdit ? "Foto do grupo" : undefined}
           >
             {group?.avatar_path ? (
               <ProfileAvatar
@@ -407,6 +437,113 @@ export default function PerfilGrupo() {
           </GroupedSection>
         </View>
       </ScrollView>
+
+      {photoMenu ? (
+        <MorphingModal
+          view={photoMenu}
+          onClose={() => setPhotoMenu(null)}
+          onBack={
+            photoMenu === "excluir" ? () => setPhotoMenu("opcoes") : undefined
+          }
+          bottomInset={insets.bottom}
+          dragHandleOnly
+          accessibilityLabel="Foto do grupo"
+        >
+          {photoMenu === "opcoes" ? (
+            <View>
+              <MorphingModalHeader title="Foto do grupo" />
+              <View className="mt-2">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    group?.avatar_path ? "Trocar foto" : "Adicionar foto"
+                  }
+                  android_ripple={{ color: "transparent" }}
+                  onPress={() => {
+                    setPhotoMenu(null);
+                    setTimeout(() => void onPickPhoto(), 350);
+                  }}
+                  style={({ pressed }) => ({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 14,
+                    paddingHorizontal: 8,
+                    paddingVertical: 14,
+                    opacity: pressed ? 0.7 : 1,
+                  })}
+                >
+                  <MaterialSymbol
+                    name="photo_library"
+                    size={24}
+                    color={colors.primary}
+                  />
+                  <Text className="text-base text-foreground">
+                    {group?.avatar_path ? "Trocar foto" : "Adicionar foto"}
+                  </Text>
+                </Pressable>
+                {group?.avatar_path ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Excluir foto"
+                    android_ripple={{ color: "transparent" }}
+                    onPress={() => setPhotoMenu("excluir")}
+                    style={({ pressed }) => ({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 14,
+                      paddingHorizontal: 8,
+                      paddingVertical: 14,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <MaterialSymbol
+                      name="delete"
+                      size={24}
+                      color={colors.destructive}
+                    />
+                    <Text
+                      className="text-base"
+                      style={{ color: colors.destructive }}
+                    >
+                      Excluir foto
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : (
+            <View>
+              <MorphingModalHeader
+                title="Excluir foto?"
+                onBack={() => setPhotoMenu("opcoes")}
+              />
+              <Text className="mt-3 px-1 text-base leading-6 text-muted">
+                A foto atual do grupo será removida para toda a equipe.
+              </Text>
+              <View className="mt-5 gap-3">
+                <Button
+                  size="lg"
+                  variant="destructive"
+                  className="w-full"
+                  disabled={saving}
+                  onPress={() => void onDeletePhoto()}
+                >
+                  {saving ? "Excluindo…" : "Excluir"}
+                </Button>
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  className="w-full"
+                  disabled={saving}
+                  onPress={() => setPhotoMenu("opcoes")}
+                >
+                  Cancelar
+                </Button>
+              </View>
+            </View>
+          )}
+        </MorphingModal>
+      ) : null}
 
       {editOpen ? (
         <MorphingModal

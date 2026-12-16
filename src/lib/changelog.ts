@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.2",
+    date: "2026-12-16",
+    items: [
+      "Tocando na foto do grupo, a administração pode adicionar, trocar ou excluir a foto, com confirmação antes de excluir.",
+    ],
+  },
+  {
     version: "1.11.1",
     date: "2026-12-16",
     items: [
