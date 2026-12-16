@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.3",
+    date: "2026-12-16",
+    items: [
+      "Campo do chat sem animação e sem pulo ao abrir o teclado: ele só aparece acima do teclado, e baixar o teclado tira o foco do campo.",
+    ],
+  },
+  {
     version: "1.10.2",
     date: "2026-12-16",
     items: [

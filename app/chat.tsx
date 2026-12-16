@@ -457,46 +457,66 @@ export default function Chat() {
   // do teclado (aparelho do amigo, 1.3.1). Folga conservadora de
   // 16 acima do teclado em qualquer aparelho; se a janela encolher
   // depois do evento (resize tardio), recalcula na mudança.
-  const keyboardPadding = useSharedValue(0);
-  const fullWindowHeight = useRef(Dimensions.get("window").height);
+  // Padding do teclado em estado comum, numa View comum (1.10.3):
+  // nada de Reanimated neste caminho — o GLIDE (LinearTransition)
+  // dentro do prompt-input e o padding animado faziam o composer
+  // deslizar/pular ao abrir o teclado, mesmo com o valor aplicado
+  // de uma vez (1.10.1). Sem animação: o input só aparece acima do
+  // teclado quando ele ativa.
+  const [keyboardPadding, setKeyboardPadding] = useState(0);
+  // Altura da janela SEM teclado. Nunca sobrescrever pra baixo: o
+  // resize nativo (softwareKeyboardLayoutMode: resize) encolhe a
+  // janela DURANTE a subida do teclado, antes do keyboardDidShow;
+  // a versão anterior gravava essa altura já encolhida como "cheia",
+  // o desconto do resize zerava e o padding somava a altura inteira
+  // do teclado por cima da janela já encolhida — o pulo lá em cima,
+  // que depois voltava quando outro evento recalculava.
+  const fullWindow = useRef({
+    width: Dimensions.get("window").width,
+    height: Dimensions.get("window").height,
+  });
   const keyboardOpen = useRef(false);
   const keyboardHeight = useRef(0);
-  const keyboardPaddingStyle = useAnimatedStyle(() => ({
-    paddingBottom: keyboardPadding.value,
-  }));
   useEffect(() => {
     const ios = Platform.OS === "ios";
-    // Sem animação (1.10.1, pedido do Henrique): o input só aparece
-    // acima do teclado quando ele ativa. Animar o padding somava com
-    // o resize nativo da janela e o input dava um pulo lá em cima
-    // antes de voltar pro lugar.
-    const move = (to: number) => {
-      keyboardPadding.value = to;
-    };
-    const applyKeyboardPadding = (duration?: number) => {
+    const applyKeyboardPadding = () => {
       const shrunk = Math.min(
         keyboardHeight.current,
         Math.max(
           0,
-          fullWindowHeight.current - Dimensions.get("window").height,
+          fullWindow.current.height - Dimensions.get("window").height,
         ),
       );
-      void duration;
-      move(Math.max(0, keyboardHeight.current - shrunk) + KEYBOARD_GAP);
+      setKeyboardPadding(
+        Math.max(0, keyboardHeight.current - shrunk) + KEYBOARD_GAP,
+      );
     };
-    const dimensions = Dimensions.addEventListener("change", ({ window }: { window: { height: number } }) => {
-      if (!keyboardOpen.current) {
-        fullWindowHeight.current = window.height;
-      } else {
-        applyKeyboardPadding(120);
-      }
-    });
+    const dimensions = Dimensions.addEventListener(
+      "change",
+      ({ window }: { window: { width: number; height: number } }) => {
+        if (window.width !== fullWindow.current.width) {
+          // Rotação: a referência de altura cheia recomeça.
+          fullWindow.current = { width: window.width, height: window.height };
+        } else if (!keyboardOpen.current) {
+          // Só cresce: encolher com teclado fechado no papel é o
+          // resize da abertura chegando antes do keyboardDidShow.
+          fullWindow.current.height = Math.max(
+            fullWindow.current.height,
+            window.height,
+          );
+        } else {
+          // Resize tardio com o teclado já aberto: recalcula uma vez,
+          // direto, sem animar.
+          applyKeyboardPadding();
+        }
+      },
+    );
     const show = Keyboard.addListener(
       ios ? "keyboardWillShow" : "keyboardDidShow",
       (event) => {
         keyboardOpen.current = true;
         keyboardHeight.current = event.endCoordinates.height;
-        applyKeyboardPadding(event.duration);
+        applyKeyboardPadding();
         if (nearBottom.current) {
           setTimeout(
             () => scrollRef.current?.scrollToEnd({ animated: false }),
@@ -507,13 +527,12 @@ export default function Chat() {
     );
     const hide = Keyboard.addListener(
       ios ? "keyboardWillHide" : "keyboardDidHide",
-      (event) => {
+      () => {
         keyboardOpen.current = false;
         keyboardHeight.current = 0;
-        void event;
-        move(0);
-        // Teclado baixou: tira o foco do input (1.10.1), pra ele não
-        // ficar "digitando" sem teclado e reabrir sozinho.
+        setKeyboardPadding(0);
+        // Teclado baixou: tira o foco do input, pra ele não ficar
+        // "digitando" sem teclado e reabrir sozinho.
         promptInputRef.current?.blur();
       },
     );
@@ -521,9 +540,9 @@ export default function Chat() {
       dimensions.remove();
       show.remove();
       hide.remove();
-      keyboardPadding.value = 0;
+      setKeyboardPadding(0);
     };
-  }, [insets.bottom, keyboardPadding, reducedMotion]);
+  }, []);
   // Espelhos em ref para os callbacks de realtime/envio, que precisam
   // do valor atual sem recriar assinaturas a cada render.
   const messagesRef = useRef<ChatMessageDetailed[]>([]);
@@ -2352,11 +2371,12 @@ export default function Chat() {
           }
           exiting={pageExiting(reducedMotion)}
         >
-        <Animated.View
-          style={[
-            { flex: 1, backgroundColor: wa.bg },
-            keyboardPaddingStyle,
-          ]}
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: wa.bg,
+            paddingBottom: keyboardPadding,
+          }}
         >
           {/* Cabeçalho compacto da conversa: voltar para a lista. */}
           <View
@@ -2849,6 +2869,7 @@ export default function Chat() {
               </View>
             ) : null}
             <PromptInput
+              disableAnimation
               ref={promptInputRef}
               value={draft}
               onValueChange={onDraftChange}
@@ -2864,7 +2885,7 @@ export default function Chat() {
                 // as últimas mensagens acima do input.
                 if (nearBottom.current) {
                   setTimeout(
-                    () => scrollRef.current?.scrollToEnd({ animated: true }),
+                    () => scrollRef.current?.scrollToEnd({ animated: false }),
                     400,
                   );
                 }
@@ -2960,7 +2981,7 @@ export default function Chat() {
               }}
             />
           </View>
-        </Animated.View>
+        </View>
         </Animated.View>
       ) : null}
       <Modal
