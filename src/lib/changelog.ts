@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-16",
     items: [
       "Fechar o perfil não apaga mais o conteúdo antes da animação: a tela sai inteira, igual ao WhatsApp.",
+      "Campo do chat sem pulo ao abrir o teclado: ele só aparece acima do teclado, e baixar o teclado tira o foco do campo.",
     ],
   },
   {

@@ -466,11 +466,12 @@ export default function Chat() {
   }));
   useEffect(() => {
     const ios = Platform.OS === "ios";
-    const move = (to: number, duration?: number) => {
-      keyboardPadding.value = withTiming(to, {
-        duration: reducedMotion ? 0 : duration || 250,
-        easing: Easing.out(Easing.cubic),
-      });
+    // Sem animação (1.10.1, pedido do Henrique): o input só aparece
+    // acima do teclado quando ele ativa. Animar o padding somava com
+    // o resize nativo da janela e o input dava um pulo lá em cima
+    // antes de voltar pro lugar.
+    const move = (to: number) => {
+      keyboardPadding.value = to;
     };
     const applyKeyboardPadding = (duration?: number) => {
       const shrunk = Math.min(
@@ -480,10 +481,8 @@ export default function Chat() {
           fullWindowHeight.current - Dimensions.get("window").height,
         ),
       );
-      move(
-        Math.max(0, keyboardHeight.current - shrunk) + KEYBOARD_GAP,
-        duration,
-      );
+      void duration;
+      move(Math.max(0, keyboardHeight.current - shrunk) + KEYBOARD_GAP);
     };
     const dimensions = Dimensions.addEventListener("change", ({ window }: { window: { height: number } }) => {
       if (!keyboardOpen.current) {
@@ -500,8 +499,8 @@ export default function Chat() {
         applyKeyboardPadding(event.duration);
         if (nearBottom.current) {
           setTimeout(
-            () => scrollRef.current?.scrollToEnd({ animated: true }),
-            (event.duration || 250) + 50,
+            () => scrollRef.current?.scrollToEnd({ animated: false }),
+            50,
           );
         }
       },
@@ -511,7 +510,11 @@ export default function Chat() {
       (event) => {
         keyboardOpen.current = false;
         keyboardHeight.current = 0;
-        move(0, event.duration);
+        void event;
+        move(0);
+        // Teclado baixou: tira o foco do input (1.10.1), pra ele não
+        // ficar "digitando" sem teclado e reabrir sozinho.
+        promptInputRef.current?.blur();
       },
     );
     return () => {
