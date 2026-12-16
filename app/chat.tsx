@@ -4167,6 +4167,7 @@ function ChatMessageRow({
                   if (event.nativeEvent.actionName === "reply") onReply();
                 }}
                 onPress={failed ? onRetry : undefined}
+                delayLongPress={250}
                 onLongPress={
                   deleted || pending ? undefined : () => setMenuOpen(true)
                 }
@@ -4234,6 +4235,7 @@ function ChatMessageRow({
                     accessibilityRole="button"
                     accessibilityLabel={`Citação de ${quoted.senderName}. Toque para ir à mensagem original`}
                     onPress={() => onQuotePress(quoted.id)}
+                    delayLongPress={250}
                     onLongPress={
                       deleted ? undefined : () => setMenuOpen(true)
                     }
@@ -4317,6 +4319,7 @@ function ChatMessageRow({
                         accessibilityRole="button"
                         accessibilityLabel="Foto da mensagem. Toque para ampliar"
                         onPress={() => onPhotoPress(message.localPhotoUri!)}
+                        delayLongPress={250}
                         onLongPress={
                           pending ? undefined : () => setMenuOpen(true)
                         }
@@ -4365,6 +4368,7 @@ function ChatMessageRow({
                         accessibilityLabel={`Arquivo ${message.file_name}. Toque para abrir`}
                         accessibilityHint="Segure para abrir, baixar, citar ou deletar"
                         onPress={pending || failed ? undefined : onOpenFile}
+                        delayLongPress={250}
                         onLongPress={
                           pending ? undefined : () => setMenuOpen(true)
                         }
@@ -4428,6 +4432,7 @@ function ChatMessageRow({
                         accessibilityRole="button"
                         accessibilityLabel={bookingCardText(bookingCard)}
                         accessibilityHint="Segure para copiar, citar ou deletar"
+                        delayLongPress={250}
                         onLongPress={() => setMenuOpen(true)}
                         style={{ width: "100%" }}
                       >
@@ -4854,6 +4859,7 @@ function ChatPhoto({
       onPress={() => {
         if (url) onPress(url);
       }}
+      delayLongPress={250}
       onLongPress={onLongPress}
       style={{
         width,

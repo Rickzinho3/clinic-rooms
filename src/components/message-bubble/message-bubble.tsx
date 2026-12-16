@@ -336,6 +336,7 @@ export function MessageBubble({
                 accessibilityLabel={accessibilityLabel}
                 accessibilityHint={accessibilityHint}
                 onPress={onPress}
+                delayLongPress={250}
                 onLongPress={
                   onLongPress
                     ? (event) => {

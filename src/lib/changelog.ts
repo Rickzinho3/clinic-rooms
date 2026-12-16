@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.1",
+    date: "2026-12-16",
+    items: [
+      "Perfil do grupo sem campos na tela: a descrição aparece como texto e a administração edita nome e descrição pelo menu no canto superior direito, no modal de edição.",
+      "Menu da mensagem no chat abre mais rápido ao segurar a mensagem.",
+    ],
+  },
+  {
     version: "1.11.0",
     date: "2026-12-16",
     items: [

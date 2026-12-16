@@ -1,7 +1,13 @@
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "../src/components/button";
@@ -9,6 +15,11 @@ import { GradientName } from "../src/components/GradientName";
 import { GroupedSection } from "../src/components/grouped";
 import { Input } from "../src/components/input";
 import { MaterialSymbol } from "../src/components/MaterialSymbol";
+import { Menu, MenuContent, MenuItem } from "../src/components/menu";
+import {
+  MorphingModal,
+  MorphingModalHeader,
+} from "../src/components/morphing-modal";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
 import { toast } from "../src/components/toast";
 import { traduzErroDados } from "../src/lib/agenda-data";
@@ -29,16 +40,13 @@ import { isAdminRole, roleLabel } from "../src/lib/types";
 
 /**
  * Perfil do grupo (1.11.0), igual ao WhatsApp e ao perfil dos
- * participantes: foto quase no topo, nome embaixo, descrição e a
- * lista de participantes. Só admin/desenvolvedor altera nome, foto
- * e descrição (a RPC confere no banco); participante só vê.
- * Tocar numa participante abre o perfil dela.
+ * participantes: foto quase no topo, nome embaixo, descrição como
+ * texto e a lista de participantes, sem campos na tela. Só
+ * admin/desenvolvedor vê o menu ⋮ no canto superior direito, cuja
+ * opção Editar abre o MorphingModal de nome e descrição (a RPC
+ * confere no banco); a foto continua editável tocando nela.
+ * Participante só vê. Tocar numa participante abre o perfil dela.
  */
-
-type PendingPhoto =
-  | { kind: "nova"; uri: string; base64: string; mimeType: string }
-  | { kind: "remover" }
-  | null;
 
 export default function PerfilGrupo() {
   const router = useRouter();
@@ -49,8 +57,10 @@ export default function PerfilGrupo() {
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto>(null);
   const [saving, setSaving] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const menuAnchor = useRef<ViewInstance>(null);
 
   const canEdit = isAdminRole(profile?.role) && profile?.status === "ativo";
 
@@ -62,8 +72,6 @@ export default function PerfilGrupo() {
         if (!mounted) return;
         if (groupResult.status === "fulfilled") {
           setGroup(groupResult.value);
-          setName(groupResult.value.name);
-          setDescription(groupResult.value.description ?? "");
         }
         if (peopleResult.status === "fulfilled") {
           setPeople(peopleResult.value);
@@ -93,12 +101,6 @@ export default function PerfilGrupo() {
     ...people.filter((person) => person.id !== profile?.id),
   ].sort((a, b) => a.display_name.localeCompare(b.display_name, "pt-BR"));
 
-  const changed =
-    group !== null &&
-    (name.trim() !== group.name ||
-      description.trim() !== (group.description ?? "") ||
-      pendingPhoto !== null);
-
   async function onPickPhoto() {
     const permission =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -123,73 +125,79 @@ export default function PerfilGrupo() {
       toast("Não foi possível ler a foto", { status: "error" });
       return;
     }
-    setPendingPhoto({
-      kind: "nova",
-      uri: asset.uri,
-      base64: asset.base64,
-      mimeType: asset.mimeType ?? "image/jpeg",
-    });
+    if (!group || !supabase) return;
+    const client = supabase;
+    const mimeType = asset.mimeType ?? "image/jpeg";
+    const ext =
+      mimeType === "image/png"
+        ? "png"
+        : mimeType === "image/webp"
+          ? "webp"
+          : "jpg";
+    const uploadedPath = `grupo/${Date.now()}.${ext}`;
+    setSaving(true);
+    try {
+      const { error: uploadError } = await client.storage
+        .from(AVATARS_BUCKET)
+        .upload(uploadedPath, decodeBase64(asset.base64), {
+          contentType: mimeType,
+          upsert: false,
+        });
+      if (uploadError) throw uploadError;
+      await updateGroupProfile({
+        name: group.name,
+        description: group.description,
+        avatarPath: uploadedPath,
+      });
+      if (group.avatar_path) {
+        await client.storage
+          .from(AVATARS_BUCKET)
+          .remove([group.avatar_path]);
+      }
+      setGroup({ ...group, avatar_path: uploadedPath });
+      toast("Foto do grupo atualizada", { status: "success" });
+    } catch (saveError) {
+      await client.storage.from(AVATARS_BUCKET).remove([uploadedPath]);
+      toast("Não foi possível salvar a foto do grupo", {
+        description: isChatMigrationMissing(saveError)
+          ? "O perfil do grupo ainda não foi ativado no banco. Rode a migration supabase/migrations/20261216133000_perfil_grupo.sql no SQL Editor do Supabase e tente de novo."
+          : traduzErroDados(saveError),
+        status: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function onSave() {
+  function openEdit() {
+    if (!group) return;
+    setName(group.name);
+    setDescription(group.description ?? "");
+    setEditOpen(true);
+  }
+
+  async function onSaveEdit() {
     if (!group || saving) return;
     const trimmed = name.trim();
     if (trimmed.length < 2 || trimmed.length > 80) {
       toast("Use um nome de 2 a 80 caracteres", { status: "error" });
       return;
     }
-    if (!supabase) return;
-    const client = supabase;
     setSaving(true);
-    let uploadedPath: string | null = null;
     try {
-      if (pendingPhoto?.kind === "nova") {
-        const ext =
-          pendingPhoto.mimeType === "image/png"
-            ? "png"
-            : pendingPhoto.mimeType === "image/webp"
-              ? "webp"
-              : "jpg";
-        uploadedPath = `grupo/${Date.now()}.${ext}`;
-        const { error: uploadError } = await client.storage
-          .from(AVATARS_BUCKET)
-          .upload(uploadedPath, decodeBase64(pendingPhoto.base64), {
-            contentType: pendingPhoto.mimeType,
-            upsert: false,
-          });
-        if (uploadError) throw uploadError;
-      }
       await updateGroupProfile({
         name: trimmed,
         description: description.trim() ? description.trim() : null,
-        avatarPath:
-          pendingPhoto === null
-            ? null
-            : pendingPhoto.kind === "remover"
-              ? ""
-              : uploadedPath,
+        avatarPath: null,
       });
-      if (pendingPhoto !== null && group.avatar_path) {
-        await client.storage
-          .from(AVATARS_BUCKET)
-          .remove([group.avatar_path]);
-      }
       setGroup({
+        ...group,
         name: trimmed,
         description: description.trim() ? description.trim() : null,
-        avatar_path:
-          pendingPhoto === null
-            ? group.avatar_path
-            : pendingPhoto.kind === "remover"
-              ? null
-              : uploadedPath,
       });
-      setPendingPhoto(null);
+      setEditOpen(false);
       toast("Grupo atualizado", { status: "success" });
     } catch (saveError) {
-      if (uploadedPath) {
-        await client.storage.from(AVATARS_BUCKET).remove([uploadedPath]);
-      }
       toast("Não foi possível salvar o grupo", {
         description: isChatMigrationMissing(saveError)
           ? "O perfil do grupo ainda não foi ativado no banco. Rode a migration supabase/migrations/20261216133000_perfil_grupo.sql no SQL Editor do Supabase e tente de novo."
@@ -212,19 +220,66 @@ export default function PerfilGrupo() {
         }}
         keyboardShouldPersistTaps="handled"
       >
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Voltar"
-          className="h-11 w-11 items-center justify-center rounded-full"
-          style={{ backgroundColor: colors.surface }}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
         >
-          <MaterialSymbol
-            name="arrow_back"
-            size={24}
-            color={colors.foreground}
-          />
-        </Pressable>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+            className="h-11 w-11 items-center justify-center rounded-full"
+            style={{ backgroundColor: colors.surface }}
+          >
+            <MaterialSymbol
+              name="arrow_back"
+              size={24}
+              color={colors.foreground}
+            />
+          </Pressable>
+          {canEdit ? (
+            <Menu
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              anchorRef={menuAnchor}
+            >
+              <View ref={menuAnchor} collapsable={false}>
+                <Pressable
+                  onPress={() => setMenuOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Opções do grupo"
+                  className="h-11 w-11 items-center justify-center rounded-full"
+                  style={{ backgroundColor: colors.surface }}
+                >
+                  <MaterialSymbol
+                    name="more_vert"
+                    size={24}
+                    color={colors.foreground}
+                  />
+                </Pressable>
+              </View>
+              <MenuContent align="end" width={200}>
+                <MenuItem
+                  icon={
+                    <MaterialSymbol
+                      name="edit"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  }
+                  onSelect={openEdit}
+                >
+                  Editar
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          ) : (
+            <View style={{ height: 44, width: 44 }} />
+          )}
+        </View>
 
         <View className="mt-2 items-center">
           <Pressable
@@ -233,13 +288,7 @@ export default function PerfilGrupo() {
             accessibilityRole={canEdit ? "button" : undefined}
             accessibilityLabel={canEdit ? "Alterar foto do grupo" : undefined}
           >
-            {pendingPhoto?.kind === "nova" ? (
-              <Image
-                source={{ uri: pendingPhoto.uri }}
-                accessibilityLabel="Nova foto do grupo escolhida"
-                style={{ height: 140, width: 140, borderRadius: 70 }}
-              />
-            ) : group?.avatar_path && pendingPhoto?.kind !== "remover" ? (
+            {group?.avatar_path ? (
               <ProfileAvatar
                 name={group.name}
                 avatarPath={group.avatar_path}
@@ -294,61 +343,12 @@ export default function PerfilGrupo() {
             Grupo · {participants.length}{" "}
             {participants.length === 1 ? "participante" : "participantes"}
           </Text>
-          {!canEdit && group?.description ? (
+          {group?.description ? (
             <Text className="mt-3 px-2 text-center text-base leading-6 text-foreground">
               {group.description}
             </Text>
           ) : null}
         </View>
-
-        {canEdit ? (
-          <View className="mt-8 gap-4">
-            <GroupedSection label="Editar grupo">
-              <View className="gap-4 px-5 py-4">
-                <Input
-                  label="Nome do grupo"
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Nome do grupo"
-                  autoCapitalize="words"
-                  maxLength={80}
-                />
-                <Input
-                  label="Descrição"
-                  value={description}
-                  onChangeText={setDescription}
-                  placeholder="Descrição do grupo"
-                  multiline
-                  maxLength={512}
-                />
-                {group?.avatar_path || pendingPhoto?.kind === "nova" ? (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={saving}
-                    onPress={() =>
-                      setPendingPhoto(
-                        group?.avatar_path ? { kind: "remover" } : null,
-                      )
-                    }
-                  >
-                    Remover foto
-                  </Button>
-                ) : null}
-              </View>
-            </GroupedSection>
-            {changed ? (
-              <Button
-                size="lg"
-                className="w-full"
-                disabled={saving}
-                onPress={() => void onSave()}
-              >
-                {saving ? "Salvando…" : "Salvar"}
-              </Button>
-            ) : null}
-          </View>
-        ) : null}
 
         <View className="mt-8">
           <GroupedSection
@@ -407,6 +407,46 @@ export default function PerfilGrupo() {
           </GroupedSection>
         </View>
       </ScrollView>
+
+      {editOpen ? (
+        <MorphingModal
+          view="editar"
+          onClose={() => setEditOpen(false)}
+          bottomInset={insets.bottom}
+          dragHandleOnly
+          accessibilityLabel="Editar grupo"
+        >
+          <View>
+            <MorphingModalHeader title="Editar grupo" />
+            <View className="mt-4 gap-4">
+              <Input
+                label="Nome do grupo"
+                value={name}
+                onChangeText={setName}
+                placeholder="Nome do grupo"
+                autoCapitalize="words"
+                maxLength={80}
+              />
+              <Input
+                label="Descrição"
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Descrição do grupo"
+                multiline
+                maxLength={512}
+              />
+              <Button
+                size="lg"
+                className="w-full"
+                disabled={saving}
+                onPress={() => void onSaveEdit()}
+              >
+                {saving ? "Salvando…" : "Salvar"}
+              </Button>
+            </View>
+          </View>
+        </MorphingModal>
+      ) : null}
     </View>
   );
 }
