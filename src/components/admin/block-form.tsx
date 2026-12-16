@@ -297,7 +297,7 @@ export function BlockForm({
   {startDay === today && startsAt.getTime() < nowMs ? (
     <View className="flex-row items-center gap-2 my-4 text-center border border-destructive border-dashed rounded-2xl p-2">
       <MaterialSymbol name="info" color={colors.destructive}/>
-      <Text className="text-xs leading-4 text-destructive">
+      <Text className="flex-1 text-xs leading-4 text-destructive text-justify">
         Se o início for hoje, o bloqueio vale a partir de agora
         até o fim escolhido.
       </Text>
