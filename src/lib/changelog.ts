@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.6",
+    date: "2026-12-16",
+    items: [
+      "Rodas de horário da reserva e do bloqueio não ficam mais indo e voltando ao ajustar o fim ou usar os atalhos de horário.",
+    ],
+  },
+  {
     version: "1.11.5",
     date: "2026-12-16",
     items: [

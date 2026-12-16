@@ -1,4 +1,11 @@
-import { type Ref, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type AccessibilityActionEvent,
   StyleSheet,
@@ -167,6 +174,17 @@ export function WheelPicker({
   const touchY = useSharedValue(0);
   const spinning = useSharedValue(false);
   const max = useSharedValue(last);
+  // True while the wheel moves because the value was set from outside
+  // (preset buttons, the end following the start). Rows crossed on the
+  // way are not the user's doing: reporting them makes the parent store
+  // an intermediate value and send the wheel back, and the two chase
+  // each other forever.
+  const programmatic = useSharedValue(false);
+  const programmaticTarget = useSharedValue(selected);
+  // Rows this wheel reported a moment ago. A controlled parent echoes
+  // them back as `value`, sometimes after the wheel already moved on;
+  // that echo is not an outside command and must not pull it back.
+  const echoes = useRef<{ index: number; at: number }[]>([]);
 
   useEffect(() => {
     max.value = last;
@@ -178,6 +196,11 @@ export function WheelPicker({
 
   const report = useCallback(
     (index: number) => {
+      const now = Date.now();
+      echoes.current = [
+        ...echoes.current.filter((echo) => now - echo.at < 600),
+        { index, at: now },
+      ];
       setCenter(index);
       const option = options[clamp(index, 0, last)];
       if (option === undefined) return;
@@ -198,20 +221,66 @@ export function WheelPicker({
 
   // Follow a value set from outside, but never fight a finger or a fling.
   useEffect(() => {
-    if (busy.value || selected === reported.value) return;
+    if (busy.value) return;
+    if (selected === reported.value) {
+      // Set back to the row already under the band while a programmatic
+      // move was heading elsewhere: stop where it stands.
+      if (programmatic.value && selected !== programmaticTarget.value) {
+        programmatic.value = false;
+        cancelAnimation(scroll);
+        scroll.value = selected;
+        setCenter(selected);
+      }
+      return;
+    }
+    // The parent echoing a row this wheel just reported is not a new
+    // command; following it would drag the wheel backwards.
+    const now = Date.now();
+    if (
+      echoes.current.some(
+        (echo) => echo.index === selected && now - echo.at < 600,
+      )
+    ) {
+      return;
+    }
     reported.value = selected;
     setCenter(selected);
     cancelAnimation(scroll);
-    scroll.value = reduce
-      ? selected
-      : withTiming(selected, { duration: STEP_MS, easing: EASE_OUT });
-  }, [busy, reduce, reported, scroll, selected]);
+    if (reduce) {
+      programmatic.value = false;
+      scroll.value = selected;
+      return;
+    }
+    programmatic.value = true;
+    programmaticTarget.value = selected;
+    scroll.value = withTiming(
+      selected,
+      { duration: STEP_MS, easing: EASE_OUT },
+      (finished) => {
+        if (finished) programmatic.value = false;
+      },
+    );
+  }, [
+    busy,
+    programmatic,
+    programmaticTarget,
+    reduce,
+    reported,
+    scroll,
+    selected,
+  ]);
 
   useAnimatedReaction(
     () => clamp(Math.round(scroll.value), 0, max.value),
     (row, previous) => {
       if (previous === null || row === reported.value) return;
       reported.value = row;
+      // Crossing rows on a programmatic move only repaints the drum;
+      // the parent already holds the destination value.
+      if (programmatic.value) {
+        scheduleOnRN(setCenter, row);
+        return;
+      }
       scheduleOnRN(report, row);
     },
   );
@@ -265,6 +334,7 @@ export function WheelPicker({
       // A touch on a moving wheel stops it; one on a resting wheel may be a tap.
       spinning.value = busy.value;
       touchY.value = event.y;
+      programmatic.value = false;
       cancelAnimation(scroll);
       busy.value = true;
       start.value = scroll.value;
@@ -320,9 +390,20 @@ export function WheelPicker({
     if (to === selected) return;
     reported.value = to;
     cancelAnimation(scroll);
-    scroll.value = reduce
-      ? to
-      : withTiming(to, { duration: STEP_MS, easing: EASE_OUT });
+    if (reduce) {
+      programmatic.value = false;
+      scroll.value = to;
+    } else {
+      programmatic.value = true;
+      programmaticTarget.value = to;
+      scroll.value = withTiming(
+        to,
+        { duration: STEP_MS, easing: EASE_OUT },
+        (finished) => {
+          if (finished) programmatic.value = false;
+        },
+      );
+    }
     report(to);
     commit(to);
   };
