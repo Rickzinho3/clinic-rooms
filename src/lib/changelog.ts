@@ -16,6 +16,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.1",
+    date: "2026-12-16",
+    items: [
+      "Fechar o perfil não apaga mais o conteúdo antes da animação: a tela sai inteira, igual ao WhatsApp.",
+    ],
+  },
+  {
+    version: "1.10.0",
+    date: "2026-12-16",
+    items: [
+      "Perfil sem cargo e status duplicados debaixo do nome; eles ficam só nas Informações.",
+    ],
+  },
+  {
     version: "1.9.2",
     date: "2026-12-16",
     items: [

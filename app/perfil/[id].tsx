@@ -36,18 +36,31 @@ import { roleLabel } from "../../src/lib/types";
  */
 const DEVELOPER_WHATSAPP_URL = "https://wa.me/5598984575955";
 
+/**
+ * Último perfil exibido, fora do estado da tela (1.10.1): ao fechar,
+ * a navegação pode remontar a tela sem o parâmetro antes do fim da
+ * animação de saída — com o snapshot em módulo, o conteúdo continua
+ * montado e visível até a tela sair de vez, igual ao WhatsApp.
+ */
+const profileCache = new Map<string, ChatPersonProfile>();
+let lastShownProfile: ChatPersonProfile | null = null;
+
 export default function Perfil() {
   const { loading, session, profile } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [person, setPerson] = useState<ChatPersonProfile | null>(null);
+  const [person, setPerson] = useState<ChatPersonProfile | null>(() =>
+    id ? (profileCache.get(id) ?? null) : lastShownProfile,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadedForId, setLoadedForId] = useState<string | null>(null);
-  // Na saída, o parâmetro pode sumir antes do fim da animação: com a
-  // pessoa já carregada, o conteúdo fica montado até a tela fechar.
-  const loadingPerson = !person && loadedForId !== id;
+  // Na saída, o parâmetro pode sumir (e a tela remontar) antes do fim
+  // da animação: vale o snapshot já exibido, nunca o esqueleto.
+  const shownPerson =
+    person ?? (id ? (profileCache.get(id) ?? null) : lastShownProfile);
+  const loadingPerson = !shownPerson && loadedForId !== id;
 
   useEffect(() => {
     if (!session || !id) return;
@@ -55,6 +68,10 @@ export default function Perfil() {
     fetchChatPersonProfile(id)
       .then((found) => {
         if (!mounted) return;
+        if (found) {
+          profileCache.set(found.id, found);
+          lastShownProfile = found;
+        }
         setPerson(found);
         setLoadError(null);
       })
@@ -120,7 +137,7 @@ export default function Perfil() {
     );
   }
 
-  if (loadError || !person) {
+  if (!shownPerson) {
     return (
       <View
         className="flex-1 px-5"
@@ -144,14 +161,15 @@ export default function Perfil() {
     );
   }
 
+  const person = shownPerson;
   const isMe = person.id === profile?.id;
   const isDeveloper = person.role === "desenvolvedor";
   const statusLabel = person.status === "ativo" ? "Ativa" : "Inativa";
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      className="flex-1"
-      style={{ backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{
         paddingTop: insets.top + 8,
         paddingBottom: insets.bottom + 32,
@@ -239,5 +257,6 @@ export default function Perfil() {
         </GroupedSection>
       </View>
     </ScrollView>
+    </View>
   );
 }

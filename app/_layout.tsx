@@ -91,6 +91,11 @@ function RootContent() {
           {ready ? (
             <ThemeProvider value={navigationTheme}>
               <Stack
+                // Nunca destacar/esconder a tela que está saindo: com o
+                // padrão, o conteúdo do perfil sumia antes do fim da
+                // animação de fechar (1.10.1). A tela sai inteira.
+                detachInactiveScreens={false}
+                activityEnabled={false}
                 screenOptions={{
                   headerShown: false,
                   // Transição de página em todo o app: desliza da direita
