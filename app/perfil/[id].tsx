@@ -35,7 +35,7 @@ import { roleLabel } from "../../src/lib/types";
  * WhatsApp (link wa.me que o Henrique passou). Só no perfil dele,
  * e não quando é ele mesmo olhando o próprio perfil.
  */
-const DEVELOPER_WHATSAPP_URL = "https://wa.me/55989844575955";
+const DEVELOPER_WHATSAPP_URL = "https://wa.me/5598984575955";
 
 export default function Perfil() {
   const { loading, session, profile } = useAuth();
