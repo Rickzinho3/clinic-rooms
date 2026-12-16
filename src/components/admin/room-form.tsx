@@ -35,6 +35,7 @@ import {
   SwitchRow,
   useFocusedRef,
 } from "./admin-ui";
+import { SlideButton } from "../slide-button";
 
 /**
  * Formulário de sala (fase 6): criar e editar, com modalidades compatíveis
@@ -419,20 +420,20 @@ export function RoomForm({
         <Text className="flex-1 text-base font-semibold text-foreground">
           {name.trim() || "Nova sala"}
         </Text>
-        <Chip label={isActive ? "Ativa" : "Inativa"} soft={false} />
+        <Chip label={isActive ? "Ativa" : "Inativa"} soft={isActive ? true : false} />
       </View>
       <Text className="mt-3 text-sm leading-5 text-muted">
-        Cor na agenda: {colorLabel}
+        <Text className="font-extrabold">Cor na agenda</Text>: <Text style={{ color: color }}>{colorLabel}</Text>
         {"\n"}
-        {description.trim() ? description.trim() : "Sem descrição"}
+        {description.trim() ? <><Text className="font-extrabold">Descrição</Text>: {description.trim()}</> : "Sem descrição"}
         {"\n"}
         {capacity.trim()
-          ? `Capacidade: ${capacity.trim()} ${capacity.trim() === "1" ? "pessoa" : "pessoas"}`
-          : "Capacidade não informada"}
+          ? <><Text className="font-extrabold">Capacidade</Text>: {`${capacity.trim()} ${capacity.trim() === "1" ? "pessoa" : "pessoas"}`}</>
+          : "não informada"}
         {"\n"}
         {selectedTypeNames.length > 0
-          ? `Modalidades: ${selectedTypeNames.join(" · ")}`
-          : "Nenhuma modalidade ligada"}
+          ? <><Text className="font-extrabold">Modalidade</Text>: {`${selectedTypeNames.join(" · ")}`}</>
+          : "modalidade ligada"}
       </Text>
       {typeIds.length === 0 ? (
         <View className="mt-4">
@@ -471,14 +472,15 @@ export function RoomForm({
         <>
           {summarySection}
           <FormError message={formError} />
-          <Button
+          {/* <Button
             size="lg"
             className="w-full"
             disabled={saving}
             onPress={() => void onSave()}
           >
             {saving ? "Salvando…" : "Cadastrar sala"}
-          </Button>
+          </Button> */}
+          <SlideButton label="Deslize para cadastrar" onSlideComplete={() => void onSave()}/>
         </>
       )}
     </View>
@@ -499,11 +501,11 @@ export function RoomForm({
         <View>
           <MorphingModalHeader
             title="Nova sala"
-            onBack={
-              stepIndex > 0
-                ? () => goStep(STEP_ORDER[stepIndex - 1])
-                : undefined
-            }
+            // onBack={
+            //   stepIndex > 0
+            //     ? () => goStep(STEP_ORDER[stepIndex - 1])
+            //     : undefined
+            // }
           />
           <Text className="-mt-2 mb-4 px-1 text-sm text-muted">
             Etapa {stepIndex + 1} de {STEP_ORDER.length} · {STEP_TITLES[step]}
@@ -616,7 +618,7 @@ export function RoomForm({
               </Text>
               <View className="mt-4">
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   size="lg"
                   className="w-full"
                   disabled={saving || deleting}
