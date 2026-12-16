@@ -161,10 +161,9 @@ export default function Perfil() {
     );
   }
 
-  const person = shownPerson;
-  const isMe = person.id === profile?.id;
-  const isDeveloper = person.role === "desenvolvedor";
-  const statusLabel = person.status === "ativo" ? "Ativa" : "Inativa";
+  const isMe = shownPerson.id === profile?.id;
+  const isDeveloper = shownPerson.role === "desenvolvedor";
+  const statusLabel = shownPerson.status === "ativo" ? "Ativa" : "Inativa";
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -180,24 +179,24 @@ export default function Perfil() {
 
       <View className="mt-2 items-center">
         <ProfileAvatar
-          name={person.display_name}
-          avatarPath={person.avatar_path}
+          name={shownPerson.display_name}
+          avatarPath={shownPerson.avatar_path}
           size={140}
         />
         {isDeveloper ? (
           <GradientName
-            name={person.display_name}
+            name={shownPerson.display_name}
             suffix={isMe ? " (você)" : undefined}
             className="mt-4 text-center text-2xl font-bold"
           />
         ) : (
           <Text className="mt-4 text-center text-2xl font-bold text-foreground">
-            {person.display_name}
+            {shownPerson.display_name}
             {isMe ? " (você)" : ""}
           </Text>
         )}
         {/* <Text className="mt-1 text-center text-sm text-muted">
-          {roleLabel(person.role)}
+          {roleLabel(shownPerson.role)}
           {" · "}
           {statusLabel}
         </Text> */}
@@ -207,7 +206,7 @@ export default function Perfil() {
         <View className="mt-6 flex-row items-start justify-center gap-10">
           <Pressable
             onPress={() =>
-              router.push({ pathname: "/chat", params: { personId: person.id } })
+              router.push({ pathname: "/chat", params: { personId: shownPerson.id } })
             }
             accessibilityRole="button"
             accessibilityLabel="Mensagem"
@@ -247,11 +246,11 @@ export default function Perfil() {
 
       <View className="mt-8">
         <GroupedSection label="Informações">
-          <GroupedRow icon="mail" label="E-mail" value={person.email} />
+          <GroupedRow icon="mail" label="E-mail" value={shownPerson.email} />
           <GroupedRow
             icon="person"
             label="Papel"
-            value={roleLabel(person.role)}
+            value={roleLabel(shownPerson.role)}
           />
           <GroupedRow icon="check_circle" label="Status" value={statusLabel} />
         </GroupedSection>

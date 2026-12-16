@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.10.2",
+    date: "2026-12-16",
+    items: [
+      "Correção: a tela de perfil abria com erro de compilação; agora abre normalmente.",
+    ],
+  },
+  {
     version: "1.10.1",
     date: "2026-12-16",
     items: [
