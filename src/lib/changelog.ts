@@ -16,6 +16,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.0",
+    date: "2026-12-16",
+    items: [
+      "Perfil do grupo igual ao WhatsApp: foto, nome, descrição e participantes em tela própria. Só a administração altera nome, foto e descrição.",
+      "Botão Mensagem no perfil de qualquer pessoa, levando direto ao chat com ela.",
+      "Ao abrir o menu pelo +, os atalhos da barra somem, já que eles aparecem no menu aberto.",
+      "Botão Verificar novamente em Atualizações sem pulo ao tocar.",
+    ],
+  },
+  {
     version: "1.10.5",
     date: "2026-12-16",
     items: [

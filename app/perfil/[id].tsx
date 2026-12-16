@@ -28,11 +28,11 @@ import { roleLabel } from "../../src/lib/types";
  * "Ver perfil" e pelos participantes do grupo. O toque em quem
  * enviou a mensagem no grupo continua abrindo o bottom sheet.
  *
- * No perfil do desenvolvedor (1.9.0), embaixo do cargo vão dois
- * botões redondos de contato, ícone com o nome da ação embaixo da
- * bolha, igual ao WhatsApp: Mensagem (chat direto no app) e
- * WhatsApp (link wa.me que o Henrique passou). Só no perfil dele,
- * e não quando é ele mesmo olhando o próprio perfil.
+ * Embaixo do nome vão os botões redondos de contato, ícone com o
+ * nome da ação embaixo da bolha, igual ao WhatsApp: Mensagem (chat
+ * direto no app) em todo perfil que não é o meu (1.11.0) e, só no
+ * perfil do desenvolvedor (1.9.0), WhatsApp (link wa.me que o
+ * Henrique passou).
  */
 const DEVELOPER_WHATSAPP_URL = "https://wa.me/5598984575955";
 
@@ -202,7 +202,7 @@ export default function Perfil() {
         </Text> */}
       </View>
 
-      {isDeveloper && !isMe ? (
+      {!isMe ? (
         <View className="mt-6 flex-row items-start justify-center gap-10">
           <Pressable
             onPress={() =>
@@ -221,6 +221,7 @@ export default function Perfil() {
             <Text className="text-sm text-foreground">Mensagem</Text>
           </Pressable>
 
+          {isDeveloper ? (
           <Pressable
             onPress={() =>
               void Linking.openURL(DEVELOPER_WHATSAPP_URL).catch(() =>
@@ -241,6 +242,7 @@ export default function Perfil() {
             </View>
             <Text className="text-sm text-foreground">WhatsApp</Text>
           </Pressable>
+          ) : null}
         </View>
       ) : null}
 

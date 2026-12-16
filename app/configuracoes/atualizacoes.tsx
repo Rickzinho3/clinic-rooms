@@ -100,24 +100,27 @@ export default function Atualizacoes() {
         </View>
       ) : null}
 
-      {estado.tipo === "atualizado" ? (
-        <Text className="px-1 text-center text-sm leading-5 text-muted">
-          Você já está na versão mais recente do Superar.
-        </Text>
-      ) : null}
-
-      {estado.tipo === "erro" ? (
-        <Text
-          className="px-1 text-center text-sm leading-5"
-          style={{ color: colors.destructive }}
-        >
-          Não foi possível verificar: {estado.mensagem}
-        </Text>
-      ) : null}
+      {/* Altura reservada (1.11.0): o texto de status entra e sai
+          sem empurrar o botão — era o pulo ao verificar de novo. */}
+      <View style={{ minHeight: 20, justifyContent: "center" }}>
+        {estado.tipo === "atualizado" ? (
+          <Text className="px-1 text-center text-sm leading-5 text-muted">
+            Você já está na versão mais recente do Superar.
+          </Text>
+        ) : estado.tipo === "erro" ? (
+          <Text
+            className="px-1 text-center text-sm leading-5"
+            style={{ color: colors.destructive }}
+          >
+            Não foi possível verificar: {estado.mensagem}
+          </Text>
+        ) : null}
+      </View>
 
       <Button
         size="lg"
         className="w-full"
+        disableAnimation
         disabled={estado.tipo === "verificando"}
         onPress={() => void verificar()}
       >

@@ -3,7 +3,12 @@ import * as ImagePicker from "expo-image-picker";
 // expo-document-picker / expo-file-system / expo-sharing entram só
 // sob demanda (import dinâmico em pickFile/openOrDownloadFile): módulo
 // nativo novo não pode derrubar a tela do chat ao montar no Expo Go.
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  Redirect,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import {
   Fragment,
   memo,
@@ -88,6 +93,7 @@ import {
   fetchChatParticipantsReadAt,
   fetchChatPeople,
   fetchChatPerson,
+  fetchGroupProfile,
   fetchMyChatClearedAt,
   fetchMyNextBooking,
   isReadByAllOthers,
@@ -111,6 +117,7 @@ import {
   type ChatPerson,
   type ChatTypingChannel,
   type ChatTypingSignal,
+  type GroupProfile,
 } from "../src/lib/chat";
 import {
   clearChatConversationCache,
@@ -436,9 +443,12 @@ export default function Chat() {
   // Menu da conversa, perfil/participantes e limpar conversa (0.30.0).
   const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
   const conversationMenuAnchor = useRef<ViewInstance>(null);
-  const [profileSheet, setProfileSheet] = useState<
-    { kind: "person"; person: ChatPerson } | { kind: "group" } | null
-  >(null);
+  const [profileSheet, setProfileSheet] = useState<{
+    kind: "person";
+    person: ChatPerson;
+  } | null>(null);
+  // Perfil do grupo (1.11.0): nome/foto próprios no cabeçalho e na lista.
+  const [groupProfile, setGroupProfile] = useState<GroupProfile | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [clearingConversation, setClearingConversation] = useState(false);
   const clearedAtRef = useRef<string | null>(null);
@@ -677,10 +687,15 @@ export default function Chat() {
       const seq = ++listSeq.current;
       if (mode === "initial") setListLoading(true);
       if (mode === "refresh") setRefreshing(true);
-      const [peopleResult, summariesResult] = await Promise.allSettled([
-        fetchChatPeople(),
-        fetchChatConversationList(myId),
-      ]);
+      const [peopleResult, summariesResult, groupResult] =
+        await Promise.allSettled([
+          fetchChatPeople(),
+          fetchChatConversationList(myId),
+          fetchGroupProfile(),
+        ]);
+      if (groupResult.status === "fulfilled") {
+        setGroupProfile(groupResult.value);
+      }
       if (seq !== listSeq.current) return;
       let nextError: string | null = null;
       let nextPeople = peopleRef.current;
@@ -747,6 +762,16 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user.id]);
 
+  // Voltando do perfil do grupo, nome/foto novos aparecem na hora.
+  useFocusEffect(
+    useCallback(() => {
+      if (!myId) return;
+      void fetchGroupProfile()
+        .then(setGroupProfile)
+        .catch(() => {});
+    }, [myId]),
+  );
+
   // Lista ao vivo: mensagem nova/alterada ou meu last_read_at mudando
   // recarregam os resumos com debounce.
   useEffect(() => {
@@ -777,7 +802,7 @@ export default function Chat() {
       400,
     );
     return () => clearTimeout(timer);
-  }, [myId, people, summaries]);
+  }, [groupProfile?.name, myId, people, summaries]);
 
   // Cache da conversa aberta: enviada reconciliada, recebida ao vivo,
   // apagada e leitura refletem aqui. Bolha pendente/falha é filtrada
@@ -1404,7 +1429,7 @@ export default function Chat() {
       {
         key: "equipe",
         target: { kind: "equipe" },
-        title: "Equipe da clínica",
+        title: groupProfile?.name ?? "Equipe da clínica",
         person: null,
         summary: teamSummary,
       },
@@ -2108,14 +2133,9 @@ export default function Chat() {
 
   function openGroupProfile() {
     Keyboard.dismiss();
-    setProfileSheet({ kind: "group" });
+    setProfileSheet(null);
+    router.push("/perfil-grupo");
   }
-
-  /** Participantes do grupo: eu + profissionais ativas, por nome. */
-  const groupParticipants: ChatPerson[] = [
-    ...(mePerson ? [mePerson] : []),
-    ...people,
-  ].sort((a, b) => a.display_name.localeCompare(b.display_name, "pt-BR"));
 
   function messagePerson(person: ChatPerson) {
     setProfileSheet(null);
@@ -2184,7 +2204,7 @@ export default function Chat() {
 
   const selectedLabel =
     selected?.kind === "equipe"
-      ? "Equipe da clínica"
+      ? (groupProfile?.name ?? "Equipe da clínica")
       : (selected?.person.display_name ?? "");
   const selectedSummary = selected
     ? (entries.find(
@@ -2324,6 +2344,7 @@ export default function Chat() {
                     onPress={() =>
                       void openConversation(entry.target, entry.summary)
                     }
+                    groupAvatarPath={groupProfile?.avatar_path ?? null}
                     onAvatarPress={() =>
                       entry.target.kind === "equipe"
                         ? openGroupProfile()
@@ -2407,7 +2428,7 @@ export default function Chat() {
               accessibilityRole="button"
               accessibilityLabel={
                 selected.kind === "equipe"
-                  ? "Ver participantes da equipe"
+                  ? "Ver perfil do grupo"
                   : `Ver perfil de ${selectedLabel}`
               }
               onPress={() =>
@@ -2425,23 +2446,31 @@ export default function Chat() {
               }}
             >
               {selected.kind === "equipe" ? (
-                <View
-                  style={{
-                    height: 40,
-                    width: 40,
-                    borderRadius: 20,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: colors.primarySoft,
-                  }}
-                >
-                  <MaterialSymbol
-                    name="groups_2"
-                    size={22}
-                    color={colors.primary}
-                    filled
+                groupProfile?.avatar_path ? (
+                  <ProfileAvatar
+                    name={selectedLabel}
+                    avatarPath={groupProfile.avatar_path}
+                    size={40}
                   />
-                </View>
+                ) : (
+                  <View
+                    style={{
+                      height: 40,
+                      width: 40,
+                      borderRadius: 20,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: colors.primarySoft,
+                    }}
+                  >
+                    <MaterialSymbol
+                      name="groups_2"
+                      size={22}
+                      color={colors.primary}
+                      filled
+                    />
+                  </View>
+                )
               ) : (
                 <ProfileAvatar
                   name={selected.person.display_name}
@@ -2518,7 +2547,7 @@ export default function Chat() {
                   }
                 >
                   {selected.kind === "equipe"
-                    ? "Participantes"
+                    ? "Perfil do grupo"
                     : "Ver perfil"}
                 </MenuItem>
                 <MenuItem
@@ -3073,16 +3102,12 @@ export default function Chat() {
         </View>
       </Modal>
       {/* Bottom sheet de perfil (só toque em quem enviou a mensagem
-          no grupo, 1.8.0) e participantes da equipe. Sem e-mail aqui:
-          ele aparece na tela própria de perfil. */}
+          no grupo, 1.8.0). Sem e-mail aqui: ele aparece na tela
+          própria de perfil. O grupo tem tela própria (1.11.0). */}
       <BottomSheet
         open={profileSheet !== null}
         onClose={() => setProfileSheet(null)}
-        accessibilityLabel={
-          profileSheet?.kind === "group"
-            ? "Participantes da equipe"
-            : "Perfil"
-        }
+        accessibilityLabel="Perfil"
         labels={{ close: "Fechar", handle: "Alça da folha" }}
       >
         {profileSheet?.kind === "person" ? (
@@ -3115,89 +3140,27 @@ export default function Chat() {
                 </Text>
               </View>
               {profileSheet.person.id !== myId ? (
-                <Button
-                  size="lg"
-                  className="mt-6 w-full"
-                  onPress={() => messagePerson(profileSheet.person)}
-                >
-                  Enviar mensagem
-                </Button>
-              ) : null}
-            </BottomSheetScrollView>
-          </>
-        ) : profileSheet?.kind === "group" ? (
-          <>
-            <BottomSheetHeader
-              title="Equipe da clínica"
-              description={`${groupParticipants.length} ${groupParticipants.length === 1 ? "participante" : "participantes"}`}
-            />
-            <BottomSheetScrollView contentContainerClassName="px-5 pb-10">
-              <View className="items-center pb-4">
-                <View
-                  style={{
-                    height: 96,
-                    width: 96,
-                    borderRadius: 48,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: colors.primarySoft,
-                  }}
-                >
-                  <MaterialSymbol
-                    name="groups_2"
-                    size={52}
-                    color={colors.primary}
-                    filled
-                  />
-                </View>
-              </View>
-              {groupParticipants.map((person) => (
-                <Pressable
-                  key={person.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ver perfil de ${person.display_name}`}
-                  onPress={() => openProfilePage(person)}
-                  android_ripple={{ color: "transparent" }}
-                  style={({ pressed }) => ({
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingVertical: 10,
-                    opacity: pressed ? 0.7 : 1,
-                  })}
-                >
-                  <ProfileAvatar
-                    name={person.display_name}
-                    avatarPath={person.avatar_path}
-                    size={48}
-                  />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    {person.role === "desenvolvedor" ? (
-                      <GradientName
-                        name={person.display_name}
-                        suffix={person.id === myId ? " (você)" : undefined}
-                        className="text-base font-semibold"
+                <View className="mt-6 items-center">
+                  <Pressable
+                    onPress={() => messagePerson(profileSheet.person)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mensagem"
+                    className="items-center gap-1.5"
+                  >
+                    <View
+                      className="h-14 w-14 items-center justify-center rounded-full"
+                      style={{ backgroundColor: colors.primarySoft }}
+                    >
+                      <MaterialSymbol
+                        name="send"
+                        size={26}
+                        color={colors.primary}
                       />
-                    ) : (
-                      <Text
-                        numberOfLines={1}
-                        className="text-base font-semibold text-foreground"
-                      >
-                        {person.display_name}
-                        {person.id === myId ? " (você)" : ""}
-                      </Text>
-                    )}
-                    <Text className="text-sm text-muted">
-                      {roleLabel(person.role)}
-                    </Text>
-                  </View>
-                  <MaterialSymbol
-                    name="chevron_right"
-                    size={20}
-                    color={colors.muted}
-                  />
-                </Pressable>
-              ))}
+                    </View>
+                    <Text className="text-sm text-foreground">Mensagem</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </BottomSheetScrollView>
           </>
         ) : null}
@@ -3422,12 +3385,14 @@ function ConversationListRow({
   entry,
   myId,
   typingNames,
+  groupAvatarPath,
   onPress,
   onAvatarPress,
 }: {
   entry: ListEntry;
   myId: string | undefined;
   typingNames: string[];
+  groupAvatarPath: string | null;
   onPress: () => void;
   onAvatarPress: () => void;
 }) {
@@ -3464,7 +3429,7 @@ function ConversationListRow({
         accessibilityRole="button"
         accessibilityLabel={
           entry.target.kind === "equipe"
-            ? "Ver participantes da equipe"
+            ? "Ver perfil do grupo"
             : `Ver perfil de ${entry.title}`
         }
         onPress={onAvatarPress}
@@ -3472,7 +3437,13 @@ function ConversationListRow({
         hitSlop={6}
         style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
       >
-        {entry.target.kind === "equipe" ? (
+        {entry.target.kind === "equipe" && groupAvatarPath ? (
+          <ProfileAvatar
+            name={entry.title}
+            avatarPath={groupAvatarPath}
+            size={52}
+          />
+        ) : entry.target.kind === "equipe" ? (
           <View
             style={{
               height: 52,

@@ -272,6 +272,59 @@ export async function ensureDirectChat(otherId: string): Promise<string> {
   return data as string;
 }
 
+/** Perfil do grupo da equipe (1.11.0), igual ao WhatsApp. */
+export interface GroupProfile {
+  name: string;
+  description: string | null;
+  avatar_path: string | null;
+}
+
+export const DEFAULT_GROUP_NAME = "Equipe da clínica";
+
+/**
+ * Nome/foto/descrição do grupo. Sem a migration do perfil do grupo,
+ * degrada para o padrão de sempre — nada quebra.
+ */
+export async function fetchGroupProfile(): Promise<GroupProfile> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("chat_conversations")
+    .select("name, description, avatar_path")
+    .eq("kind", "equipe")
+    .maybeSingle();
+  if (error || !data) {
+    return { name: DEFAULT_GROUP_NAME, description: null, avatar_path: null };
+  }
+  const row = data as {
+    name: string | null;
+    description: string | null;
+    avatar_path: string | null;
+  };
+  return {
+    name: row.name?.trim() ? row.name : DEFAULT_GROUP_NAME,
+    description: row.description,
+    avatar_path: row.avatar_path,
+  };
+}
+
+/**
+ * Edita o perfil do grupo (só admin/desenvolvedor — a RPC confere
+ * is_admin() no banco). pAvatarPath: null mantém, "" remove.
+ */
+export async function updateGroupProfile(input: {
+  name: string;
+  description: string | null;
+  avatarPath: string | null;
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.rpc("update_team_group_profile", {
+    p_name: input.name,
+    p_description: input.description,
+    p_avatar_path: input.avatarPath,
+  });
+  if (error) throw error;
+}
+
 type QuotedRow = {
   id: string;
   sender_id: string;

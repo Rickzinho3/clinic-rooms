@@ -129,6 +129,11 @@ function Dock({
   const scrimStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
   }));
+  // Menu aberto: os atalhos da pílula somem (1.11.0) — eles já
+  // aparecem nos módulos; fica só o "+" virado "×" para fechar.
+  const pillTabsStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.4, 1], [1, 0, 0]),
+  }));
   const plusStyle = useAnimatedStyle(() => ({
     transform: [
       { rotate: `${interpolate(progress.value, [0, 1], [0, 45])}deg` },
@@ -371,13 +376,21 @@ function Dock({
               paddingHorizontal: 8,
             }}
           >
-            <View
+            <Animated.View
               accessibilityRole="tablist"
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                alignItems: "center",
-              }}
+              pointerEvents={modulesOpen ? "none" : "auto"}
+              accessibilityElementsHidden={modulesOpen}
+              importantForAccessibility={
+                modulesOpen ? "no-hide-descendants" : "auto"
+              }
+              style={[
+                pillTabsStyle,
+                {
+                  flex: 1,
+                  flexDirection: "row",
+                  alignItems: "center",
+                },
+              ]}
             >
               {routes.map((route, index) => {
                 const meta = TAB_META[route.name];
@@ -468,7 +481,7 @@ function Dock({
                   </Pressable>
                 );
               })}
-            </View>
+            </Animated.View>
 
             <Pressable
               accessibilityRole="button"
