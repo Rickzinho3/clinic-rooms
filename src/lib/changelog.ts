@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.9.0",
+    date: "2026-12-16",
+    items: [
+      "Tela de perfil igual ao WhatsApp: foto quase no topo, nome e cargo embaixo, sem título centralizado.",
+      "No perfil do desenvolvedor, dois botões redondos de contato: Mensagem, que abre o chat direto no app, e WhatsApp.",
+    ],
+  },
+  {
     version: "1.8.0",
     date: "2026-12-16",
     items: [

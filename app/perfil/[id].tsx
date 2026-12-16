@@ -1,32 +1,47 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BootScreen } from "../../src/components/BootScreen";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { GradientName } from "../../src/components/GradientName";
 import { GroupedRow, GroupedSection } from "../../src/components/grouped";
+import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { ProfileAvatar } from "../../src/components/ProfileAvatar";
-import { Screen } from "../../src/components/Screen";
+import { toast } from "../../src/components/toast";
+import { WhatsAppIcon } from "../../src/components/WhatsAppIcon";
 import { useAuth } from "../../src/lib/auth";
 import {
   fetchChatPersonProfile,
   type ChatPersonProfile,
 } from "../../src/lib/chat";
 import { isSupabaseConfigured } from "../../src/lib/config";
+import { useAppTheme } from "../../src/lib/theme-provider";
 import { roleLabel } from "../../src/lib/types";
 
 /**
- * Perfil em tela própria (1.8.0), igual ao WhatsApp: foto grande,
- * nome e, abaixo, as informações — e-mail, papel e status. Chega
- * pelo cabeçalho da conversa, pela foto na lista, pelo menu
+ * Perfil em tela própria (1.8.0), igual ao WhatsApp: sem a Screen
+ * padrão de título centralizado — foto quase no topo, nome e cargo
+ * embaixo e, abaixo, as informações (e-mail, papel e status).
+ * Chega pelo cabeçalho da conversa, pela foto na lista, pelo menu
  * "Ver perfil" e pelos participantes do grupo. O toque em quem
  * enviou a mensagem no grupo continua abrindo o bottom sheet.
+ *
+ * No perfil do desenvolvedor (1.9.0), embaixo do cargo vão dois
+ * botões redondos de contato, ícone com o nome da ação embaixo da
+ * bolha, igual ao WhatsApp: Mensagem (chat direto no app) e
+ * WhatsApp (link wa.me que o Henrique passou). Só no perfil dele,
+ * e não quando é ele mesmo olhando o próprio perfil.
  */
+const DEVELOPER_WHATSAPP_URL = "https://wa.me/55989844575955";
+
 export default function Perfil() {
   const { loading, session, profile } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [person, setPerson] = useState<ChatPersonProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -63,63 +78,135 @@ export default function Perfil() {
   if (loading || (session && loadingPerson)) return <BootScreen />;
   if (!session) return <Redirect href="/(auth)/login" />;
 
+  const backButton = (
+    <Pressable
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel="Voltar"
+      className="h-11 w-11 items-center justify-center rounded-full"
+      style={{ backgroundColor: colors.surface }}
+    >
+      <MaterialSymbol name="arrow_back" size={24} color={colors.foreground} />
+    </Pressable>
+  );
+
   if (loadError || !person) {
     return (
-      <Screen title="Perfil" onBack={() => router.back()}>
-        <EmptyState
-          icon="person"
-          title="Perfil não encontrado"
-          description={
-            loadError ??
-            "Essa pessoa não está mais na equipe ou o perfil não existe."
-          }
-        />
-        <Button size="lg" className="w-full" onPress={() => router.back()}>
-          Voltar
-        </Button>
-      </Screen>
+      <View
+        className="flex-1 bg-background px-5"
+        style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }}
+      >
+        {backButton}
+        <View className="mt-10 gap-5">
+          <EmptyState
+            icon="person"
+            title="Perfil não encontrado"
+            description={
+              loadError ??
+              "Essa pessoa não está mais na equipe ou o perfil não existe."
+            }
+          />
+          <Button size="lg" className="w-full" onPress={() => router.back()}>
+            Voltar
+          </Button>
+        </View>
+      </View>
     );
   }
 
   const isMe = person.id === profile?.id;
+  const isDeveloper = person.role === "desenvolvedor";
   const statusLabel = person.status === "ativo" ? "Ativa" : "Inativa";
 
   return (
-    <Screen title="Perfil" onBack={() => router.back()}>
-      <View className="items-center gap-2">
+    <ScrollView
+      className="flex-1 bg-background"
+      contentContainerStyle={{
+        paddingTop: insets.top + 8,
+        paddingBottom: insets.bottom + 32,
+        paddingHorizontal: 20,
+      }}
+    >
+      {backButton}
+
+      <View className="mt-2 items-center">
         <ProfileAvatar
           name={person.display_name}
           avatarPath={person.avatar_path}
-          size={128}
+          size={140}
         />
-        {person.role === "desenvolvedor" ? (
+        {isDeveloper ? (
           <GradientName
             name={person.display_name}
             suffix={isMe ? " (você)" : undefined}
-            className="mt-2 text-center text-2xl font-bold"
+            className="mt-4 text-center text-2xl font-bold"
           />
         ) : (
-          <Text className="mt-2 text-center text-2xl font-bold text-foreground">
+          <Text className="mt-4 text-center text-2xl font-bold text-foreground">
             {person.display_name}
             {isMe ? " (você)" : ""}
           </Text>
         )}
-        <Text className="text-center text-sm text-muted">
+        <Text className="mt-1 text-center text-sm text-muted">
           {roleLabel(person.role)}
           {" · "}
           {statusLabel}
         </Text>
       </View>
 
-      <GroupedSection label="Informações">
-        <GroupedRow icon="mail" label="E-mail" value={person.email} />
-        <GroupedRow
-          icon="person"
-          label="Papel"
-          value={roleLabel(person.role)}
-        />
-        <GroupedRow icon="check_circle" label="Status" value={statusLabel} />
-      </GroupedSection>
-    </Screen>
+      {isDeveloper && !isMe ? (
+        <View className="mt-6 flex-row items-start justify-center gap-10">
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: "/chat", params: { personId: person.id } })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Mensagem"
+            className="items-center gap-1.5"
+          >
+            <View
+              className="h-14 w-14 items-center justify-center rounded-full"
+              style={{ backgroundColor: colors.primarySoft }}
+            >
+              <MaterialSymbol name="send" size={26} color={colors.primary} />
+            </View>
+            <Text className="text-sm text-foreground">Mensagem</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() =>
+              void Linking.openURL(DEVELOPER_WHATSAPP_URL).catch(() =>
+                toast("Não foi possível abrir o WhatsApp", {
+                  status: "error",
+                }),
+              )
+            }
+            accessibilityRole="button"
+            accessibilityLabel="WhatsApp"
+            className="items-center gap-1.5"
+          >
+            <View
+              className="h-14 w-14 items-center justify-center rounded-full"
+              style={{ backgroundColor: colors.primarySoft }}
+            >
+              <WhatsAppIcon size={30} />
+            </View>
+            <Text className="text-sm text-foreground">WhatsApp</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View className="mt-8">
+        <GroupedSection label="Informações">
+          <GroupedRow icon="mail" label="E-mail" value={person.email} />
+          <GroupedRow
+            icon="person"
+            label="Papel"
+            value={roleLabel(person.role)}
+          />
+          <GroupedRow icon="check_circle" label="Status" value={statusLabel} />
+        </GroupedSection>
+      </View>
+    </ScrollView>
   );
 }

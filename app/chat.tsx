@@ -3,7 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 // expo-document-picker / expo-file-system / expo-sharing entram só
 // sob demanda (import dinâmico em pickFile/openOrDownloadFile): módulo
 // nativo novo não pode derrubar a tela do chat ao montar no Expo Go.
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import {
   Fragment,
   memo,
@@ -369,6 +369,11 @@ interface ListEntry {
 
 export default function Chat() {
   const router = useRouter();
+  // Chegada pelo botão Mensagem do perfil do desenvolvedor (1.9.0):
+  // abre direto a conversa com a pessoa, sem passar pela lista.
+  const { personId: personIdParam } = useLocalSearchParams<{
+    personId?: string;
+  }>();
   const { loading, session, profile } = useAuth();
   const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
@@ -1046,6 +1051,27 @@ export default function Chat() {
     },
     [emitTyping, myId, setPendingBooking, updateMessages],
   );
+
+  const handledPersonIdParam = useRef<string | null>(null);
+  useEffect(() => {
+    if (!personIdParam || handledPersonIdParam.current === personIdParam) {
+      return;
+    }
+    handledPersonIdParam.current = personIdParam;
+    let mounted = true;
+    void fetchChatPerson(personIdParam)
+      .then((person) => {
+        if (mounted && person) {
+          void openConversation({ kind: "direta", person });
+        }
+      })
+      .catch(() => {
+        // Sem a pessoa, fica na lista de conversas.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [personIdParam, openConversation]);
 
   const backToList = useCallback(() => {
     openSeq.current += 1;
