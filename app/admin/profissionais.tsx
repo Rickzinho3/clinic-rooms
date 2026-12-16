@@ -1,7 +1,9 @@
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, View, Text } from "react-native";
 
 import { AdminGate, InfoCard } from "../../src/components/admin/admin-ui";
+import { NewProfessionalModal } from "../../src/components/admin/new-professional-modal";
 import { ErrorCard, SkeletonCards } from "../../src/components/agenda-ui";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
@@ -31,6 +33,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
+  const [newProfessionalOpen, setNewProfessionalOpen] = useState(false);
 
   return (
     <Screen
@@ -43,7 +46,7 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
         accessibilityRole="button"
         accessibilityLabel="Voltar"
         // onPress={onBack}
-        onPress={() => router.push("/admin/profissional/nova")}
+        onPress={() => setNewProfessionalOpen(true)}
         className="absolute right-0 top-[-72] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
       >
         <MaterialSymbol
@@ -129,6 +132,11 @@ function AdminProfissionaisContent({ currentUser }: { currentUser: Profile }) {
       >
         Nova profissional
       </Button> */}
+      <NewProfessionalModal
+        open={newProfessionalOpen}
+        onClose={() => setNewProfessionalOpen(false)}
+        onCreated={() => void refresh()}
+      />
       <InfoCard icon="person_add">
         Após realizar o cadastro de um novo profissional, envie a ele a senha de acesso e peça para que altere a senha nas configurações em Configurações &gt; Senha.
       </InfoCard>

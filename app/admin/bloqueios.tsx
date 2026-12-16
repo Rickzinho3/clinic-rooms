@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { AdminGate, ConfirmSheet } from "../../src/components/admin/admin-ui";
+import { NewBlockModal } from "../../src/components/admin/new-block-modal";
+import type { Profile } from "../../src/lib/types";
 import { ErrorCard, RoomDot, SkeletonCards } from "../../src/components/agenda-ui";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
@@ -29,7 +31,11 @@ import { useAppTheme } from "../../src/lib/theme-provider";
  * remover. Bloqueio passado não aparece (já cumpriu o papel na agenda).
  */
 export default function AdminBloqueios() {
-  return <AdminGate>{() => <AdminBloqueiosContent />}</AdminGate>;
+  return (
+    <AdminGate>
+      {(profile) => <AdminBloqueiosContent currentUser={profile} />}
+    </AdminGate>
+  );
 }
 
 function blockPeriodLabel(block: AdminBlock): string {
@@ -49,11 +55,12 @@ function blockPeriodLabel(block: AdminBlock): string {
   return `${startLabel} até ${endLabel}`;
 }
 
-function AdminBloqueiosContent() {
+function AdminBloqueiosContent({ currentUser }: { currentUser: Profile }) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
   const [removing, setRemoving] = useState<AdminBlock | null>(null);
+  const [newBlockOpen, setNewBlockOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -96,7 +103,7 @@ function AdminBloqueiosContent() {
       <Button
         size="lg"
         className="w-full"
-        onPress={() => router.push("/admin/bloqueio/novo")}
+        onPress={() => setNewBlockOpen(true)}
       >
         Novo bloqueio
       </Button>
@@ -155,6 +162,12 @@ function AdminBloqueiosContent() {
         })
       )}
 
+      <NewBlockModal
+        open={newBlockOpen}
+        currentUser={currentUser}
+        onClose={() => setNewBlockOpen(false)}
+        onCreated={() => void refresh()}
+      />
       <ConfirmSheet
         open={removing !== null}
         title={removing ? `Remover o bloqueio de ${removing.roomName}?` : "Remover bloqueio?"}

@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { invalidateAgendaCache } from "../../hooks/use-agenda-data";
 import {
@@ -13,6 +14,8 @@ import {
 import { Button } from "../button";
 import { Input } from "../input";
 import { MaterialSymbol } from "../MaterialSymbol";
+import { MorphingModal, MorphingModalHeader } from "../morphing-modal";
+import { SlideButton } from "../slide-button";
 import { Screen } from "../Screen";
 import { toast } from "../toast";
 import { ConfirmSheet, FormError, FormSection, InfoCard, SwitchRow, useFocusedRef } from "./admin-ui";
@@ -22,15 +25,34 @@ import { ConfirmSheet, FormError, FormSection, InfoCard, SwitchRow, useFocusedRe
  * Excluir só sem reservas/séries; com histórico, desativar preserva o
  * registro e tira a modalidade das novas reservas.
  */
+type RoomTypeStep = "nome" | "detalhes" | "resumo";
+const STEP_ORDER: RoomTypeStep[] = ["nome", "detalhes", "resumo"];
+const STEP_TITLES: Record<RoomTypeStep, string> = {
+  nome: "Nome da modalidade",
+  detalhes: "Descrição e status",
+  resumo: "Resumo",
+};
+
 export function RoomTypeForm({
   roomType,
   nextSortOrder,
+  presentation = "page",
+  onClose,
+  onCreated,
 }: {
   /** Presente = edição. */
   roomType?: AdminRoomType;
   /** sort_order da próxima modalidade (só na criação). */
   nextSortOrder: number;
+  /** "modal" (1.6.0): Nova modalidade em etapas no MorphingModal. */
+  presentation?: "page" | "modal";
+  onClose?: () => void;
+  onCreated?: () => void;
 }) {
+  const inModal = presentation === "modal" && !roomType;
+  const [step, setStep] = useState<RoomTypeStep>("nome");
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const router = useRouter();
   const focusedRef = useFocusedRef();
   const isEdit = Boolean(roomType);
@@ -49,6 +71,19 @@ export function RoomTypeForm({
     roomType !== undefined &&
     roomType.totalBookings === 0 &&
     roomType.totalSeries === 0;
+
+  function nameProblem(): string | null {
+    const trimmedName = name.trim();
+    if (!trimmedName) return "Dê um nome para a modalidade, ex.: Convencional.";
+    if (trimmedName.length > 80) return "Use no máximo 80 caracteres.";
+    return null;
+  }
+  const stepProblem: string | null = step === "nome" ? nameProblem() : null;
+  const stepIndex = STEP_ORDER.indexOf(step);
+  function goStep(next: RoomTypeStep) {
+    setFormError(null);
+    setStep(next);
+  }
 
   async function onSave() {
     if (saving || deleting) return;
@@ -82,7 +117,10 @@ export function RoomTypeForm({
           ? trimmedName
           : `${trimmedName} — agora ligue esta modalidade nas salas que a atendem.`,
       });
-      if (focusedRef.current) router.back();
+      if (inModal) {
+        onCreated?.();
+        onClose?.();
+      } else if (focusedRef.current) router.back();
     } catch (err) {
       const message = traduzErroAdmin(err, "modalidade");
       setFormError(message);
@@ -120,6 +158,127 @@ export function RoomTypeForm({
     }
   }
 
+  const nameField = (
+<Input
+  label="Nome da modalidade"
+  value={name}
+  onChangeText={setName}
+  placeholder="Ex.: Convencional, Lúdico infantil…"
+  autoCapitalize="words"
+  error={nameError ?? undefined}
+  reserveErrorLine
+  leftIcon={({ size, color }) => (
+    <MaterialSymbol name="category" size={size} color={color} />
+  )}
+/>
+  );
+  const descriptionField = (
+<Input
+  label="Descrição (opcional)"
+  value={description}
+  onChangeText={setDescription}
+  placeholder="Ex.: Atendimento individual convencional"
+  autoCapitalize="sentences"
+  multiline
+/>
+  );
+  const activeField = (
+<View className="mt-5">
+  <SwitchRow
+    icon="category"
+    title="Modalidade ativa"
+    description="Modalidade inativa não aceita novas reservas."
+    checked={isActive}
+    onCheckedChange={setIsActive}
+  />
+</View>
+  );
+
+  if (inModal) {
+    return (
+      <MorphingModal
+        view={step}
+        onClose={() => onClose?.()}
+        onBack={stepIndex > 0 ? () => goStep(STEP_ORDER[stepIndex - 1]) : undefined}
+        bottomInset={insets.bottom}
+        dragHandleOnly
+        accessibilityLabel="Nova modalidade"
+      >
+        <View>
+          <MorphingModalHeader title="Nova modalidade" />
+          <Text className="-mt-2 mb-4 px-1 text-sm text-muted">
+            Etapa {stepIndex + 1} de {STEP_ORDER.length} · {STEP_TITLES[step]}
+          </Text>
+          <ScrollView
+            style={{ maxHeight: Math.round(windowHeight * 0.62) }}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View className="gap-5">
+              {step === "nome" ? (
+                <FormSection title="Nome da modalidade">{nameField}</FormSection>
+              ) : step === "detalhes" ? (
+                <FormSection title="Descrição e status">
+                  {descriptionField}
+                  {activeField}
+                </FormSection>
+              ) : (
+                <>
+                  <FormSection title="Resumo">
+                    <Text className="text-base font-semibold text-foreground">
+                      {name.trim() || "Nova modalidade"}
+                    </Text>
+                    <Text className="mt-2 text-sm leading-5 text-muted">
+                      {description.trim() || "Sem descrição"}
+                      {"\n"}
+                      {isActive ? "Ativa" : "Inativa"} — depois ligue esta
+                      modalidade nas salas que a atendem.
+                    </Text>
+                  </FormSection>
+                  <FormError message={formError} />
+                  <SlideButton
+                    label="Deslize para cadastrar"
+                    onSlideComplete={() => void onSave()}
+                  />
+                </>
+              )}
+            </View>
+          </ScrollView>
+          {step !== "resumo" ? (
+            <View className="mt-4 gap-2">
+              {stepProblem ? (
+                <Text accessibilityRole="alert" className="px-1 text-sm leading-5 text-muted">
+                  {stepProblem}
+                </Text>
+              ) : null}
+              <Button
+                size="lg"
+                className="w-full"
+                disabled={Boolean(stepProblem) || saving}
+                onPress={() => {
+                  if (step === "nome") setNameError(nameProblem());
+                  goStep(STEP_ORDER[stepIndex + 1]);
+                }}
+              >
+                Continuar
+              </Button>
+              {stepIndex > 0 ? (
+                <Button variant="outline" size="lg" className="w-full" disabled={saving} onPress={() => goStep(STEP_ORDER[stepIndex - 1])}>
+                  Voltar
+                </Button>
+              ) : null}
+            </View>
+          ) : (
+            <Button variant="outline" size="lg" className="mt-4 w-full" disabled={saving} onPress={() => goStep("detalhes")}>
+              Voltar
+            </Button>
+          )}
+        </View>
+      </MorphingModal>
+    );
+  }
+
   return (
     <Screen
       title={isEdit ? "Editar modalidade" : "Nova modalidade"}
@@ -127,37 +286,11 @@ export function RoomTypeForm({
     >
       <FormSection title="Dados da modalidade">
         <View className="gap-3">
-          <Input
-            label="Nome da modalidade"
-            value={name}
-            onChangeText={setName}
-            placeholder="Ex.: Convencional, Lúdico infantil…"
-            autoCapitalize="words"
-            error={nameError ?? undefined}
-            reserveErrorLine
-            leftIcon={({ size, color }) => (
-              <MaterialSymbol name="category" size={size} color={color} />
-            )}
-          />
-          <Input
-            label="Descrição (opcional)"
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Ex.: Atendimento individual convencional"
-            autoCapitalize="sentences"
-            multiline
-          />
+          {nameField}
+          {descriptionField}
         </View>
 
-        <View className="mt-5">
-          <SwitchRow
-            icon="category"
-            title="Modalidade ativa"
-            description="Modalidade inativa não aceita novas reservas."
-            checked={isActive}
-            onCheckedChange={setIsActive}
-          />
-        </View>
+        {activeField}
         {/* {isEdit && roomType && !isActive && roomType.futureBookings > 0 ? (
           <View className="mt-4">
             <InfoCard icon="warning">

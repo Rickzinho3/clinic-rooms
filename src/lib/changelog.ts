@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-16",
+    items: [
+      "Nova profissional, nova modalidade e novo bloqueio agora abrem em etapas dentro do app, igual à Nova reserva e à Nova sala.",
+      "Profissional: nome e e-mail, papel e senha inicial, resumo. Modalidade: nome, descrição e status, resumo. Bloqueio: sala, período, motivo e resumo.",
+    ],
+  },
+  {
     version: "1.5.1",
     date: "2026-12-16",
     items: [

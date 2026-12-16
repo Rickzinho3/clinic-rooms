@@ -1,7 +1,9 @@
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, View, Text } from "react-native";
 
 import { AdminGate } from "../../src/components/admin/admin-ui";
+import { NewRoomTypeModal } from "../../src/components/admin/new-room-type-modal";
 import { ErrorCard, SkeletonCards } from "../../src/components/agenda-ui";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
@@ -19,6 +21,7 @@ export default function AdminModalidades() {
 function AdminModalidadesContent() {
   const router = useRouter();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
+  const [newRoomTypeOpen, setNewRoomTypeOpen] = useState(false);
   const { colors } = useAppTheme();
 
   return (
@@ -32,7 +35,7 @@ function AdminModalidadesContent() {
         accessibilityRole="button"
         accessibilityLabel="Voltar"
         // onPress={onBack}
-        onPress={() => router.push("/admin/modalidade/nova")}
+        onPress={() => setNewRoomTypeOpen(true)}
         className="absolute right-0 top-[-72] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
       >
         <MaterialSymbol
@@ -101,6 +104,11 @@ function AdminModalidadesContent() {
           </GroupedCard>
         </View>
       )}
+      <NewRoomTypeModal
+        open={newRoomTypeOpen}
+        onClose={() => setNewRoomTypeOpen(false)}
+        onCreated={() => void refresh()}
+      />
     </Screen>
   );
 }
