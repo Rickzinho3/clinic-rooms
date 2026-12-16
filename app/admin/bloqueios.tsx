@@ -100,13 +100,27 @@ function AdminBloqueiosContent({ currentUser }: { currentUser: Profile }) {
       onRefresh={() => void refresh()}
       onBack={() => router.back()}
     >
-      <Button
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Voltar"
+        // onPress={onBack}
+        onPress={() => setNewBlockOpen(true)}
+        className="absolute right-0 top-[-72] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
+      >
+        <MaterialSymbol
+          name="add"
+          size={30}
+          style={{ color: colors.foreground }}
+        />
+        <Text className="text-foreground">Adicionar</Text>
+      </Pressable>
+      {/* <Button
         size="lg"
         className="w-full"
         onPress={() => setNewBlockOpen(true)}
       >
         Novo bloqueio
-      </Button>
+      </Button> */}
 
       {loading && !data ? (
         <SkeletonCards />
