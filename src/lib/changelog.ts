@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.11.9",
+    date: "2026-12-16",
+    items: [
+      "Campo de mensagem do chat colado acima do teclado também com navegação por botões: a conta não usa mais a posição reportada da janela, que descia o campo nesse tipo de aparelho.",
+    ],
+  },
+  {
     version: "1.11.8",
     date: "2026-12-16",
     items: [
