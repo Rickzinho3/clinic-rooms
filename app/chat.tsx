@@ -458,48 +458,68 @@ export default function Chat() {
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
-  // Teclado (1.10.5): Expo Go e APK de producao se comportam
-  // diferente, e e isso que quebrava o composer num dos dois.
-  // No Expo Go vale o manifesto do proprio Expo Go, onde o
-  // adjustResize ainda encolhe a janela e levanta o composer
-  // sozinho. No APK vale o app.json do projeto, mas o SDK 58
-  // roda edge-to-edge no Android: a janela NAO encolhe com o
-  // teclado (o resize e ignorado) e, sem padding, o composer
-  // fica atras do teclado — foi o que o Henrique viu na 1.10.4
-  // instalada, com o mesmo codigo certo no Expo Go.
-  // Correcao sem depender do ambiente: medir a altura real da
-  // area da conversa. Se ela encolheu com o teclado (Expo Go),
-  // o sistema ja levantou o composer e so entra a folga. Se
-  // nao encolheu (APK edge-to-edge), o padding soma a altura
-  // do teclado menos a barra inferior ja reservada no
-  // container. Resize tardio recalcula pelo onLayout, com a
-  // soma constante — sem pulo nem subida passo a passo.
-  // iOS nao tem resize: padding e a altura do teclado.
-  // Sem animacao propria: padding em estado comum, View comum.
+  // Teclado (1.11.8): a posicao do composer sai da sobreposicao
+  // MEDIDA entre a area da conversa e o topo do teclado, nao de
+  // somas com inset. O Android reporta a altura do teclado ja
+  // sem a barra de navegacao (ime menos systemBars), entao a
+  // conta antiga (altura - shrink - insets.bottom) subtraia a
+  // barra duas vezes: num aparelho com barra de gestos pequena
+  // ficava certo, num com barra maior (Bianca) o input descia
+  // exatamente essa diferenca pra baixo do teclado. Medindo
+  // containerBottom - keyboardTop (screenY), gesto, 3 botoes,
+  // teclado de qualquer fabricante e resize do Expo Go caem na
+  // mesma conta: se o sistema ja levantou a area, a sobreposicao
+  // e ~0 e so entra a folga; se nao levantou (APK edge-to-edge),
+  // o padding e a sobreposicao inteira + folga. Sem animacao
+  // propria: padding em estado comum, View comum, e o padding
+  // nao muda a altura externa da area, entao medir de novo no
+  // onLayout nao cria loop.
   const [keyboardPadding, setKeyboardPadding] = useState(0);
+  const conversationRef = useRef<ViewInstance>(null);
   const layoutHeightRef = useRef(0);
   const layoutBaselineRef = useRef(0);
   const keyboardHeightRef = useRef(0);
-  const insetsBottomRef = useRef(insets.bottom);
-  insetsBottomRef.current = insets.bottom;
+  const keyboardTopRef = useRef(0);
   const applyKeyboardPadding = useCallback(() => {
     const keyboardHeight = keyboardHeightRef.current;
     if (keyboardHeight <= 0) {
       setKeyboardPadding(0);
       return;
     }
-    if (Platform.OS === "ios") {
-      setKeyboardPadding(keyboardHeight + KEYBOARD_GAP);
+    const keyboardTop = keyboardTopRef.current;
+    const view = conversationRef.current;
+    if (view && keyboardTop > 0) {
+      view.measureInWindow((_x, y, _width, height) => {
+        // Teclado fechou ou trocou de altura enquanto media:
+        // quem vale e o evento mais novo, nao esta medicao.
+        if (
+          keyboardHeightRef.current !== keyboardHeight ||
+          keyboardTopRef.current !== keyboardTop
+        ) {
+          return;
+        }
+        const overlap = y + height - keyboardTop;
+        setKeyboardPadding(
+          Math.min(
+            keyboardHeight + KEYBOARD_GAP,
+            Math.max(KEYBOARD_GAP, overlap + KEYBOARD_GAP),
+          ),
+        );
+      });
       return;
     }
+    // Sem medicao (sem screenY/ref): altura reportada ja vem
+    // sem a barra de navegacao, entao nada de subtrair inset;
+    // so desconta o quanto a janela ja encolheu sozinha.
     const shrink = Math.max(
       0,
       layoutBaselineRef.current - layoutHeightRef.current,
     );
-    const padding =
-      keyboardHeight - shrink - insetsBottomRef.current + KEYBOARD_GAP;
     setKeyboardPadding(
-      Math.min(keyboardHeight + KEYBOARD_GAP, Math.max(KEYBOARD_GAP, padding)),
+      Math.min(
+        keyboardHeight + KEYBOARD_GAP,
+        Math.max(KEYBOARD_GAP, keyboardHeight - shrink + KEYBOARD_GAP),
+      ),
     );
   }, []);
   const onConversationLayout = useCallback(
@@ -509,7 +529,7 @@ export default function Chat() {
         // Teclado fechado: esta e a altura cheia de referencia.
         layoutBaselineRef.current = Math.max(layoutBaselineRef.current, height);
       } else {
-        // Resize tardio com o teclado aberto: compensa na hora.
+        // Resize tardio com o teclado aberto: remede e compensa.
         applyKeyboardPadding();
       }
     },
@@ -521,6 +541,7 @@ export default function Chat() {
       ios ? "keyboardWillShow" : "keyboardDidShow",
       (event) => {
         keyboardHeightRef.current = event.endCoordinates.height;
+        keyboardTopRef.current = event.endCoordinates.screenY;
         applyKeyboardPadding();
         if (nearBottom.current) {
           setTimeout(
@@ -534,6 +555,7 @@ export default function Chat() {
       ios ? "keyboardWillHide" : "keyboardDidHide",
       () => {
         keyboardHeightRef.current = 0;
+        keyboardTopRef.current = 0;
         setKeyboardPadding(0);
         // Teclado baixou: tira o foco do input, pra ele nao ficar
         // "digitando" sem teclado e reabrir sozinho.
@@ -544,6 +566,7 @@ export default function Chat() {
       show.remove();
       hide.remove();
       keyboardHeightRef.current = 0;
+      keyboardTopRef.current = 0;
       setKeyboardPadding(0);
     };
   }, [applyKeyboardPadding]);
@@ -2387,6 +2410,7 @@ export default function Chat() {
           exiting={pageExiting(reducedMotion)}
         >
         <View
+          ref={conversationRef}
           onLayout={(event) =>
             onConversationLayout(event.nativeEvent.layout.height)
           }
