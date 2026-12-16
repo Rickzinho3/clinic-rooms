@@ -372,7 +372,7 @@ export function PromptInput({
             </Animated.View>
           </Animated.View>
         </MenuTrigger>
-        <MenuContent align="start">
+        <MenuContent align="start" className="">
           {actions.map((action) => (
             <MenuItem
               key={action.value}
@@ -513,7 +513,7 @@ export function PromptInput({
       </View>
       {expanded ? (
         <Animated.View
-          entering={reduce ? undefined : FadeIn.duration(160)}
+          entering={reduce ? undefined : FadeIn.duration(6)}
           style={styles.toolbar}
         >
           {plus}

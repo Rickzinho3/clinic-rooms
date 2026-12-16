@@ -241,7 +241,7 @@ export function Input({
           style={[styles.ring, { borderColor: ringColor }, ringStyle]}
         />
         <Animated.View
-          className={`flex-row items-center overflow-hidden rounded-full border ${classNames?.field ?? ""}`}
+          className={`flex-row items-center overflow-hidden transition-all duration-300 rounded-full border ${classNames?.field ?? ""}`}
           style={[styles.field, fieldStyle]}
         >
           {leftIcon != null ? (
@@ -270,7 +270,7 @@ export function Input({
             placeholderTextColor={placeholder}
             cursorColor={foreground}
             selectionColor={foreground}
-            className={`h-full flex-1 text-foreground ${leftIcon != null ? "ps-10" : "ps-3.5"} ${trailing != null || success ? "pe-10" : "pe-3.5"} ${classNames?.input ?? ""}`}
+            className={`h-full flex-1 text-foreground transition-all  duration-300 ${leftIcon != null ? "ps-10" : "ps-3.5"} ${trailing != null || success ? "pe-10" : "pe-3.5"} ${classNames?.input ?? ""}`}
             style={[styles.input, style]}
             keyboardAppearance={keyboardAppearance ?? theme}
             onChangeText={(next) => {

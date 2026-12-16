@@ -2819,16 +2819,12 @@ export default function Chat() {
               </View>
             ) : null}
             <PromptInput
-              disableAnimation
+              // disableAnimation
               ref={promptInputRef}
               value={draft}
               onValueChange={onDraftChange}
               onSubmit={(text) => onSend(text)}
-              placeholder={
-                selected.kind === "equipe"
-                  ? "Mensagem para a equipe…"
-                  : `Mensagem para ${firstName(selectedLabel)}…`
-              }
+              placeholder='Mensagem'
               accessibilityLabel="Mensagem do chat"
               onFocus={() => {
                 // Teclado abrindo: quem estava no fim continua vendo
@@ -2841,7 +2837,7 @@ export default function Chat() {
                 }
               }}
               disabled={loadingChat || Boolean(error) || !conversationId}
-              maxLength={2000}
+              maxLength={5000}
               multiline
               actions={[
                 {

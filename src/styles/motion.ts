@@ -25,9 +25,9 @@ export const SPRING_SWAP = {
 
 /** Shared-layout glides: pills, indicators and panels moving between positions. */
 export const SPRING_LAYOUT = {
-  stiffness: 360,
-  damping: 32,
-  mass: 0.6,
+  stiffness: 200,
+  damping: 100,
+  mass: 0.1,
   reduceMotion: ReduceMotion.System,
 } as const;
 
@@ -35,7 +35,7 @@ export const SPRING_LAYOUT = {
 export const SPRING_GLIDE = {
   stiffness: 700,
   damping: 50,
-  mass: 0.5,
+  mass: 0.1,
   reduceMotion: ReduceMotion.System,
 } as const;
 
