@@ -92,10 +92,13 @@ export default function Notificacoes() {
           suas preferências prontas.
         </Text>
       ) : permission === "denied" ? (
-        <Text className="px-1 text-sm leading-5 text-muted">
-          A permissão de notificações está desligada para o Superar nas
-          configurações do Android. Ative por lá para receber os avisos.
-        </Text>
+        <View className="flex-row gap-3 items-center border border-destructive border-dashed p-3 rounded-4xl">
+          <MaterialSymbol name="info" style={{ color: colors.destructive }}/>
+          <Text className="flex-1 leading-5 text-destructive text-justify">
+            A permissão de notificações está desligada para o Superar nas
+            configurações do Android. Ative por lá para receber os avisos.
+          </Text>
+        </View>
       ) : null}
 
       <GroupedSection label="Geral">
@@ -124,7 +127,7 @@ export default function Notificacoes() {
         )}
         {row(
           "Mensagens do chat",
-          "Com campo para responder pela própria notificação",
+          "Notificações do grupo ou privado",
           prefs.chat,
           (chat) => void update({ ...prefs, chat }),
           typesDisabled,
