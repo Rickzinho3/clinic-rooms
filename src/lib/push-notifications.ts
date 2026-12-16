@@ -34,7 +34,11 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   reminder_minutes: 30,
 };
 
-export const CHAT_REPLY_CATEGORY = "chat-reply";
+// Sem hífen nem dois-pontos: a doc do expo-notifications avisa que
+// esses caracteres no identificador da categoria fazem as ações
+// não aparecerem (foi o que sumiu com o botão Responder na 1.3.2).
+export const CHAT_REPLY_CATEGORY = "chatReply";
+const LEGACY_CHAT_REPLY_CATEGORY = "chat-reply";
 export const CHAT_REPLY_ACTION = "reply";
 
 const TOKEN_STORAGE_KEY = "entre-salas:push-token";
@@ -48,6 +52,11 @@ Notifications.setNotificationHandler({
   }),
 });
 
+// Registra canal + categoria já no carregamento do módulo, antes de
+// qualquer tela montar: push que chega com o app fechado precisa da
+// categoria existente no aparelho pra mostrar o botão Responder.
+void setupPushNotifications().catch(() => undefined);
+
 /** Canal Android + categoria com campo de resposta do chat. */
 export async function setupPushNotifications(): Promise<void> {
   if (Platform.OS === "android") {
@@ -58,6 +67,9 @@ export async function setupPushNotifications(): Promise<void> {
     });
   }
 
+  await Notifications.deleteNotificationCategoryAsync(
+    LEGACY_CHAT_REPLY_CATEGORY,
+  ).catch(() => undefined);
   await Notifications.setNotificationCategoryAsync(CHAT_REPLY_CATEGORY, [
     {
       identifier: CHAT_REPLY_ACTION,

@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.3",
+    date: "2026-12-15",
+    items: [
+      "Correção: o botão Responder voltou a aparecer na notificação de mensagem do chat.",
+    ],
+  },
+  {
     version: "1.3.2",
     date: "2026-12-15",
     items: [

@@ -229,7 +229,7 @@ Deno.serve(async (req: Request) => {
       body,
       sound: "default",
       channelId: "default",
-      categoryId: "chat-reply",
+      categoryId: "chatReply",
       data: { route: "/chat", conversationId },
     }));
     return json({ sent });
