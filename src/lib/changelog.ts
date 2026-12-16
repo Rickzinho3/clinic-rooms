@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-16",
+    items: [
+      "Nova sala agora abre em etapas dentro do app, igual à Nova reserva: nome e cor, detalhes e modalidades, resumo.",
+      "O botão Adicionar em Administração → Salas e o cadastro da primeira sala no Novo bloqueio abrem o mesmo cadastro em etapas.",
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-12-16",
     items: [

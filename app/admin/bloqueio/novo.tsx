@@ -18,7 +18,7 @@ export default function NovoBloqueio() {
 
 function NovoBloqueioContent({ currentUser }: { currentUser: Profile }) {
   const router = useRouter();
-  const { data, loading, error, retry } = useAdminData();
+  const { data, loading, error, refresh, retry } = useAdminData();
 
   if (!data) {
     return (
@@ -31,5 +31,11 @@ function NovoBloqueioContent({ currentUser }: { currentUser: Profile }) {
       </Screen>
     );
   }
-  return <BlockForm rooms={data.rooms} currentUser={currentUser} />;
+  return (
+    <BlockForm
+      rooms={data.rooms}
+      currentUser={currentUser}
+      onRoomCreated={() => void refresh()}
+    />
+  );
 }

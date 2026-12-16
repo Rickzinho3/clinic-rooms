@@ -34,6 +34,7 @@ import {
 import { toast } from "../toast";
 import { WheelPicker } from "../wheel-picker";
 import { FormError, FormSection, InfoCard, useFocusedRef } from "./admin-ui";
+import { NewRoomModal } from "./new-room-modal";
 import { Divider } from "../divider/Divider";
 
 /**
@@ -45,9 +46,12 @@ import { Divider } from "../divider/Divider";
 export function BlockForm({
   rooms,
   currentUser,
+  onRoomCreated,
 }: {
   rooms: AdminRoom[];
   currentUser: Profile;
+  /** Sala criada pelo modal: a tela recarrega a lista de salas. */
+  onRoomCreated?: () => void;
 }) {
   const router = useRouter();
   const { colors } = useAppTheme();
@@ -65,6 +69,7 @@ export function BlockForm({
   const [endMin, setEndMin] = useState(18 * 60);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [newRoomOpen, setNewRoomOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -144,7 +149,7 @@ export function BlockForm({
           <Button
             size="lg"
             className="w-full"
-            onPress={() => router.replace("/admin/sala/nova")}
+            onPress={() => setNewRoomOpen(true)}
           >
             Cadastrar a primeira sala
           </Button>
@@ -339,6 +344,14 @@ export function BlockForm({
           </Button>
         </>
       )}
+      <NewRoomModal
+        open={newRoomOpen}
+        onClose={() => setNewRoomOpen(false)}
+        onCreated={(roomId) => {
+          setRoomId(roomId);
+          onRoomCreated?.();
+        }}
+      />
     </Screen>
   );
 }

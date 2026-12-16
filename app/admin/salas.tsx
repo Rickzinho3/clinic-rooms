@@ -1,7 +1,9 @@
 import { useRouter, useTheme } from "expo-router";
+import { useState } from "react";
 import { Pressable, View, Text } from "react-native";
 
 import { AdminGate } from "../../src/components/admin/admin-ui";
+import { NewRoomModal } from "../../src/components/admin/new-room-modal";
 import { ErrorCard, RoomDot, SkeletonCards } from "../../src/components/agenda-ui";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
@@ -20,6 +22,7 @@ function AdminSalasContent() {
   const router = useRouter();
   const { data, loading, refreshing, error, refresh, retry } = useAdminData();
   const { colors } = useAppTheme()
+  const [newRoomOpen, setNewRoomOpen] = useState(false);
 
   return (
     <Screen
@@ -32,7 +35,7 @@ function AdminSalasContent() {
         accessibilityRole="button"
         accessibilityLabel="Voltar"
         // onPress={onBack}
-        onPress={() => router.push("/admin/sala/nova")}
+        onPress={() => setNewRoomOpen(true)}
         className="absolute right-0 top-[-72] flex-row w-30 gap-1 px-2 h-11 items-center rounded-full border border-border bg-surface active:opacity-70"
       >
         <MaterialSymbol
@@ -45,7 +48,7 @@ function AdminSalasContent() {
       {/* <Button
         size="lg"
         className="w-full"
-        onPress={() => router.push("/admin/sala/nova")}
+        onPress={() => setNewRoomOpen(true)}
       >
         Nova sala
       </Button> */}
@@ -105,6 +108,11 @@ function AdminSalasContent() {
           </GroupedCard>
         </View>
       )}
+      <NewRoomModal
+        open={newRoomOpen}
+        onClose={() => setNewRoomOpen(false)}
+        onCreated={() => void refresh()}
+      />
     </Screen>
   );
 }
