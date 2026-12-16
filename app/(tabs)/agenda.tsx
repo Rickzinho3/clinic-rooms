@@ -20,6 +20,7 @@ import { BookingDetailSheet } from "../../src/components/booking-detail-sheet";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
+import { NewBookingModal } from "../../src/components/new-booking-modal";
 import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
 import {
@@ -203,8 +204,9 @@ export default function Agenda() {
     setProfessionalFilter(ALL);
   }
 
+  const [newBookingOpen, setNewBookingOpen] = useState(false);
   function newBooking() {
-    router.push({ pathname: "/reserva/nova", params: { dia: selectedDay } });
+    setNewBookingOpen(true);
   }
 
   const today = todayKey();
@@ -755,6 +757,17 @@ export default function Agenda() {
         </Animated.View>
       </View>
 
+      <NewBookingModal
+        open={newBookingOpen}
+        initialDay={selectedDay}
+        onClose={() => setNewBookingOpen(false)}
+        onCreated={(day) => {
+          setSelectedDay(day);
+          setDirection(1);
+          setView("semana");
+          void refresh();
+        }}
+      />
       <BookingDetailSheet
         booking={selectedBooking}
         onClose={() => setSelectedBooking(null)}

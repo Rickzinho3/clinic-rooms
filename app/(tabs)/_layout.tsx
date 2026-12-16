@@ -21,6 +21,7 @@ import {
   MaterialSymbol,
   type MaterialSymbolName,
 } from "../../src/components/MaterialSymbol";
+import { NewBookingModal } from "../../src/components/new-booking-modal";
 import { useReducedMotionPreference } from "../../src/hooks/use-reduced-motion";
 import { useUnreadChat } from "../../src/hooks/use-unread-chat";
 import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
@@ -70,6 +71,8 @@ type ModuleItem = {
   /** Rota da aba (troca sem empilhar) ou caminho para empilhar. */
   tab?: string;
   href?: string;
+  /** Abre o modal de Nova reserva em vez de navegar (1.4.0). */
+  action?: "nova-reserva";
 };
 
 type DockProps = {
@@ -94,6 +97,7 @@ function Dock({
   chatUnreadCount,
 }: DockProps) {
   const [modulesOpen, setModulesOpen] = useState(false);
+  const [newBookingOpen, setNewBookingOpen] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -137,7 +141,7 @@ function Dock({
       icon: "add",
       label: "Nova reserva",
       detail: "Reservar uma sala",
-      href: "/reserva/nova",
+      action: "nova-reserva",
     },
     {
       key: "chat",
@@ -166,6 +170,10 @@ function Dock({
 
   const openModule = (item: ModuleItem) => {
     setModulesOpen(false);
+    if (item.action === "nova-reserva") {
+      setNewBookingOpen(true);
+      return;
+    }
     if (item.tab) {
       const route = routes.find((r) => r.name === item.tab);
       if (route && routes[activeIndex]?.key !== route.key) {
@@ -488,6 +496,14 @@ function Dock({
           </View>
         </Animated.View>
       </View>
+
+      <NewBookingModal
+        open={newBookingOpen}
+        onClose={() => setNewBookingOpen(false)}
+        onCreated={(day) =>
+          router.navigate({ pathname: "/agenda", params: { dia: day } })
+        }
+      />
     </>
   );
 }

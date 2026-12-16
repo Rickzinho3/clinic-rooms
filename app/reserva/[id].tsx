@@ -2,6 +2,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 
 import { BookingForm } from "../../src/components/booking-form";
+import { NewBookingModal } from "../../src/components/new-booking-modal";
 import { BootScreen } from "../../src/components/BootScreen";
 import { Button } from "../../src/components/button";
 import { EmptyState } from "../../src/components/EmptyState";
@@ -24,6 +25,7 @@ export default function EditarReserva() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadedForId, setLoadedForId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [newBookingOpen, setNewBookingOpen] = useState(false);
   const loadingBooking = loadedForId !== id;
 
   useEffect(() => {
@@ -95,13 +97,20 @@ export default function EditarReserva() {
           description={blocked?.description ?? "Um instante."}
         />
         {booking?.status === "cancelada" ? (
-          <Button size="lg" className="w-full" onPress={() => router.replace("/reserva/nova")}>
+          <Button size="lg" className="w-full" onPress={() => setNewBookingOpen(true)}>
             Criar nova reserva
           </Button>
         ) : null}
         <Button variant="outline" size="lg" className="w-full" onPress={() => router.back()}>
           Voltar
         </Button>
+        <NewBookingModal
+          open={newBookingOpen}
+          onClose={() => setNewBookingOpen(false)}
+          onCreated={(day) =>
+            router.navigate({ pathname: "/agenda", params: { dia: day } })
+          }
+        />
       </Screen>
     );
   }

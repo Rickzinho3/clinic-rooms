@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-16",
+    items: [
+      "Nova reserva agora abre em etapas dentro do app, sem sair da Agenda: modalidade e sala, dia e horário, repetição e resumo.",
+      "O botão Nova reserva da Agenda, o + do menu e o Reservar das Salas abrem o mesmo cadastro em etapas.",
+    ],
+  },
+  {
     version: "1.3.3",
     date: "2026-12-15",
     items: [

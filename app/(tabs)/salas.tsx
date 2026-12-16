@@ -20,6 +20,7 @@ import { isAdminProfile } from "../../src/components/admin/admin-ui";
 import { Button } from "../../src/components/button";
 import { GroupedCard, SectionLabel } from "../../src/components/grouped";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
+import { NewBookingModal } from "../../src/components/new-booking-modal";
 import { Screen } from "../../src/components/Screen";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
 import { useAuth } from "../../src/lib/auth";
@@ -46,6 +47,7 @@ export default function Salas() {
   const { profile } = useAuth();
   const isAdmin = isAdminProfile(profile);
   const [selectedRoom, setSelectedRoom] = useState<RoomWithTypes | null>(null);
+  const [bookingRoomId, setBookingRoomId] = useState<string | null>(null);
 
   const today = todayKey();
   const range = useMemo(() => dayRangeUtc(today, addDays(today, 1)), [today]);
@@ -223,12 +225,7 @@ export default function Salas() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Reservar a sala ${room.name}`}
-                      onPress={() =>
-                        router.push({
-                          pathname: "/reserva/nova",
-                          params: { sala: room.id },
-                        })
-                      }
+                      onPress={() => setBookingRoomId(room.id)}
                       className="flex-1 items-center rounded-2xl bg-primary px-4 py-3 active:opacity-80"
                     >
                       <Text className="text-sm font-bold text-on-primary">
@@ -253,6 +250,14 @@ export default function Salas() {
         </View>
       )}
 
+      <NewBookingModal
+        open={bookingRoomId !== null}
+        initialRoomId={bookingRoomId ?? undefined}
+        onClose={() => setBookingRoomId(null)}
+        onCreated={(day) =>
+          router.navigate({ pathname: "/agenda", params: { dia: day } })
+        }
+      />
       <BottomSheet
         open={detailRoom !== null}
         onClose={() => setSelectedRoom(null)}

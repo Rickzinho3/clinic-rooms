@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAgendaData, invalidateAgendaCache } from "../hooks/use-agenda-data";
 import type { AgendaData } from "../lib/agenda-data";
@@ -57,6 +58,7 @@ import { EmptyState } from "./EmptyState";
 import { GroupedRow } from "./grouped";
 import { Screen } from "./Screen";
 import { MaterialSymbol, type MaterialSymbolName } from "./MaterialSymbol";
+import { MorphingModal, MorphingModalHeader } from "./morphing-modal";
 import {
   Select,
   SelectContent,
@@ -120,15 +122,36 @@ function daysBetween(a: DayKey, b: DayKey): number {
   return Math.round(ms / 86400000);
 }
 
+export type BookingStep = "sala" | "quando" | "confirmar";
+
+const STEP_ORDER: BookingStep[] = ["sala", "quando", "confirmar"];
+const STEP_TITLES: Record<BookingStep, string> = {
+  sala: "Modalidade e sala",
+  quando: "Dia e horário",
+  confirmar: "Repetição e resumo",
+};
+
 export function BookingForm({
   booking,
   initialDay,
   initialRoomId,
+  presentation = "page",
+  onClose,
+  onCreated,
 }: {
   /** Presente = edição (já validada pela tela: dona/admin e futura). */
   booking?: Booking;
   initialDay?: DayKey;
   initialRoomId?: string;
+  /**
+   * "modal" (1.4.0): Nova reserva em etapas dentro do MorphingModal do
+   * BeUI — cada etapa é uma view e o card morfa a altura entre elas.
+   * Edição continua na página ("page"), como sempre foi.
+   */
+  presentation?: "page" | "modal";
+  onClose?: () => void;
+  /** Sucesso no modal: quem abriu fecha e mostra o dia na agenda. */
+  onCreated?: (day: DayKey) => void;
 }) {
   const router = useRouter();
   const { profile } = useAuth();
@@ -168,6 +191,10 @@ export function BookingForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [seriesResult, setSeriesResult] = useState<SeriesResult | null>(null);
   const [cancellingEmptySeries, setCancellingEmptySeries] = useState(false);
+  const inModal = presentation === "modal" && !booking;
+  const [step, setStep] = useState<BookingStep>("sala");
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
 
   // Dados da semana do dia escolhido (salas, modalidades, profissionais,
   // reservas e bloqueios para o aviso de conflito local).
@@ -287,7 +314,45 @@ export function BookingForm({
     return null;
   })();
 
+  // Validação por etapa do modal: só trava o "Continuar" pelo que
+  // aquela etapa decide; o problema completo vale na confirmação.
+  const stepProblem: string | null = (() => {
+    if (!effective || effective.rooms.length === 0) return null;
+    if (step === "sala") {
+      if (!effectiveTypeId) return "Escolha a modalidade para continuar.";
+      if (compatibleRooms.length === 0)
+        return "Nenhuma sala atende esta modalidade ainda.";
+      if (!effectiveRoomId) return "Escolha a sala para continuar.";
+      if (!effectiveProfessionalId)
+        return "Escolha a profissional responsável.";
+      return null;
+    }
+    if (step === "quando") {
+      if (endMin <= startMin)
+        return "O horário final precisa ser depois do inicial.";
+      if (startsAt.getTime() <= nowMs)
+        return "Este horário já passou. Escolha um horário futuro.";
+      if (conflicts.length > 0)
+        return "Este horário conflita com uma reserva ou bloqueio da sala (veja abaixo).";
+      if (availabilityLoading)
+        return "Atualizando a disponibilidade desta semana…";
+      return null;
+    }
+    return problem;
+  })();
+
+  const stepIndex = STEP_ORDER.indexOf(step);
+  function goStep(next: BookingStep) {
+    setFormError(null);
+    setStep(next);
+  }
+
   function goToAgenda(targetDay: DayKey) {
+    if (inModal) {
+      onCreated?.(targetDay);
+      onClose?.();
+      return;
+    }
     router.navigate({ pathname: "/agenda", params: { dia: targetDay } });
   }
 
@@ -399,16 +464,7 @@ export function BookingForm({
     [booking],
   );
 
-  return (
-    <Screen
-      title={isEdit ? "Editar reserva" : "Nova reserva"}
-      subtitle={
-        isEdit
-          ? "Ajuste e deslize para salvar."
-          : "Modalidade, sala, dia e horário."
-      }
-      onBack={() => router.back()}
-    >
+  const formBody = (
         <View className="gap-5">
           {!effective && loading ? (
             <SkeletonCards />
@@ -426,12 +482,12 @@ export function BookingForm({
                 <Button
                   size="lg"
                   className="w-full"
-                  onPress={() => router.push("/admin/salas")}
+                  onPress={() => { onClose?.(); router.push("/admin/salas"); }}
                 >
                   Cadastrar ou reativar sala
                 </Button>
               ) : null}
-              <Button variant="outline" size="lg" onPress={() => router.back()}>
+              <Button variant="outline" size="lg" onPress={() => (inModal ? onClose?.() : router.back())}>
                 Voltar
               </Button>
             </>
@@ -447,12 +503,12 @@ export function BookingForm({
                 <Button
                   size="lg"
                   className="w-full"
-                  onPress={() => router.push("/admin/modalidades")}
+                  onPress={() => { onClose?.(); router.push("/admin/modalidades"); }}
                 >
                   Gerenciar modalidades
                 </Button>
               ) : null}
-              <Button variant="outline" size="lg" onPress={() => router.back()}>
+              <Button variant="outline" size="lg" onPress={() => (inModal ? onClose?.() : router.back())}>
                 Voltar
               </Button>
             </>
@@ -467,6 +523,8 @@ export function BookingForm({
                 </View>
               ) : null}
 
+              {!inModal || step === "sala" ? (
+              <>
               <Section step={1} title="Modalidade">
                 <View className="flex-row flex-wrap gap-2">
                   {effective.roomTypes.map((type) => {
@@ -607,6 +665,10 @@ export function BookingForm({
                 </Section>
               ) : null}
 
+              </>
+              ) : null}
+              {!inModal || step === "quando" ? (
+              <>
               <Section step={isAdmin ? 4 : 3} title="Dia">
                 <DayStrip value={day} onChange={setDay} minDay={today} />
                 <Text className="mt-2 text-sm capitalize text-muted">
@@ -746,6 +808,10 @@ export function BookingForm({
                 </Section>
               ) : null}
 
+              </>
+              ) : null}
+              {!inModal || step === "confirmar" ? (
+              <>
               {!isEdit ? (
                 <Section title="Repetição">
                   <View className="flex-row items-center gap-3">
@@ -858,7 +924,7 @@ export function BookingForm({
                 ) : null}
               </Section>
 
-              {formError ? (
+              {formError && (!inModal || step === "confirmar") ? (
                 <View
                   accessibilityRole="alert"
                   className="flex-row items-start gap-2.5 rounded-[24px] border border-border bg-surface p-4"
@@ -870,7 +936,7 @@ export function BookingForm({
                 </View>
               ) : null}
 
-              {problem ? (
+              {problem && (!inModal || step === "confirmar") ? (
                 <Text className="px-1 text-sm leading-5 text-muted">{problem}</Text>
               ) : null}
 
@@ -888,6 +954,7 @@ export function BookingForm({
                 disabled={Boolean(problem) || submitting || !profile}
                 onSlideComplete={() => void handleConfirm()}
               />
+              {!inModal ? (
               <Button
                 variant="outline"
                 className="w-full"
@@ -897,10 +964,15 @@ export function BookingForm({
               >
                 Cancelar e voltar
               </Button>
+              ) : null}
+              </>
+              ) : null}
             </>
           )}
         </View>
+  );
 
+  const seriesSheet = (
       <SeriesResultSheet
         result={seriesResult}
         cancellingEmpty={cancellingEmptySeries}
@@ -912,6 +984,109 @@ export function BookingForm({
         }}
         onCancelEmpty={() => void handleCancelEmptySeries()}
       />
+  );
+
+  if (inModal) {
+    const canContinue =
+      Boolean(effective) &&
+      effective!.rooms.length > 0 &&
+      effective!.roomTypes.length > 0 &&
+      !stepProblem &&
+      !submitting;
+    return (
+      <>
+        <MorphingModal
+          view={step}
+          onClose={() => onClose?.()}
+          onBack={
+            stepIndex > 0
+              ? () => goStep(STEP_ORDER[stepIndex - 1])
+              : undefined
+          }
+          bottomInset={insets.bottom}
+          accessibilityLabel="Nova reserva"
+        >
+          <View>
+            <MorphingModalHeader
+              title="Nova reserva"
+              onBack={
+                stepIndex > 0
+                  ? () => goStep(STEP_ORDER[stepIndex - 1])
+                  : undefined
+              }
+            />
+            <Text className="-mt-2 mb-4 px-1 text-sm text-muted">
+              Etapa {stepIndex + 1} de {STEP_ORDER.length} ·{" "}
+              {STEP_TITLES[step]}
+            </Text>
+            <ScrollView
+              style={{ maxHeight: Math.round(windowHeight * 0.62) }}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {formBody}
+            </ScrollView>
+            {step !== "confirmar" ? (
+              <View className="mt-4 gap-2">
+                {stepProblem ? (
+                  <Text
+                    accessibilityRole="alert"
+                    className="px-1 text-sm leading-5 text-muted"
+                  >
+                    {stepProblem}
+                  </Text>
+                ) : null}
+                <Button
+                  size="lg"
+                  className="w-full"
+                  disabled={!canContinue}
+                  onPress={() => goStep(STEP_ORDER[stepIndex + 1])}
+                >
+                  Continuar
+                </Button>
+                {stepIndex > 0 ? (
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="w-full"
+                    disabled={submitting}
+                    onPress={() => goStep(STEP_ORDER[stepIndex - 1])}
+                  >
+                    Voltar
+                  </Button>
+                ) : null}
+              </View>
+            ) : (
+              <Button
+                variant="outline"
+                size="lg"
+                className="mt-4 w-full"
+                disabled={submitting}
+                onPress={() => goStep("quando")}
+              >
+                Voltar
+              </Button>
+            )}
+          </View>
+        </MorphingModal>
+        {seriesSheet}
+      </>
+    );
+  }
+
+  return (
+    <Screen
+      title={isEdit ? "Editar reserva" : "Nova reserva"}
+      subtitle={
+        isEdit
+          ? "Ajuste e deslize para salvar."
+          : "Modalidade, sala, dia e horário."
+      }
+      onBack={() => router.back()}
+    >
+      {formBody}
+      {seriesSheet}
     </Screen>
   );
 }
