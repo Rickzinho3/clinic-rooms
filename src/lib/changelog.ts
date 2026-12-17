@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.5",
+    date: "2026-12-17",
+    items: [
+      "Folha do clip abre já com as fotos no lugar, com skeletons no tamanho de cada foto enquanto carregam, em vez de esperar a galeria reler o aparelho a cada abertura.",
+      "Teclado não fica mais por cima dos campos nos cadastros em etapas (nova profissional, sala, modalidade, bloqueio e reserva) nem nas telas de formulário: o card e a tela acompanham o teclado.",
+    ],
+  },
+  {
     version: "1.15.4",
     date: "2026-12-17",
     items: [

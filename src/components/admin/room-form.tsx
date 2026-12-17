@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { invalidateAgendaCache } from "../../hooks/use-agenda-data";
+import { useKeyboardHeight } from "../../hooks/use-keyboard-height";
 import {
   createRoom,
   deleteRoom,
@@ -106,6 +107,7 @@ export function RoomForm({
   const [step, setStep] = useState<RoomStep>("dados");
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
   const [formError, setFormError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [capacityError, setCapacityError] = useState<string | null>(null);
@@ -511,7 +513,15 @@ export function RoomForm({
             Etapa {stepIndex + 1} de {STEP_ORDER.length} · {STEP_TITLES[step]}
           </Text>
           <ScrollView
-            style={{ maxHeight: Math.round(windowHeight * 0.62) }}
+            style={{
+                maxHeight: Math.max(
+                  160,
+                  Math.min(
+                    Math.round(windowHeight * 0.62),
+                    windowHeight - keyboardHeight - 280,
+                  ),
+                ),
+              }}
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}

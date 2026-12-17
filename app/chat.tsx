@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 // expo-document-picker / expo-file-system / expo-sharing entram só
@@ -272,6 +273,20 @@ interface GalleryPhoto {
   width: number;
   height: number;
 }
+/**
+ * Cache da galeria do clip (1.15.5): a primeira página fica em
+ * memória e persistida (só metadados: id/uri/nome/dimensões), pra
+ * folha abrir já com as fotos no lugar depois de sair do app, em
+ * vez de esperar a leitura do MediaStore do zero. A atualização
+ * roda por trás e troca a lista se algo mudou; sem permissão o
+ * cache é apagado e nada é mostrado.
+ */
+const GALLERY_CACHE_KEY = "superar:galeria-clip:v1";
+const GALLERY_PAGE_SIZE = 40;
+const GALLERY_FRESH_MS = 60_000;
+let galleryMemoryCache: GalleryPhoto[] = [];
+let galleryLoadedAt = 0;
+
 interface PendingPhoto {
   uri: string;
   mimeType: string;
@@ -465,7 +480,8 @@ export default function Chat() {
     null,
   );
   const galleryLoadingRef = useRef(false);
-  const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhoto[]>([]);
+  const [galleryPhotos, setGalleryPhotos] =
+    useState<GalleryPhoto[]>(galleryMemoryCache);
   const [galleryCursor, setGalleryCursor] = useState<string | undefined>(
     undefined,
   );
@@ -1585,6 +1601,44 @@ export default function Chat() {
     });
   }, [myId, people, summaries]);
 
+  // Aquece a galeria ao abrir o chat (1.15.5): hidrata do cache
+  // persistido e, se a permissão já estiver liberada, atualiza por
+  // trás sem pedir nada — tocar no clip encontra as fotos prontas.
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    void (async () => {
+      if (galleryMemoryCache.length === 0) {
+        try {
+          const raw = await AsyncStorage.getItem(GALLERY_CACHE_KEY);
+          if (!cancelled && raw) {
+            const cached = JSON.parse(raw) as GalleryPhoto[];
+            if (Array.isArray(cached) && cached.length > 0) {
+              galleryMemoryCache = cached;
+              setGalleryPhotos((current) =>
+                current.length > 0 ? current : cached,
+              );
+            }
+          }
+        } catch {
+          // Cache ilegível: a leitura normal resolve.
+        }
+      }
+      if (!cancelled) {
+        setTimeout(() => {
+          if (!cancelled) {
+            void loadGalleryPhotos(true, { silent: true });
+          }
+        }, 600);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Só quando a sessão entra.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user.id]);
+
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
   if (loading) return <BootScreen />;
   if (!session) return <Redirect href="/(auth)/login" />;
@@ -1940,8 +1994,20 @@ export default function Chat() {
   }
 
 
-  async function loadGalleryPhotos(reset: boolean) {
+  async function loadGalleryPhotos(
+    reset: boolean,
+    options?: { silent?: boolean; force?: boolean },
+  ) {
     if (galleryLoadingRef.current) return;
+    // Recém-carregada: abrir a folha de novo não relê o aparelho.
+    if (
+      reset &&
+      !options?.force &&
+      galleryMemoryCache.length > 0 &&
+      Date.now() - galleryLoadedAt < GALLERY_FRESH_MS
+    ) {
+      return;
+    }
     galleryLoadingRef.current = true;
     setGalleryLoading(true);
     try {
@@ -1957,19 +2023,31 @@ export default function Chat() {
       let permission = await MediaLibrary.getPermissionsAsync(false, [
         "photo",
       ]);
-      if (!hasAccess(permission) && permission.canAskAgain) {
+      if (
+        !hasAccess(permission) &&
+        permission.canAskAgain &&
+        !options?.silent
+      ) {
         permission = await MediaLibrary.requestPermissionsAsync(false, [
           "photo",
         ]);
       }
       if (!hasAccess(permission)) {
+        if (options?.silent) return;
+        // Sem permissão, cache nenhum aparece: apaga e mostra o
+        // estado sem acesso.
+        galleryMemoryCache = [];
+        galleryLoadedAt = 0;
+        void AsyncStorage.removeItem(GALLERY_CACHE_KEY).catch(
+          () => undefined,
+        );
         setGalleryDenied(true);
         setGalleryPhotos([]);
         return;
       }
       setGalleryDenied(false);
       const page = await MediaLibrary.getAssetsAsync({
-        first: 60,
+        first: GALLERY_PAGE_SIZE,
         after: reset ? undefined : galleryCursor,
         mediaType: [MediaLibrary.MediaType.photo],
         sortBy: [[MediaLibrary.SortBy.creationTime, false]],
@@ -1981,12 +2059,23 @@ export default function Chat() {
         width: asset.width,
         height: asset.height,
       }));
+      if (reset) {
+        galleryMemoryCache = photos;
+        galleryLoadedAt = Date.now();
+        void AsyncStorage.setItem(
+          GALLERY_CACHE_KEY,
+          JSON.stringify(photos),
+        ).catch(() => undefined);
+      }
       setGalleryPhotos((current) =>
         reset ? photos : [...current, ...photos],
       );
       setGalleryCursor(page.endCursor);
       setGalleryHasNext(page.hasNextPage);
     } catch (e) {
+      // Com fotos em cache na tela, uma falha de atualização não
+      // derruba a folha nem vira toast: ela segue com o que tem.
+      if (options?.silent || galleryMemoryCache.length > 0) return;
       // Sem toast genérico: no Expo Go o manifesto do app hospedeiro
       // não declara READ_MEDIA_IMAGES (o plugin só vale na build do
       // Superar), então a leitura embutida falha mesmo liberando. A
@@ -3294,7 +3383,7 @@ export default function Chat() {
                     <Button
                       size="md"
                       className="mx-auto mt-5"
-                      onPress={() => void loadGalleryPhotos(true)}
+                      onPress={() => void loadGalleryPhotos(true, { force: true })}
                     >
                       Permitir acesso
                     </Button>
@@ -3311,18 +3400,19 @@ export default function Chat() {
                   </View>
                 ) : galleryLoading && galleryPhotos.length === 0 ? (
                   <View
-                    style={{
-                      flex: 1,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                    accessibilityLabel="Carregando fotos"
+                    style={{ flex: 1, padding: 2 }}
                   >
-                    <Loader
-                      variant="spinner"
-                      size={32}
-                      color={colors.primary}
-                      label="Carregando fotos"
-                    />
+                    <View
+                      style={{ flexDirection: "row", flexWrap: "wrap" }}
+                    >
+                      {Array.from({ length: 24 }, (_, i) => (
+                        <GallerySkeletonCell
+                          key={i}
+                          color={wa.cardOther}
+                        />
+                      ))}
+                    </View>
                   </View>
                 ) : galleryPhotos.length === 0 ? (
                   <View
@@ -3355,26 +3445,24 @@ export default function Chat() {
                       style={{ flexDirection: "row", flexWrap: "wrap" }}
                     >
                       {galleryPhotos.map((photo) => (
-                        <Pressable
+                        <GalleryThumb
                           key={photo.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Enviar foto ${photo.filename}`}
+                          photo={photo}
+                          skeletonColor={wa.cardOther}
+                          mutedColor={wa.muted}
+                          selecting={selectingPhotoId === photo.id}
                           disabled={selectingPhotoId !== null}
                           onPress={() => void selectGalleryPhoto(photo)}
-                          style={{ width: "25%", padding: 2 }}
-                        >
-                          <Image
-                            source={{ uri: photo.uri }}
-                            style={{
-                              width: "100%",
-                              aspectRatio: 1,
-                              borderRadius: 6,
-                              opacity:
-                                selectingPhotoId === photo.id ? 0.45 : 1,
-                            }}
-                          />
-                        </Pressable>
+                        />
                       ))}
+                      {galleryLoading
+                        ? Array.from({ length: 8 }, (_, i) => (
+                            <GallerySkeletonCell
+                              key={`mais-${i}`}
+                              color={wa.cardOther}
+                            />
+                          ))
+                        : null}
                     </View>
                   </BottomSheetScrollView>
                 )}
@@ -3856,6 +3944,91 @@ type TickState = "none" | "pending" | "failed" | "done" | "delivered" | "read";
  * enviada (done); com participantes, entregue (done_all cinza — o
  * padrão do WhatsApp) e azul só quando todos os outros leram até ela.
  */
+/**
+ * Célula skeleton da galeria do clip (1.15.5): exatamente o mesmo
+ * lugar e tamanho da foto (25% da grade, respiro de 2, quadrada,
+ * raio 6), pra grade não pular quando as fotos chegam.
+ */
+function GallerySkeletonCell({ color }: { color: string }) {
+  return (
+    <View style={{ width: "25%", padding: 2 }}>
+      <View
+        style={{
+          width: "100%",
+          aspectRatio: 1,
+          borderRadius: 6,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * Miniatura da galeria com skeleton atrás, no mesmo lugar/tamanho:
+ * a foto só aparece quando termina de carregar, sem buraco branco
+ * nem salto de layout. Falhando, mostra o ícone no lugar.
+ */
+function GalleryThumb({
+  photo,
+  skeletonColor,
+  mutedColor,
+  selecting,
+  disabled,
+  onPress,
+}: {
+  photo: GalleryPhoto;
+  skeletonColor: string;
+  mutedColor: string;
+  selecting: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Enviar foto ${photo.filename}`}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ width: "25%", padding: 2 }}
+    >
+      <View
+        style={{
+          width: "100%",
+          aspectRatio: 1,
+          borderRadius: 6,
+          overflow: "hidden",
+          backgroundColor: skeletonColor,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {failed ? (
+          <MaterialSymbol name="image" size={22} color={mutedColor} />
+        ) : null}
+        <Image
+          source={{ uri: photo.uri }}
+          resizeMode="cover"
+          fadeDuration={0}
+          progressiveRenderingEnabled
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            opacity: loaded ? (selecting ? 0.45 : 1) : 0,
+          }}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
 function tickState(
   participantsReadAt: Record<string, string | null>,
   myId: string | undefined,

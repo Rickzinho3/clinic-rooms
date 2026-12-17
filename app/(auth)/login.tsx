@@ -1,8 +1,6 @@
 import { Link, Redirect } from "expo-router";
 import { useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -16,6 +14,7 @@ import { Logo } from "../../src/components/Logo";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
 import { useAppTheme } from "../../src/lib/theme-provider";
+import { useKeyboardHeight } from "../../src/hooks/use-keyboard-height";
 import { useAuth } from "../../src/lib/auth";
 import { APP_NAME, APP_TAGLINE, isSupabaseConfigured } from "../../src/lib/config";
 import { Divider } from "../../src/components/divider/Divider";
@@ -28,6 +27,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const keyboardHeight = useKeyboardHeight();
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
   if (session) return <Redirect href="/(tabs)" />;
@@ -51,12 +51,14 @@ export default function Login() {
   return (
     <SafeAreaView
       className="flex-1 bg-background"
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{
+        flex: 1,
+        backgroundColor: colors.background,
+        // Teclado por cima dos inputs no Android edge-to-edge
+        // (1.15.5): a área rolável encolhe pela altura dele.
+        paddingBottom: keyboardHeight,
+      }}
     >
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
         <ScrollView
           contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]"
           keyboardShouldPersistTaps="handled"
@@ -139,7 +141,6 @@ export default function Login() {
             Acesso só por convite da administração.
           </Text>
         </ScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
