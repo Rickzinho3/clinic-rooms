@@ -62,9 +62,9 @@ export type PromptAttachment = {
   icon?: IconSource;
 };
 
-const LINE_HEIGHT = 22;
-const FIELD_PADDING = 8;
-const BUTTON = 36;
+const LINE_HEIGHT = 15;
+const FIELD_PADDING = 6;
+const BUTTON = 50;
 const SURFACE_PADDING = 6;
 const INLINE_INSET = 6;
 const WIDE_INSET = 10;
@@ -415,7 +415,7 @@ export function PromptInput({
   ) : null;
 
   const send = (
-    <Animated.View layout={reduce ? undefined : GLIDE}>
+    <Animated.View layout={reduce ? undefined : GLIDE} className=''>
       <RoundButton
         label={
           trailing === "stop"
@@ -453,7 +453,7 @@ export function PromptInput({
             ) : (
               <MaterialSymbol
                 name="send"
-                size={20}
+                size={30}
                 color={canSubmit ? onPrimary : muted}
               />
             )}
@@ -506,11 +506,11 @@ export function PromptInput({
         </View>
       ) : null}
       {/* The field keeps one place in the tree, so it never loses focus as the shape changes. */}
-      <View style={expanded ? undefined : styles.row}>
-        {expanded ? null : plus}
-        {field}
-        {expanded ? null : send}
-      </View>
+        <View style={expanded ? undefined : styles.row}>
+          {expanded ? null : plus}
+          {field}
+          {expanded ? null : send}
+        </View>
       {expanded ? (
         <Animated.View
           entering={reduce ? undefined : FadeIn.duration(6)}
@@ -554,8 +554,8 @@ export function PromptInput({
 
 const styles = StyleSheet.create({
   surface: { overflow: "hidden", padding: SURFACE_PADDING },
-  pill: { borderRadius: 28 },
-  card: { borderRadius: 24 },
+  pill: { borderRadius: 70 },
+  card: { borderRadius: 35 },
   // Botões (+/enviar) centrados na vertical do campo, também em uma
   // linha: com flex-end o enviar ficava deslocado do texto (0.14.0).
   row: { flexDirection: "row", alignItems: "center", gap: 2 },
