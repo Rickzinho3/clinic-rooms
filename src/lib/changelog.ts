@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.2",
+    date: "2026-12-17",
+    items: [
+      "Menu de ações do campo de mensagem agora é o dropdown padrão do app, com a mesma animação dos outros menus.",
+    ],
+  },
+  {
     version: "1.15.1",
     date: "2026-12-17",
     items: [

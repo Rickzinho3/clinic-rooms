@@ -1,7 +1,6 @@
 import {
   type ReactNode,
   type Ref,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -14,17 +13,13 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
-
-import { EASE_OUT } from "../styles/motion";
 
 import { MaterialSymbol } from "./MaterialSymbol";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "./menu/menu";
 import { useAppTheme } from "../lib/theme-provider";
 
 /**
@@ -97,39 +92,6 @@ export function ChatComposer({
 }) {
   const { colors } = useAppTheme();
   const [menuOpen, setMenuOpen] = useState(false);
-  // Dropdown de acoes com a mesma animacao dos outros dropdowns
-  // (menu.tsx): spring de abertura, fechamento curto com ease-out,
-  // escala a partir do botao +. So o menu anima; o input fica seco.
-  const [menuPresent, setMenuPresent] = useState(false);
-  const menuProgress = useSharedValue(0);
-  if (menuOpen && !menuPresent) setMenuPresent(true);
-  const hideMenu = useCallback(() => setMenuPresent(false), []);
-  useEffect(() => {
-    if (!menuPresent) return;
-    if (menuOpen) {
-      menuProgress.value = withSpring(1, {
-        stiffness: 380,
-        damping: 30,
-        mass: 0.6,
-        reduceMotion: ReduceMotion.System,
-      });
-    } else {
-      menuProgress.value = withTiming(
-        0,
-        { duration: 150, easing: EASE_OUT },
-        (done) => {
-          if (done) scheduleOnRN(hideMenu);
-        },
-      );
-    }
-  }, [hideMenu, menuOpen, menuPresent, menuProgress]);
-  const menuStyle = useAnimatedStyle(() => {
-    const progress = menuProgress.value;
-    return {
-      opacity: Math.min(1, progress * 1.8),
-      transform: [{ scale: 0.55 + Math.max(0, progress) * 0.45 }],
-    };
-  });
   // Altura do campo: cresce com as quebras de linha numa transition
   // curta e seca (sem spring), até o teto; depois rola por dentro.
   const fieldHeight = useSharedValue(FIELD_MIN);
@@ -181,112 +143,6 @@ export function ChatComposer({
 
   return (
     <View style={{ position: "relative" }}>
-      {menuPresent ? (
-        <>
-          {/* Fecha o menu tocando fora. */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fechar ações"
-            onPress={() => setMenuOpen(false)}
-            style={{
-              position: "absolute",
-              left: -16,
-              right: -16,
-              bottom: 0,
-              height: 400,
-            }}
-          />
-          <Animated.View
-            pointerEvents={menuOpen ? "auto" : "none"}
-            style={[menuStyle, {
-              position: "absolute",
-              left: 0,
-              bottom: PILL_HEIGHT + 8,
-              transformOrigin: ["0%", "100%", 0],
-              minWidth: 260,
-              maxWidth: 320,
-              borderRadius: 20,
-              paddingVertical: 6,
-              backgroundColor: colors.surface,
-              borderWidth: 1,
-              borderColor: colors.border,
-              shadowColor: "#000000",
-              shadowOpacity: 0.18,
-              shadowRadius: 12,
-              shadowOffset: { width: 0, height: 4 },
-              elevation: 8,
-              zIndex: 10,
-            }]}
-          >
-            {actions.map((action) => (
-              <Pressable
-                key={action.value}
-                accessibilityRole="button"
-                accessibilityLabel={action.label}
-                onPress={() => {
-                  setMenuOpen(false);
-                  onAction(action.value);
-                }}
-                android_ripple={{ color: "transparent" }}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 12,
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                }}
-              >
-                {/* Caixa fixa centrada: o glifo da fonte de ícones
-                    tem respiro próprio e desalinhava do texto. */}
-                <View
-                  style={{
-                    height: 24,
-                    width: 24,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {action.icon}
-                </View>
-                <View
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 15,
-                      lineHeight: 20,
-                      fontWeight: "600",
-                      includeFontPadding: false,
-                      textAlignVertical: "center",
-                      color: colors.foreground,
-                    }}
-                  >
-                    {action.label}
-                  </Text>
-                  {action.description ? (
-                    <Text
-                      style={{
-                        fontSize: 12.5,
-                        lineHeight: 16,
-                        includeFontPadding: false,
-                        textAlignVertical: "center",
-                        color: colors.muted,
-                      }}
-                    >
-                      {action.description}
-                    </Text>
-                  ) : null}
-                </View>
-              </Pressable>
-            ))}
-          </Animated.View>
-        </>
-      ) : null}
-
       <View
         style={{
           flexDirection: "row",
@@ -377,16 +233,41 @@ export function ChatComposer({
               minHeight: PILL_HEIGHT,
             }}
           >
-            {iconButton(
-              "Ações do app",
-              () => setMenuOpen((open) => !open),
-              <MaterialSymbol
-                name="add"
-                size={26}
-                color={menuOpen ? colors.primary : colors.foreground}
-              />,
-              48,
-            )}
+            {/* Ações do app: dropdown do beUI, igual aos outros
+                menus; só ele anima, o input continua seco. */}
+            <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+              <MenuTrigger
+                accessibilityLabel="Ações do app"
+                accessibilityState={{ disabled }}
+                disabled={disabled}
+                android_ripple={{ color: "transparent" }}
+                style={{
+                  height: PILL_HEIGHT,
+                  width: 48,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <MaterialSymbol
+                  name="add"
+                  size={26}
+                  color={menuOpen ? colors.primary : colors.foreground}
+                />
+              </MenuTrigger>
+              <MenuContent align="start" side="top" width={300}>
+                {actions.map((action) => (
+                  <MenuItem
+                    key={action.value}
+                    accessibilityLabel={action.label}
+                    icon={action.icon}
+                    description={action.description}
+                    onSelect={() => onAction(action.value)}
+                  >
+                    {action.label}
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
             <Animated.View style={[{ flex: 1, minWidth: 0 }, fieldStyle]}>
               <TextInput
                 ref={ref}
