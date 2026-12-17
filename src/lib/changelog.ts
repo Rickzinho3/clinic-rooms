@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.14.1",
+    date: "2026-12-17",
+    items: [
+      "Legenda de foto e documento fica embaixo, acima do teclado, como na conversa.",
+      "O campo de mensagem aparece seco acima do teclado, sem subir junto com a animação dele.",
+    ],
+  },
+  {
     version: "1.14.0",
     date: "2026-12-17",
     items: [

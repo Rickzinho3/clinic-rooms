@@ -566,6 +566,19 @@ export default function Chat() {
     }
     setKeyboardPadding(keyboardHeight + KEYBOARD_GAP);
   }, []);
+  // Padding previsto no foco (1.14.1): o keyboardDidShow do
+  // Android so chega DEPOIS da animacao do teclado, entao esperar
+  // por ele faz o composer subir junto/atrasado. No toque, ja
+  // reserva a ultima altura conhecida: o composer pula seco pra
+  // cima do teclado e o teclado desliza por baixo dele. Se a
+  // janela encolher sozinha (Expo Go), o onLayout recalcula e o
+  // total (encolhimento + padding) fica constante, sem subir
+  // duas vezes. O didShow depois so corrige a altura exata.
+  const applyPredictedKeyboardPadding = useCallback(() => {
+    if (keyboardHeightRef.current > 0) return;
+    keyboardHeightRef.current = lastKeyboardHeight;
+    applyKeyboardPadding();
+  }, [applyKeyboardPadding, lastKeyboardHeight]);
   const onConversationLayout = useCallback(
     (height: number) => {
       layoutHeightRef.current = height;
@@ -3080,6 +3093,7 @@ export default function Chat() {
               onValueChange={onDraftChange}
               onSend={() => onSend(draft)}
               onFocus={() => {
+                applyPredictedKeyboardPadding();
                 closeAttachSheet();
                 // Teclado abrindo: quem estava no fim continua vendo
                 // as últimas mensagens acima do input.
@@ -3345,7 +3359,11 @@ export default function Chat() {
             flex: 1,
             backgroundColor: wa.bg,
             paddingTop: insets.top,
-            paddingBottom: insets.bottom + 12,
+            // Modal e janela separada: sem o padding do teclado
+            // aqui, a legenda ficava atras/no topo com o teclado
+            // aberto. Mesmo padding da conversa (ja desconta o
+            // encolhimento da janela no Expo Go).
+            paddingBottom: insets.bottom + 12 + keyboardPadding,
           }}
         >
           <View
@@ -3387,6 +3405,7 @@ export default function Chat() {
           <View
             style={{
               flex: 1,
+              minHeight: 0,
               alignItems: "center",
               justifyContent: "center",
               paddingHorizontal: 20,
@@ -3397,7 +3416,13 @@ export default function Chat() {
                 source={{ uri: pendingPhoto.uri }}
                 accessibilityLabel="Foto escolhida para enviar"
                 resizeMode="contain"
-                style={{ width: "100%", height: "100%" }}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 20,
+                  right: 20,
+                  bottom: 0,
+                }}
               />
             ) : pendingFile ? (
               <View
@@ -3536,6 +3561,7 @@ export default function Chat() {
               <TextInput
                 value={caption}
                 onChangeText={setCaption}
+                onFocus={applyPredictedKeyboardPadding}
                 placeholder="Adicionar legenda"
                 accessibilityLabel="Legenda"
                 placeholderTextColor={colors.muted}
