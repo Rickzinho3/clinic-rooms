@@ -3377,11 +3377,11 @@ export default function Chat() {
             >
               <MaterialSymbol name="close" size={24} color={wa.text} />
             </Pressable>
-            <Text
+            {/* <Text
               style={{ fontSize: 17, fontWeight: "700", color: wa.text }}
             >
               {pendingPhoto ? "Enviar foto" : "Enviar documento"}
-            </Text>
+            </Text> */}
           </View>
 
           <View
