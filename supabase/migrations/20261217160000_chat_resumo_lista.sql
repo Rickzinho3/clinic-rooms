@@ -1,5 +1,5 @@
 -- ============================================================================
--- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0, corrigida na 1.16.1)
+-- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0, corrigida na 1.16.1 e na 1.16.2)
 -- ----------------------------------------------------------------------------
 -- Rodar DEPOIS das migrations anteriores do chat (em especial
 -- 20261214111500 citações/apagar, 20261214123000 fotos, 20261214231500
@@ -21,11 +21,19 @@
 -- paciente: só profissional, sala, modalidade e horário.
 -- ============================================================================
 
--- Schema real conferido nas migrations anteriores: o nome em
--- public.profiles é display_name (fundação 20261213230000) — não
--- existe coluna nome. As colunas lidas abaixo nasceram em migrations
--- próprias; os add column if not exists deixam esta migration
--- autossuficiente se alguma delas não tiver rodado no banco.
+-- Schema real conferido nas migrations anteriores, coluna a coluna:
+-- profiles(id, display_name, role, avatar_path) — fundação
+-- 20261213230000 + foto 20261214110000; NÃO existem nome nem
+-- avatar_url. chat_conversations(id, kind) e
+-- chat_participants(conversation_id, user_id, last_read_at) —
+-- 20261214101500, + cleared_at (20261215003000).
+-- chat_messages(id, conversation_id, sender_id, kind, body, payload,
+-- created_at) — 20261214101500, + deleted_at (20261214111500),
+-- attachment_path (20261214123000) e file_name (arquivos).
+-- Os add column if not exists deixam esta migration autossuficiente
+-- se alguma delas não tiver rodado no banco.
+alter table public.profiles
+  add column if not exists avatar_path text;
 alter table public.chat_messages
   add column if not exists deleted_at timestamptz;
 alter table public.chat_messages
@@ -101,6 +109,7 @@ begin
         'sender_id', m.sender_id,
         'sender_name', p.display_name,
         'sender_role', p.role,
+        'sender_avatar_path', p.avatar_path,
         'kind', m.kind,
         'body', m.body,
         'deleted_at', m.deleted_at,

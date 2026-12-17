@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.16.2",
+    date: "2026-12-17",
+    items: [
+      "Correção da atualização do servidor da lista de conversas: a foto da profissional é lida do caminho certo do perfil (avatar_path), com todas as colunas da consulta conferidas contra o banco real.",
+    ],
+  },
+  {
     version: "1.16.1",
     date: "2026-12-17",
     items: [

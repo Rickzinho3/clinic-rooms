@@ -1049,6 +1049,8 @@ export interface ChatLastMessage {
   sender_id: string;
   senderName: string;
   senderRole: Profile["role"];
+  /** Caminho da foto (profiles.avatar_path); null/ausente = sem foto. */
+  senderAvatarPath?: string | null;
   kind: ChatMessage["kind"];
   body: string | null;
   deleted_at: string | null;
@@ -1158,6 +1160,7 @@ interface SummaryRpcRow {
     sender_id: string;
     sender_name: string | null;
     sender_role: Profile["role"] | null;
+    sender_avatar_path?: string | null;
     kind: ChatMessage["kind"];
     body: string | null;
     deleted_at: string | null;
@@ -1203,6 +1206,7 @@ async function fetchChatConversationListRpc(): Promise<
           sender_id: row.last_message.sender_id,
           senderName: row.last_message.sender_name ?? "Profissional",
           senderRole: row.last_message.sender_role ?? "profissional",
+          senderAvatarPath: row.last_message.sender_avatar_path ?? null,
           kind: row.last_message.kind,
           body: row.last_message.body,
           deleted_at: row.last_message.deleted_at ?? null,
