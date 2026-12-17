@@ -11,6 +11,8 @@ import {
 } from "react";
 import {
   BackHandler,
+  FlatList,
+  type FlatListProps,
   Keyboard,
   type LayoutChangeEvent,
   Platform,
@@ -125,6 +127,13 @@ export type BottomSheetProps = {
    * instead of dipping into the bottom inset and jumping back.
    */
   embeddedMinHeight?: number;
+  /**
+   * Embedded only: mounted and resting at its snap point, but covered
+   * by the keyboard (the chat clip sheet lives behind it, WhatsApp
+   * style). No touch, no screen reader, no back button, no drag —
+   * dismissing the keyboard simply reveals it, with no layout swap.
+   */
+  covered?: boolean;
   /** Called once the sheet has fully closed and unmounted. */
   onClosed?: () => void;
   /**
@@ -152,6 +161,10 @@ type SheetContextValue = {
   expanded: () => boolean;
   scrollGesture: ReturnType<typeof Gesture.Native>;
   bodyPadding: number;
+  /** True while the inner list is a FlatList: it holds its own lock. */
+  scrollIsFlatList: SharedValue<boolean>;
+  /** JS-side expanded check for the FlatList scroll handler. */
+  expandedJS: () => boolean;
 };
 
 const SheetContext = createContext<SheetContextValue | null>(null);
@@ -206,6 +219,7 @@ export function BottomSheet({
   disableAnimation = false,
   embedded = false,
   embeddedMinHeight = 0,
+  covered = false,
   onClosed,
   onDismissStart,
   style,
@@ -256,6 +270,7 @@ export function BottomSheet({
   const closed = useSharedValue(0);
   const scrollOffset = useSharedValue(0);
   const hasScroll = useSharedValue(false);
+  const scrollIsFlatList = useSharedValue(false);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const current = useRef(-1);
 
@@ -360,11 +375,29 @@ export function BottomSheet({
     openReadyRef.current = open && ready;
     windowHeightRef.current = window.height;
     if (!ready || !open || current.current < 0) return;
-    if (!wasOpenReady || !windowResized) return;
+    // Re-anchor when already open and the snap heights themselves
+    // moved (window resize, or the keyboard height behind the
+    // embedded clip sheet changing): y is measured from the tallest
+    // point, so without this the visible top stays at the old height
+    // while the reserved space changes under the composer.
+    if (!wasOpenReady) return;
+    void windowResized;
     const target = height - (snapHeights[current.current] ?? height);
     resting.value = target;
     y.value = target;
   }, [height, open, ready, snapSignature, window.height]);
+
+  // Covered by the keyboard: rest exactly at the current snap point,
+  // even if a drag-dismiss was mid-flight when the keyboard took over
+  // (closing the clip sheet by dragging it down brings the keyboard
+  // back over it instead of letting it slide away).
+  useLayoutEffect(() => {
+    if (!covered || !ready || current.current < 0) return;
+    const target = height - (snapHeights[current.current] ?? height);
+    resting.value = target;
+    y.value = target;
+    shown.value = 1;
+  }, [covered, height, ready, snapSignature]);
 
   const snapTo = useCallback(
     (index: number) => {
@@ -436,13 +469,13 @@ export function BottomSheet({
 
   // Embedded has no overlay to catch the back button.
   useEffect(() => {
-    if (!embedded || !open || !dismissible) return;
+    if (!embedded || !open || covered || !dismissible) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       close();
       return true;
     });
     return () => sub.remove();
-  }, [close, dismissible, embedded, open]);
+  }, [close, covered, dismissible, embedded, open]);
 
   const scrollGesture = useMemo(() => Gesture.Native(), []);
 
@@ -462,7 +495,7 @@ export function BottomSheet({
     );
   }, [offsets, resting]);
   const pan = Gesture.Pan()
-    .enabled(open)
+    .enabled(open && !covered)
     .activeOffsetY([-8, 8])
     .failOffsetX([-16, 16])
     .simultaneousWithExternalGesture(scrollGesture)
@@ -488,7 +521,10 @@ export function BottomSheet({
         moving.value = true;
         anchor.value = event.translationY;
       }
-      if (locked.value) scrollTo(scrollRef, 0, lockAt.value, false);
+      // A FlatList holds its own lock in its scroll handler (it has
+      // no scrollTo); only a ScrollView is held from here.
+      if (locked.value && !scrollIsFlatList.value)
+        scrollTo(scrollRef, 0, lockAt.value, false);
       const next = start.value + event.translationY - anchor.value;
       const floor = dismissible ? closed.value : (list[0] ?? 0);
       y.value =
@@ -571,6 +607,12 @@ export function BottomSheet({
   }));
 
   const bodyPadding = shownFooter ? footerHeight : bottomInset;
+  const expandedJS = useCallback(() => {
+    const list = offsets.value;
+    return (
+      list.length > 0 && resting.value <= (list[list.length - 1] ?? 0) + 0.5
+    );
+  }, [offsets, resting]);
   const context = useMemo<SheetContextValue>(
     () => ({
       close,
@@ -584,6 +626,8 @@ export function BottomSheet({
       expanded,
       scrollGesture,
       bodyPadding,
+      scrollIsFlatList,
+      expandedJS,
     }),
     [
       bodyPadding,
@@ -593,10 +637,12 @@ export function BottomSheet({
       locked,
       lockAt,
       scrollGesture,
+      scrollIsFlatList,
       scrollOffset,
       scrollRef,
       snapTo,
       text.close,
+      expandedJS,
     ],
   );
 
@@ -608,9 +654,11 @@ export function BottomSheet({
     return (
       <Animated.View
         style={[styles.embedded, embeddedStyle]}
-        pointerEvents={closing ? "none" : "auto"}
-        accessibilityElementsHidden={closing}
-        importantForAccessibility={closing ? "no-hide-descendants" : "auto"}
+        pointerEvents={closing || covered ? "none" : "auto"}
+        accessibilityElementsHidden={closing || covered}
+        importantForAccessibility={
+          closing || covered ? "no-hide-descendants" : "auto"
+        }
       >
         <GestureDetector gesture={pan}>
         <Animated.View
@@ -830,6 +878,73 @@ export function BottomSheetScrollView({
       >
         {children}
       </Animated.ScrollView>
+    </GestureDetector>
+  );
+}
+
+export type BottomSheetFlatListProps<ItemT> = FlatListProps<ItemT>;
+
+/**
+ * Virtualized sibling of BottomSheetScrollView, same drag contract:
+ * it scrolls once the sheet is at its tallest point, and a pull down
+ * from the top moves the sheet. For long grids (the clip gallery)
+ * where mounting every cell makes scrolling heavier the further you
+ * go. Pagination is the list's own onEndReached.
+ */
+export function BottomSheetFlatList<ItemT>(
+  props: BottomSheetFlatListProps<ItemT>,
+) {
+  const {
+    scrollOffset,
+    hasScroll,
+    locked,
+    lockAt,
+    expandedJS,
+    scrollGesture,
+    scrollIsFlatList,
+  } = useSheetContext("BottomSheetFlatList");
+  const listRef = useRef<FlatList<ItemT>>(null);
+
+  useEffect(() => {
+    hasScroll.value = true;
+    scrollIsFlatList.value = true;
+    return () => {
+      hasScroll.value = false;
+      scrollIsFlatList.value = false;
+    };
+  }, [hasScroll, scrollIsFlatList]);
+
+  return (
+    <GestureDetector gesture={scrollGesture}>
+      <FlatList
+        ref={listRef}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        {...props}
+        onScrollBeginDrag={(event) => {
+          locked.value = !expandedJS();
+          lockAt.value = event.nativeEvent.contentOffset.y;
+          props.onScrollBeginDrag?.(event);
+        }}
+        onScroll={(event) => {
+          const offset = event.nativeEvent.contentOffset.y;
+          if (locked.value) {
+            // Below the tallest point the sheet owns the drag: hold
+            // the list where it was, through momentum too.
+            if (Math.abs(offset - lockAt.value) > 0.5) {
+              listRef.current?.scrollToOffset({
+                offset: lockAt.value,
+                animated: false,
+              });
+            }
+            scrollOffset.value = lockAt.value;
+          } else {
+            scrollOffset.value = offset;
+          }
+          props.onScroll?.(event);
+        }}
+      />
     </GestureDetector>
   );
 }

@@ -16,6 +16,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.18.0",
+    date: "2026-12-17",
+    items: [
+      "Folha do clip igual ao WhatsApp: ela já fica montada atrás do teclado, no tamanho exato dele. Tocar no clip só baixa o teclado e revela as fotos, sem flash e sem o campo descer; tocar no campo ou no clip de novo traz o teclado cobrindo a folha, com o campo parado.",
+      "Galeria do clip leve ao rolar: só as fotos perto da tela ficam montadas e as miniaturas usam cache, então carregar muitas páginas não trava mais.",
+    ],
+  },
+  {
     version: "1.17.1",
     date: "2026-12-17",
     items: [
