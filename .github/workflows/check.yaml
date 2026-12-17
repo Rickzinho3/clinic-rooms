@@ -21,4 +21,4 @@ jobs:
         run: npm ci
   
       - name: Verificar código
-        run: npm run check
+        run: npm run typecheck
