@@ -38,4 +38,4 @@ export const APP_NAME = "Superar";
 
 export const APP_TAGLINE = "Espaço terapêutico";
 
-export const APP_VERSION = "1.13.6";
+export const APP_VERSION = "1.14.0";

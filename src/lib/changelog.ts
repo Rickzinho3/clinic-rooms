@@ -16,6 +16,22 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.14.0",
+    date: "2026-12-17",
+    items: [
+      "Campo de mensagem próprio do Superar, sem as animações do componente anterior: aparece seco acima do teclado, igual ao WhatsApp, e só cresce de forma gradual quando a mensagem quebra em várias linhas.",
+      "Ao citar uma mensagem, o balão da citação aparece dentro do próprio campo, com nome, texto e botão para cancelar.",
+      "Foto e documento não ficam mais presos no campo: ao selecionar, abre uma tela própria de envio, com campo de legenda embaixo.",
+    ],
+  },
+  {
+    version: "1.13.6",
+    date: "2026-12-17",
+    items: [
+      "Folha de anexos do clip: corrigido o recálculo da altura ao abri-la com o teclado ativo, para ela ficar no lugar do teclado sem preencher a tela.",
+    ],
+  },
+  {
     version: "1.13.5",
     date: "2026-12-17",
     items: [

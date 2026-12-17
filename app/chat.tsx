@@ -29,6 +29,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   Text,
+  TextInput,
   type TextInputInstance,
   useWindowDimensions,
   View,
@@ -62,6 +63,7 @@ import {
   BottomSheetScrollView,
 } from "../src/components/bottom-sheet";
 import { Button } from "../src/components/button";
+import { ChatComposer } from "../src/components/chat-composer";
 import { EmptyState } from "../src/components/EmptyState";
 import { GradientName } from "../src/components/GradientName";
 import { Loader } from "../src/components/loader";
@@ -71,7 +73,6 @@ import {
 } from "../src/components/MaterialSymbol";
 import { Menu, MenuContent, MenuItem } from "../src/components/menu";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
-import { PromptInput } from "../src/components/prompt-input";
 import { toast } from "../src/components/toast";
 import { useReducedMotionPreference } from "../src/hooks/use-reduced-motion";
 import { useAuth } from "../src/lib/auth";
@@ -443,6 +444,9 @@ export default function Chat() {
     null,
   );
   const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
+  // Legenda da tela própria de foto/documento (1.14.0): anexo não
+  // aparece mais no input; selecionar abre a tela com campo embaixo.
+  const [caption, setCaption] = useState("");
   // Folha de anexos do clip (1.13.0): abre abaixo do input,
   // empurrando ele pra cima, com Documento e as fotos do aparelho.
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
@@ -1738,12 +1742,15 @@ export default function Chat() {
    * Antes a bolha só aparecia depois do insert + uma consulta extra
    * de avatares — era esse o delay, não o Expo Go.
    */
-  function onSend(text: string) {
+  function onSend(
+    text: string,
+    photo: PendingPhoto | null = pendingPhoto,
+    file: PendingFile | null = pendingFile,
+    clearDraft = true,
+  ) {
     if (!conversationId || !myId) return;
-    if (!text.trim() && !pendingPhoto && !pendingFile) return;
+    if (!text.trim() && !photo && !file) return;
     const quoting = replyingTo;
-    const photo = pendingPhoto;
-    const file = pendingFile;
     clientSeq.current += 1;
     const clientId = `local-${clientSeq.current}`;
     const optimistic: ChatMessageDetailed = {
@@ -1787,7 +1794,8 @@ export default function Chat() {
     markAnimated(clientId);
     nearBottom.current = true;
     updateMessages((current) => sortMessages([...current, optimistic]));
-    setDraft("");
+    if (clearDraft) setDraft("");
+    setCaption("");
     setPendingPhoto(null);
     setPendingFile(null);
     setReplyingTo(null);
@@ -2049,8 +2057,9 @@ export default function Chat() {
         height: photo.height,
       });
       closeAttachSheet();
-      // Legenda/citação continuam no input, como no fluxo atual.
-      setTimeout(() => promptInputRef.current?.focus(), 80);
+      // Abre a tela própria da foto, com legenda embaixo; a
+      // citação em andamento é preservada nela.
+      setCaption("");
     } catch {
       toast("Não foi possível ler a foto", {
         description: "Tente outra foto da galeria.",
@@ -2110,6 +2119,7 @@ export default function Chat() {
       });
       return;
     }
+    setCaption("");
     setPendingFile(null);
     setPendingPhoto({
       uri: asset.uri,
@@ -2163,6 +2173,7 @@ export default function Chat() {
       });
       return;
     }
+    setCaption("");
     setPendingPhoto(null);
     setPendingFile({
       uri: asset.uri,
@@ -3063,93 +3074,11 @@ export default function Chat() {
               backgroundColor: wa.bg,
             }}
           >
-            {replyingTo ? (
-              <View
-                className="mb-2 flex-row items-center gap-2 rounded-2xl py-2 pl-3 pr-1.5"
-                style={{
-                  borderLeftWidth: 4,
-                  borderLeftColor: wa.green,
-                  backgroundColor: wa.other,
-                }}
-              >
-                <MaterialSymbol name="reply" size={18} color={wa.green} />
-                <View className="min-w-0 flex-1">
-                  {replyingTo.sender_id !== myId &&
-                  replyingTo.senderRole === "desenvolvedor" ? (
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: "700",
-                          color: wa.muted,
-                        }}
-                      >
-                        Respondendo a
-                      </Text>
-                      <GradientName
-                        name={firstName(replyingTo.senderName)}
-                        className="text-[11px] font-bold"
-                      />
-                    </View>
-                  ) : (
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        fontSize: 11,
-                        fontWeight: "700",
-                        color:
-                          replyingTo.sender_id === myId
-                            ? wa.green
-                            : nameColor(replyingTo.sender_id, scheme),
-                      }}
-                    >
-                      Respondendo a{" "}
-                      {replyingTo.sender_id === myId
-                        ? "você"
-                        : firstName(replyingTo.senderName)}
-                    </Text>
-                  )}
-                  <Text
-                    numberOfLines={1}
-                    style={{ fontSize: 13, color: wa.muted }}
-                  >
-                    {replyingTo.body ??
-                      (() => {
-                        const card = bookingCardFromMessage(replyingTo);
-                        return card
-                          ? bookingCardText(card)
-                          : replyingTo.file_name
-                            ? replyingTo.file_name
-                            : replyingTo.attachment_path
-                              ? "Foto"
-                              : "";
-                      })()}
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancelar citação"
-                  onPress={() => setReplyingTo(null)}
-                  className="h-9 w-9 items-center justify-center rounded-full active:opacity-70"
-                >
-                  <MaterialSymbol name="close" size={18} color={wa.muted} />
-                </Pressable>
-              </View>
-            ) : null}
-            <PromptInput
-              // disableAnimation
+            <ChatComposer
               ref={promptInputRef}
               value={draft}
               onValueChange={onDraftChange}
-              onSubmit={(text) => onSend(text)}
-              placeholder='Mensagem'
-              accessibilityLabel="Mensagem do chat"
+              onSend={() => onSend(draft)}
               onFocus={() => {
                 closeAttachSheet();
                 // Teclado abrindo: quem estava no fim continua vendo
@@ -3162,57 +3091,35 @@ export default function Chat() {
                 }
               }}
               disabled={loadingChat || Boolean(error) || !conversationId}
-              maxLength={5000}
-              multiline
-              variant="whatsapp"
-              trailingActions={
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Anexar documento ou foto"
-                    disabled={loadingChat || Boolean(error) || !conversationId}
-                    onPress={() =>
-                      attachSheetOpen
-                        ? closeAttachSheet()
-                        : openAttachSheet()
+              quote={
+                replyingTo
+                  ? {
+                      name:
+                        replyingTo.sender_id === myId
+                          ? "Você"
+                          : firstName(replyingTo.senderName),
+                      text:
+                        replyingTo.body ??
+                        (() => {
+                          const card = bookingCardFromMessage(replyingTo);
+                          return card
+                            ? bookingCardText(card)
+                            : replyingTo.file_name
+                              ? replyingTo.file_name
+                              : replyingTo.attachment_path
+                                ? "Foto"
+                                : "";
+                        })(),
+                      nameColor:
+                        replyingTo.sender_id === myId
+                          ? wa.greenText
+                          : nameColor(replyingTo.sender_id, scheme),
+                      backgroundColor:
+                        scheme === "dark" ? "#182229" : "#F0F2F5",
+                      barColor: wa.green,
+                      onCancel: () => setReplyingTo(null),
                     }
-                    android_ripple={{ color: "transparent" }}
-                    style={{
-                      height: 56,
-                      width: 40,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <MaterialSymbol
-                      name="attach_file"
-                      size={24}
-                      color={attachSheetOpen ? colors.primary : wa.muted}
-                    />
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Tirar foto"
-                    disabled={loadingChat || Boolean(error) || !conversationId}
-                    onPress={() => {
-                      closeAttachSheet();
-                      void pickPhoto("camera");
-                    }}
-                    android_ripple={{ color: "transparent" }}
-                    style={{
-                      height: 56,
-                      width: 40,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <MaterialSymbol
-                      name="photo_camera"
-                      size={24}
-                      color={wa.muted}
-                    />
-                  </Pressable>
-                </>
+                  : null
               }
               actions={[
                 {
@@ -3229,40 +3136,13 @@ export default function Chat() {
                 },
               ]}
               onAction={onPromptAction}
-              attachments={
-                pendingPhoto
-                  ? [
-                      {
-                        id: "foto",
-                        label: "Foto pronta para enviar",
-                        icon: (
-                          <Image
-                            source={{ uri: pendingPhoto.uri }}
-                            accessibilityLabel="Foto escolhida para enviar"
-                            style={{ width: 28, height: 28, borderRadius: 8 }}
-                          />
-                        ),
-                      },
-                    ]
-                  : pendingFile
-                    ? [
-                        {
-                          id: "arquivo",
-                          label: pendingFile.name,
-                          icon: (
-                            <MaterialSymbol
-                              name="attach_file"
-                              size={20}
-                              color={colors.primary}
-                            />
-                          ),
-                        },
-                      ]
-                    : []
+              clipActive={attachSheetOpen}
+              onClipPress={() =>
+                attachSheetOpen ? closeAttachSheet() : openAttachSheet()
               }
-              onRemoveAttachment={() => {
-                setPendingPhoto(null);
-                setPendingFile(null);
+              onCameraPress={() => {
+                closeAttachSheet();
+                void pickPhoto("camera");
               }}
             />
           </View>
@@ -3448,6 +3328,260 @@ export default function Chat() {
         </View>
         </Animated.View>
       ) : null}
+      {/* Tela própria de foto/documento (1.14.0): selecionar não
+          vira attachment no input. Abre esta tela, com a legenda
+          embaixo e a citação em andamento preservada. */}
+      <Modal
+        visible={Boolean(pendingPhoto || pendingFile)}
+        animationType="none"
+        onRequestClose={() => {
+          setPendingPhoto(null);
+          setPendingFile(null);
+          setCaption("");
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: wa.bg,
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom + 12,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar envio"
+              onPress={() => {
+                setPendingPhoto(null);
+                setPendingFile(null);
+                setCaption("");
+              }}
+              android_ripple={{ color: "transparent" }}
+              style={{
+                height: 44,
+                width: 44,
+                borderRadius: 22,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: wa.header,
+              }}
+            >
+              <MaterialSymbol name="close" size={24} color={wa.text} />
+            </Pressable>
+            <Text
+              style={{ fontSize: 17, fontWeight: "700", color: wa.text }}
+            >
+              {pendingPhoto ? "Enviar foto" : "Enviar documento"}
+            </Text>
+          </View>
+
+          <View
+            style={{
+              flex: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 20,
+            }}
+          >
+            {pendingPhoto ? (
+              <Image
+                source={{ uri: pendingPhoto.uri }}
+                accessibilityLabel="Foto escolhida para enviar"
+                resizeMode="contain"
+                style={{ width: "100%", height: "100%" }}
+              />
+            ) : pendingFile ? (
+              <View
+                style={{
+                  width: "100%",
+                  maxWidth: 420,
+                  borderRadius: 24,
+                  padding: 24,
+                  alignItems: "center",
+                  gap: 10,
+                  backgroundColor: wa.header,
+                }}
+              >
+                <View
+                  style={{
+                    height: 72,
+                    width: 72,
+                    borderRadius: 36,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.primarySoft,
+                  }}
+                >
+                  <MaterialSymbol
+                    name="description"
+                    size={36}
+                    color={colors.primary}
+                  />
+                </View>
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    textAlign: "center",
+                    fontSize: 16,
+                    fontWeight: "700",
+                    color: wa.text,
+                  }}
+                >
+                  {pendingFile.name}
+                </Text>
+                <Text style={{ fontSize: 13, color: wa.muted }}>
+                  {pendingFile.size > 0
+                    ? `${(pendingFile.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
+                    : "Documento"}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {replyingTo ? (
+            <View
+              style={{
+                flexDirection: "row",
+                marginHorizontal: 16,
+                marginBottom: 8,
+                borderRadius: 16,
+                overflow: "hidden",
+                backgroundColor: scheme === "dark" ? "#182229" : "#F0F2F5",
+              }}
+            >
+              <View
+                style={{
+                  width: 4,
+                  alignSelf: "stretch",
+                  backgroundColor: wa.green,
+                }}
+              />
+              <View
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  paddingLeft: 10,
+                  paddingVertical: 7,
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 13.5,
+                    fontWeight: "700",
+                    color:
+                      replyingTo.sender_id === myId
+                        ? wa.greenText
+                        : nameColor(replyingTo.sender_id, scheme),
+                  }}
+                >
+                  {replyingTo.sender_id === myId
+                    ? "Você"
+                    : firstName(replyingTo.senderName)}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 13.5, color: wa.muted }}
+                >
+                  {replyingTo.body ??
+                    replyingTo.file_name ??
+                    (replyingTo.attachment_path ? "Foto" : "")}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar citação"
+                onPress={() => setReplyingTo(null)}
+                android_ripple={{ color: "transparent" }}
+                style={{
+                  height: 36,
+                  width: 36,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <MaterialSymbol name="close" size={18} color={wa.muted} />
+              </Pressable>
+            </View>
+          ) : null}
+
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "flex-end",
+              gap: 8,
+              paddingHorizontal: 16,
+            }}
+          >
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 56,
+                borderRadius: 28,
+                paddingHorizontal: 18,
+                justifyContent: "center",
+                backgroundColor: colors.surface,
+              }}
+            >
+              <TextInput
+                value={caption}
+                onChangeText={setCaption}
+                placeholder="Adicionar legenda"
+                accessibilityLabel="Legenda"
+                placeholderTextColor={colors.muted}
+                cursorColor={colors.foreground}
+                selectionColor={colors.foreground}
+                maxLength={5000}
+                multiline
+                style={{
+                  fontSize: 16,
+                  lineHeight: 20,
+                  maxHeight: 120,
+                  paddingTop: 18,
+                  paddingBottom: 18,
+                  color: colors.foreground,
+                  textAlignVertical: "top",
+                  includeFontPadding: false,
+                }}
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                pendingPhoto ? "Enviar foto" : "Enviar documento"
+              }
+              onPress={() =>
+                onSend(caption, pendingPhoto, pendingFile, false)
+              }
+              android_ripple={{ color: "transparent" }}
+              style={{
+                height: 56,
+                width: 56,
+                borderRadius: 28,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: colors.primary,
+              }}
+            >
+              <MaterialSymbol
+                name="send"
+                size={28}
+                color={colors.onPrimary}
+              />
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={Boolean(pendingBooking)}
         transparent
