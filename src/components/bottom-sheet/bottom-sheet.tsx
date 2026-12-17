@@ -31,6 +31,7 @@ import Animated, {
   ReduceMotion,
   type SharedValue,
   scrollTo,
+  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -134,6 +135,28 @@ export type BottomSheetProps = {
    * dismissing the keyboard simply reveals it, with no layout swap.
    */
   covered?: boolean;
+  /**
+   * Embedded only: after closing, stay mounted (hidden below the
+   * screen, no touch, no screen reader) instead of unmounting, so
+   * expensive content (the clip gallery) is reused on the next open
+   * instead of being rebuilt in the same frame the composer lands.
+   */
+  keepMounted?: boolean;
+  /**
+   * Embedded only: receives the visible height capped at the
+   * smallest snap point, frame by frame, so whatever sits above
+   * the sheet can follow it by transform instead of the sheet
+   * animating layout height (which relayouts the whole screen
+   * behind it on every frame).
+   */
+  visibleHeight?: SharedValue<number>;
+  /**
+   * Embedded only: extra downward offset while covered by the
+   * keyboard, so the sheet's top edge rides exactly on the
+   * keyboard's top edge as it rises/falls (native keyboard
+   * progress) and is never visible ahead of it or left behind.
+   */
+  coveredOffset?: SharedValue<number>;
   /** Called once the sheet has fully closed and unmounted. */
   onClosed?: () => void;
   /**
@@ -220,6 +243,9 @@ export function BottomSheet({
   embedded = false,
   embeddedMinHeight = 0,
   covered = false,
+  keepMounted = false,
+  visibleHeight,
+  coveredOffset,
   onClosed,
   onDismissStart,
   style,
@@ -242,6 +268,9 @@ export function BottomSheet({
   // Stay mounted through the close.
   const [present, setPresent] = useState(open);
   if (open && !present) setPresent(true);
+  // keepMounted: fully closed but still mounted, hidden below.
+  const [exited, setExited] = useState(false);
+  if (open && exited) setExited(false);
   const closing = present && !open;
 
   // Keep the last open content through the exit: parents often clear
@@ -294,7 +323,8 @@ export function BottomSheet({
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
   const hide = useCallback(() => {
-    setPresent(false);
+    if (keepMounted && embedded) setExited(true);
+    else setPresent(false);
     onClosedRef.current?.();
     setSheetHeight(0);
     setFooterHeight(0);
@@ -303,7 +333,7 @@ export function BottomSheet({
     resting.value = OFFSCREEN;
     shown.value = 0;
     scrollOffset.value = 0;
-  }, [scrollOffset, shown, y]);
+  }, [embedded, keepMounted, scrollOffset, shown, y]);
 
   const close = useCallback(() => {
     if (open) onClose();
@@ -581,7 +611,12 @@ export function BottomSheet({
   });
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: shown.value,
-    transform: [{ translateY: y.value - raise.value }],
+    transform: [
+      {
+        translateY:
+          y.value - raise.value + (embedded ? (coveredOffset?.value ?? 0) : 0),
+      },
+    ],
   }));
   // Embedded: the in-flow space is the visible part of the sheet capped
   // at the smallest snap point, so opening pushes the content above it
@@ -589,15 +624,26 @@ export function BottomSheet({
   // Past that point the sheet expands over the content above instead of
   // pushing it further: the composer stays put, sheet passing over it.
   const embeddedReserved = snapHeights[0] ?? height;
+  // The in-flow space is FIXED at the smallest snap point while the
+  // sheet is present (1.19.0): animating this height relayouted the
+  // conversation behind it on every frame of open/close. What moves
+  // is transform only — the sheet itself, and whatever sits above it
+  // following `visibleHeight`. The space appears/disappears in one
+  // frame, compensated by that same transform, so nothing jumps.
   const embeddedStyle = useAnimatedStyle(() => ({
-    height: Math.max(
-      embeddedMinHeight,
-      y.value >= OFFSCREEN
-        ? 0
-        : Math.min(embeddedReserved, Math.max(0, height - y.value)),
-    ),
+    height: exited ? 0 : Math.max(embeddedMinHeight, embeddedReserved),
     opacity: shown.value,
   }));
+  useAnimatedReaction(
+    () =>
+      embedded && !exited && y.value < OFFSCREEN
+        ? Math.min(embeddedReserved, Math.max(0, height - y.value))
+        : 0,
+    (visible) => {
+      if (visibleHeight) visibleHeight.value = visible;
+    },
+    [embedded, embeddedReserved, exited, height],
+  );
   // The footer stays on the visible bottom edge, and takes whatever lift the
   // sheet couldn't, overlapping the content above it to stay over the keyboard.
   const footerStyle = useAnimatedStyle(() => ({
@@ -654,10 +700,10 @@ export function BottomSheet({
     return (
       <Animated.View
         style={[styles.embedded, embeddedStyle]}
-        pointerEvents={closing || covered ? "none" : "auto"}
-        accessibilityElementsHidden={closing || covered}
+        pointerEvents={closing || covered || exited ? "none" : "auto"}
+        accessibilityElementsHidden={closing || covered || exited}
         importantForAccessibility={
-          closing || covered ? "no-hide-descendants" : "auto"
+          closing || covered || exited ? "no-hide-descendants" : "auto"
         }
       >
         <GestureDetector gesture={pan}>

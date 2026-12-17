@@ -15,6 +15,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -86,6 +87,9 @@ function RootContent() {
       style={{ flex: 1, backgroundColor: colors.background }}
     >
       <SafeAreaProvider>
+        {/* Progresso nativo do teclado (1.19.0): a folha do clip do
+            chat acompanha a animação do sistema quadro a quadro. */}
+        <KeyboardProvider>
         <AuthProvider>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           {ready ? (
@@ -117,6 +121,7 @@ function RootContent() {
           {ready ? <PushNotifications /> : null}
           <ToastsComSafeArea />
         </AuthProvider>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

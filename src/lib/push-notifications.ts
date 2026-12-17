@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { AppState, Platform } from "react-native";
 
+import { APP_VERSION } from "./config";
 import { supabase } from "./supabase";
 
 /**
@@ -22,6 +23,7 @@ export interface NotificationPreferences {
   bookings: boolean;
   chat: boolean;
   reminders: boolean;
+  updates: boolean;
   reminder_minutes: number;
 }
 
@@ -31,6 +33,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   bookings: true,
   chat: true,
   reminders: true,
+  updates: true,
   reminder_minutes: 30,
 };
 
@@ -173,15 +176,24 @@ export async function registerPushToken(userId: string): Promise<void> {
 
     await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
 
-    await supabase.from("push_tokens").upsert(
-      {
-        user_id: userId,
-        token,
-        platform: Platform.OS,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "token" },
-    );
+    // app_version: o servidor só avisa de atualização quem ainda
+    // está numa versão anterior à release (1.19.0). Antes da
+    // migration rodar a coluna não existe: tenta com ela e, se o
+    // banco recusar, grava sem — token nunca deixa de registrar.
+    const tokenRow = {
+      user_id: userId,
+      token,
+      platform: Platform.OS,
+      updated_at: new Date().toISOString(),
+    };
+    const { error: tokenError } = await supabase
+      .from("push_tokens")
+      .upsert({ ...tokenRow, app_version: APP_VERSION }, { onConflict: "token" });
+    if (tokenError) {
+      await supabase
+        .from("push_tokens")
+        .upsert(tokenRow, { onConflict: "token" });
+    }
 
     // Garante a linha de preferências com os padrões (não sobrescreve).
     await supabase
@@ -216,10 +228,26 @@ export async function loadNotificationPreferences(
   if (!supabase) return DEFAULT_NOTIFICATION_PREFERENCES;
   const { data, error } = await supabase
     .from("notification_preferences")
-    .select("enabled, exchanges, bookings, chat, reminders, reminder_minutes")
+    .select(
+      "enabled, exchanges, bookings, chat, reminders, updates, reminder_minutes",
+    )
     .eq("user_id", userId)
     .maybeSingle();
-  if (error || !data) return DEFAULT_NOTIFICATION_PREFERENCES;
+  if (error) {
+    // Migration da preferência de atualizações ainda não rodou:
+    // lê as colunas antigas em vez de voltar tudo ao padrão.
+    const { data: legacy } = await supabase
+      .from("notification_preferences")
+      .select("enabled, exchanges, bookings, chat, reminders, reminder_minutes")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!legacy) return DEFAULT_NOTIFICATION_PREFERENCES;
+    return {
+      ...DEFAULT_NOTIFICATION_PREFERENCES,
+      ...(legacy as NotificationPreferences),
+    };
+  }
+  if (!data) return DEFAULT_NOTIFICATION_PREFERENCES;
   return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(data as NotificationPreferences) };
 }
 
@@ -232,5 +260,14 @@ export async function saveNotificationPreferences(
     { user_id: userId, ...prefs, updated_at: new Date().toISOString() },
     { onConflict: "user_id" },
   );
-  return error ? error.message : null;
+  if (!error) return null;
+  // Sem a coluna updates (migration pendente), salva o resto.
+  const { updates: _updates, ...legacyPrefs } = prefs;
+  const { error: legacyError } = await supabase
+    .from("notification_preferences")
+    .upsert(
+      { user_id: userId, ...legacyPrefs, updated_at: new Date().toISOString() },
+      { onConflict: "user_id" },
+    );
+  return legacyError ? legacyError.message : null;
 }

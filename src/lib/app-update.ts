@@ -125,10 +125,10 @@ export async function fetchLatestAppUpdate(): Promise<AppUpdateInfo> {
  */
 /**
  * Notificação local de nova versão (1.17.0), uma vez por versão.
- * Honestidade: é local, não push do servidor — ela nasce quando o
- * app abre ou volta ao primeiro plano e a checagem encontra a
- * release nova. Com o app fechado por dias, nada chega até abrir;
- * ao abrir, o modal de atualização já mostra a novidade. Só avisa
+ * Desde a 1.19.0 o servidor também avisa por push com o app
+ * fechado (preferência "Atualizações do app"); esta local é a
+ * rede de segurança de quem volta ao app sem o push ter chegado,
+ * e não duplica se o aviso do servidor já está na bandeja. Só avisa
  * com a permissão de notificação já concedida (não pede permissão
  * só por causa da atualização) e tocar abre Configurações →
  * Atualizações.
@@ -142,6 +142,21 @@ export async function notifyAppUpdateOnce(
       () => null,
     );
     if (notified === update.version) return;
+    // Push do servidor (1.19.0) já avisou desta versão e está na
+    // bandeja: não duplica com a notificação local ao voltar.
+    const presented = await Notifications.getPresentedNotificationsAsync()
+      .catch(() => []);
+    const serverAlreadyNotified = presented.some(
+      (notification) =>
+        notification.request.content.data?.type === "app_update" &&
+        notification.request.content.data?.version === update.version,
+    );
+    if (serverAlreadyNotified) {
+      await AsyncStorage.setItem(NOTIFIED_KEY, update.version).catch(
+        () => undefined,
+      );
+      return;
+    }
     const permission = await Notifications.getPermissionsAsync();
     if (permission.status !== "granted") return;
     await Notifications.scheduleNotificationAsync({

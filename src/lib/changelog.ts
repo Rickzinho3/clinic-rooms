@@ -16,6 +16,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.19.0",
+    date: "2026-12-17",
+    items: [
+      "Folha do clip colada no teclado: ao abrir o teclado ela sobe junto, atrás dele, sem aparecer antes; ao fechar, desce junto, sem ficar por último. O campo acompanha o teclado igual ao WhatsApp.",
+      "Fechar a folha de fotos não pesa mais no chat: a conversa se move por deslocamento, sem redesenhar a lista a cada instante, e a galeria fica pronta pra reabrir.",
+      "Aviso de nova versão mesmo com o app fechado: quando sair uma atualização do Superar, chega notificação (dá pra desligar em Configurações → Notificações → Atualizações do app).",
+    ],
+  },
+  {
     version: "1.18.0",
     date: "2026-12-17",
     items: [

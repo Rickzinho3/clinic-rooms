@@ -133,6 +133,13 @@ export default function Notificacoes() {
           typesDisabled,
         )}
         {row(
+          "Atualizações do app",
+          "Aviso quando sair uma versão nova do Superar",
+          prefs.updates,
+          (updates) => void update({ ...prefs, updates }),
+          typesDisabled,
+        )}
+        {row(
           "Lembrete de sessão",
           "Antes do horário da sua reserva",
           prefs.reminders,

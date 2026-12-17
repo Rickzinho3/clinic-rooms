@@ -66,6 +66,11 @@ import {
   BottomSheetScrollView,
 } from "../src/components/bottom-sheet";
 import { Button } from "../src/components/button";
+import {
+  ChatBottomPanel,
+  type ChatBottomPanelHandle,
+  type ChatBottomPanelMode,
+} from "../src/components/chat-bottom-panel";
 import { ChatComposer } from "../src/components/chat-composer";
 import { EmptyState } from "../src/components/EmptyState";
 import { GradientName } from "../src/components/GradientName";
@@ -510,59 +515,36 @@ export default function Chat() {
   // Legenda da tela própria de foto/documento (1.14.0): anexo não
   // aparece mais no input; selecionar abre a tela com campo embaixo.
   const [caption, setCaption] = useState("");
-  // Folha de anexos do clip + teclado (1.18.0, modelo WhatsApp):
-  // um espaço inferior único embaixo do composer, três estados.
-  // "keyboard": a folha já está montada ATRÁS do teclado, no tamanho
-  // exato dele — o teclado é janela do sistema por cima do app, então
-  // ela fica invisível e sem toque. "sheet": tocar no clip só dispensa
-  // o teclado e a folha é revelada pela animação do próprio sistema,
-  // sem nascimento de folha nem troca de padding (era isso que dava o
-  // flash e fazia o input descer). Tocar no campo/clip de novo foca e
-  // o teclado cobre a folha. O espaço reservado nunca muda na troca,
-  // então o input fica parado. "closed": nada reservado.
-  type AttachMode = "closed" | "keyboard" | "sheet";
-  const [attachMode, setAttachMode] = useState<AttachMode>("closed");
-  const attachModeRef = useRef<AttachMode>("closed");
-  const setAttachModeBoth = useCallback((mode: AttachMode) => {
+  // Folha de anexos do clip + teclado (1.19.0): a máquina de
+  // estados mora no ChatBottomPanel isolado, com o progresso
+  // nativo do teclado. Aqui ficam só o modo/presença (clip ativo
+  // e margens do composer) e o `shift` que a conversa+composer
+  // seguem por transform — nada de animar altura de layout, que
+  // relayoutava a lista a cada frame ao abrir/fechar a folha.
+  const bottomPanelRef = useRef<ChatBottomPanelHandle>(null);
+  const [attachMode, setAttachMode] =
+    useState<ChatBottomPanelMode>("closed");
+  const attachModeRef = useRef<ChatBottomPanelMode>("closed");
+  const onAttachModeChange = useCallback((mode: ChatBottomPanelMode) => {
     attachModeRef.current = mode;
     setAttachMode(mode);
   }, []);
-  // Presente durante a animação de fechar: as margens da folha
-  // (colada nas laterais/embaixo) só saem quando ela some de vez.
   const [attachSheetPresent, setAttachSheetPresent] = useState(false);
-  // Montando atrás do teclado, a folha entra de uma vez (sem spring):
-  // ela nasce coberta, animar seria competir com o teclado.
-  const [attachSheetInstant, setAttachSheetInstant] = useState(false);
-  const attachInstantTimerRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
-  // A folha foi revelada a partir do teclado: arrastar pra baixo
-  // devolve o teclado por cima dela em vez de fechar tudo.
-  const attachCameFromKeyboardRef = useRef(false);
-  // Intenção: o teclado está descendo porque tocou no clip (revela a
-  // folha). Sem isso, teclado que fecha por fora (voltar/gesto) fecha
-  // tudo em vez de revelar a galeria sem querer.
-  const attachRevealIntentRef = useRef(false);
+  const bottomPanelShift = useSharedValue(0);
+  const bottomPanelShiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: bottomPanelShift.value }],
+  }));
   const [lastKeyboardHeight, setLastKeyboardHeight] = useState(340);
   const lastKeyboardHeightRef = useRef(340);
-  // Quanto a janela encolheu sozinha com o teclado (Expo Go): a folha
-  // atrás desconta isso, senão o espaço conta duas vezes. No APK
-  // edge-to-edge a janela não encolhe e fica 0.
+  // Quanto a janela encolheu sozinha com o teclado (Expo Go): a
+  // folha atrás desconta isso, senão o espaço conta duas vezes.
+  // No APK edge-to-edge a janela não encolhe e fica 0.
   const [keyboardShrink, setKeyboardShrink] = useState(0);
   const keyboardShrinkRef = useRef(0);
-  // Teclado flutuante/dividido não ocupa a faixa inferior: a premissa
-  // da folha atrás quebra, então cai pro padding de antes.
+  // Teclado flutuante/dividido não ocupa a faixa inferior: a
+  // premissa da folha atrás quebra, então cai pro padding.
   const keyboardFloatingRef = useRef(false);
   const keyboardVisibleRef = useRef(false);
-  // A grade da galeria monta um instante depois da casca atrás do
-  // teclado, pra não competir com a animação dele nem com a digitação.
-  const [attachGalleryReady, setAttachGalleryReady] = useState(false);
-  const attachGalleryTimerRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
-  const attachSheetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
   const composerHeightRef = useRef(0);
   const galleryLoadingRef = useRef(false);
   const [galleryPhotos, setGalleryPhotos] =
@@ -732,7 +714,6 @@ export default function Chat() {
       (event) => {
         const height = event.endCoordinates.height;
         keyboardVisibleRef.current = true;
-        attachRevealIntentRef.current = false;
         keyboardHeightRef.current = height;
         keyboardTopRef.current = event.endCoordinates.screenY;
         if (height >= 180 && height <= 600) {
@@ -751,23 +732,13 @@ export default function Chat() {
         if (attachModeRef.current === "keyboard" && floating) {
           // A premissa da folha atrás quebrou: desmonta ela e volta
           // pro padding, com o input acima do teclado flutuante.
-          setAttachModeBoth("closed");
-          setAttachSheetPresent(false);
-          attachCameFromKeyboardRef.current = false;
+          bottomPanelRef.current?.close();
           applyKeyboardPadding();
           return;
         }
-        if (attachModeRef.current === "sheet") {
-          // Teclado subiu com a folha revelada (foco no campo): ele
-          // cobre a folha, que continua montada atrás.
-          setAttachModeBoth("keyboard");
-          setKeyboardPadding(0);
-          return;
-        }
-        if (attachModeRef.current === "keyboard") {
-          // Folha atrás reserva o espaço; padding nenhum. Se a
-          // altura real difere da prevista, o snap dela acompanha e
-          // o input corrige uma vez, igual ao padding de antes.
+        if (attachModeRef.current !== "closed") {
+          // Painel reserva o espaço (folha atrás ou revelada sendo
+          // coberta); padding nenhum, o progresso nativo manda.
           setKeyboardPadding(0);
           return;
         }
@@ -784,22 +755,13 @@ export default function Chat() {
         keyboardHeightRef.current = 0;
         keyboardTopRef.current = 0;
         setKeyboardPadding(0);
-        if (attachRevealIntentRef.current) {
-          // Desceu porque tocou no clip: a folha já está revelada.
-          attachRevealIntentRef.current = false;
-          return;
+        // Quem fecha o painel no fechamento externo é o próprio
+        // painel, no fim do progresso nativo (a folha desce colada
+        // no teclado, sem ser revelada). Aqui só o foco sai, pra
+        // o input não ficar "digitando" sem teclado.
+        if (attachModeRef.current === "closed") {
+          promptInputRef.current?.blur();
         }
-        if (attachModeRef.current === "keyboard") {
-          // Fechou por fora (voltar/gesto): fecha tudo e solta o
-          // espaço, em vez de revelar a galeria sem querer. A folha
-          // desce animada a partir daqui, com o input junto.
-          attachCameFromKeyboardRef.current = false;
-          setAttachSheetInstant(false);
-          setAttachModeBoth("closed");
-        }
-        // Teclado baixou: tira o foco do input, pra ele nao ficar
-        // "digitando" sem teclado e reabrir sozinho.
-        promptInputRef.current?.blur();
       },
     );
     return () => {
@@ -809,7 +771,7 @@ export default function Chat() {
       keyboardTopRef.current = 0;
       setKeyboardPadding(0);
     };
-  }, [applyKeyboardPadding, setAttachModeBoth]);
+  }, [applyKeyboardPadding]);
   // Conversa aberta não notifica a si mesma (1.17.0): o handler de
   // push suprime banner/som desta conversa com o app em primeiro
   // plano e limpa as notificações dela já na bandeja.
@@ -1242,7 +1204,7 @@ export default function Chat() {
       setHighlightedId(null);
       setPendingPhoto(null);
       setPendingFile(null);
-      closeAttachSheet();
+      bottomPanelRef.current?.close();
       setPendingBooking(null);
       if (showedCache && cachedId) {
         conversationIdRef.current = cachedId;
@@ -1476,7 +1438,7 @@ export default function Chat() {
     setReplyingTo(null);
     setPendingPhoto(null);
     setPendingFile(null);
-    closeAttachSheet();
+    bottomPanelRef.current?.close();
     setPendingBooking(null);
     setHighlightedId(null);
     void loadList("silent");
@@ -2142,25 +2104,23 @@ export default function Chat() {
     // Foco no campo: a folha monta atrás do teclado que sobe — ou,
     // se ela estava revelada, o teclado volta cobrindo ela. Nos dois
     // casos o espaço embaixo do input não muda e ele fica parado.
-    coverAttachWithKeyboard();
+    // Teclado flutuante conhecido: painel recusa e vale o padding.
+    if (!bottomPanelRef.current?.coverWithKeyboard()) {
+      applyPredictedKeyboardPadding();
+    }
     // Sem rolagem aqui: a lista invertida mantém o fim visível
     // quando a área encolhe com o teclado (1.16.0).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [applyPredictedKeyboardPadding]);
   const onComposerAction = useCallback((action: string) => {
     if (action === "minha-reserva") void openBookingConfirm();
     // openBookingConfirm é função da tela; o callback fica estável.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const onComposerClip = useCallback(() => {
-    const mode = attachModeRef.current;
-    if (mode === "keyboard") revealAttachSheet();
-    else if (mode === "sheet") restoreKeyboardOverAttach();
-    else openAttachSheet();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    bottomPanelRef.current?.toggleClip();
   }, []);
   const onComposerCamera = useCallback(() => {
-    closeAttachSheet();
+    bottomPanelRef.current?.close();
     void pickPhoto("camera");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2176,7 +2136,7 @@ export default function Chat() {
   });
   galleryActionsRef.current = {
     document: () => {
-      closeAttachSheet();
+      bottomPanelRef.current?.close();
       void pickFile();
     },
     permit: () => void loadGalleryPhotos(true, { force: true }),
@@ -2201,6 +2161,24 @@ export default function Chat() {
     () => galleryActionsRef.current.endReached(),
     [],
   );
+
+  // Callbacks estáveis do painel inferior: ele é memo e isolado,
+  // render da conversa não pode redesenhar folha/galeria.
+  const onWarmGallery = useCallback(() => {
+    void loadGalleryPhotos(true, { silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onRevealGallery = useCallback(() => {
+    void loadGalleryPhotos(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onFocusComposerInput = useCallback(() => {
+    promptInputRef.current?.focus();
+  }, []);
+  const onBlurComposerInput = useCallback(() => {
+    promptInputRef.current?.blur();
+  }, []);
+
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
   if (loading) return <BootScreen />;
@@ -2641,125 +2619,6 @@ export default function Chat() {
     }
   }
 
-  /** Folha entra instantânea (atrás do teclado) e volta a animar
-   * depois que ele assenta, pra fechar/arrastar animarem normal. */
-  function armAttachInstant() {
-    setAttachSheetInstant(true);
-    if (attachInstantTimerRef.current)
-      clearTimeout(attachInstantTimerRef.current);
-    attachInstantTimerRef.current = setTimeout(
-      () => setAttachSheetInstant(false),
-      400,
-    );
-  }
-
-  /** Grade monta um instante depois da casca atrás do teclado. */
-  function armAttachGallery() {
-    if (attachGalleryTimerRef.current)
-      clearTimeout(attachGalleryTimerRef.current);
-    attachGalleryTimerRef.current = setTimeout(
-      () => setAttachGalleryReady(true),
-      400,
-    );
-  }
-
-  /**
-   * Campo focado: a folha monta atrás do teclado que está subindo
-   * (ou continua lá, se já estava revelada e ele vai cobrir).
-   * Teclado flutuante conhecido cai pro padding de antes.
-   */
-  function coverAttachWithKeyboard() {
-    if (keyboardFloatingRef.current) {
-      applyPredictedKeyboardPadding();
-      return;
-    }
-    setKeyboardPadding(0);
-    if (attachModeRef.current === "closed") {
-      armAttachInstant();
-      setAttachSheetPresent(true);
-      setAttachGalleryReady(false);
-      armAttachGallery();
-      // Aquece sem pedir permissão: revelar depois pede se faltar.
-      void loadGalleryPhotos(true, { silent: true });
-    }
-    setAttachModeBoth("keyboard");
-  }
-
-  /** Clip com o teclado aberto: só dispensa o teclado; a folha que
-   * já estava atrás é revelada pela animação do sistema. */
-  function revealAttachSheet() {
-    attachCameFromKeyboardRef.current = true;
-    attachRevealIntentRef.current = true;
-    setAttachGalleryReady(true);
-    setAttachModeBoth("sheet");
-    promptInputRef.current?.blur();
-    Keyboard.dismiss();
-    void loadGalleryPhotos(true);
-  }
-
-  /** Clip/campo com a folha revelada: o teclado volta cobrindo ela,
-   * input parado. A folha continua montada atrás. */
-  function restoreKeyboardOverAttach() {
-    setAttachModeBoth("keyboard");
-    promptInputRef.current?.focus();
-  }
-
-  /**
-   * Fecha a folha de vez. Revelada, desce animada e o input desce
-   * junto. Coberta pelo teclado (câmera, sair da conversa), desmonta
-   * na hora e dispensa o teclado — ela estava invisível mesmo.
-   */
-  function closeAttachSheet() {
-    const mode = attachModeRef.current;
-    attachRevealIntentRef.current = false;
-    attachCameFromKeyboardRef.current = false;
-    if (mode === "closed") return;
-    setAttachModeBoth("closed");
-    if (mode === "keyboard") {
-      setAttachSheetPresent(false);
-      setAttachGalleryReady(false);
-      keyboardVisibleRef.current = false;
-      keyboardHeightRef.current = 0;
-      setKeyboardPadding(0);
-      promptInputRef.current?.blur();
-      Keyboard.dismiss();
-      return;
-    }
-    setAttachSheetInstant(false);
-    if (attachSheetTimerRef.current)
-      clearTimeout(attachSheetTimerRef.current);
-    // Rede de segurança: o normal é o onClosed da folha tirar a
-    // presença no mesmo frame em que ela desmonta.
-    attachSheetTimerRef.current = setTimeout(
-      () => setAttachSheetPresent(false),
-      800,
-    );
-  }
-
-  /** Clip sem teclado: a folha sobe animada empurrando o input, como
-   * sempre. Arrastar pra cima preenche a tela por cima dele parado. */
-  function openAttachSheet() {
-    attachCameFromKeyboardRef.current = keyboardVisibleRef.current;
-    attachRevealIntentRef.current = false;
-    if (attachSheetTimerRef.current)
-      clearTimeout(attachSheetTimerRef.current);
-    setAttachSheetInstant(keyboardVisibleRef.current);
-    setAttachSheetPresent(true);
-    setAttachGalleryReady(true);
-    setAttachModeBoth("sheet");
-    if (keyboardVisibleRef.current) {
-      // Teclado aberto sem folha atrás (flutuante): dispensa e o
-      // padding sai no mesmo frame, input parado na troca.
-      keyboardVisibleRef.current = false;
-      keyboardHeightRef.current = 0;
-      keyboardTopRef.current = 0;
-      setKeyboardPadding(0);
-    }
-    promptInputRef.current?.blur();
-    Keyboard.dismiss();
-    void loadGalleryPhotos(true);
-  }
-
   async function selectGalleryPhoto(photo: GalleryPhoto) {
     if (selectingPhotoId) return;
     setSelectingPhotoId(photo.id);
@@ -2820,7 +2679,7 @@ export default function Chat() {
         width: photo.width,
         height: photo.height,
       });
-      closeAttachSheet();
+      bottomPanelRef.current?.close();
       // Abre a tela própria da foto, com legenda embaixo; a
       // citação em andamento é preservada nela.
       setCaption("");
@@ -3577,8 +3436,18 @@ export default function Chat() {
               Sem conexão — mostrando as mensagens salvas neste aparelho.
             </Text>
           ) : null}
+          {/* Lista + composer seguem o painel inferior por transform
+              (1.19.0): abrir/fechar teclado e folha não relayouta a
+              lista a cada frame. O cabeçalho fica parado. */}
+          <Animated.View
+            style={[{ flex: 1, minHeight: 0 }, bottomPanelShiftStyle]}
+          >
           <View style={{ flex: 1, minHeight: 0 }}>
-            <ChatBackgroundPattern color={wa.pattern} />
+            <ChatBackgroundPattern
+              color={wa.pattern}
+              width={windowWidth}
+              height={windowHeight}
+            />
           {loadingChat || error || messages.length === 0 ? (
             <ScrollView
               className="flex-1"
@@ -3790,74 +3659,39 @@ export default function Chat() {
               onCameraPress={onComposerCamera}
             />
           </View>
-          <View
-            style={{
-              marginBottom: attachSheetPresent ? -insets.bottom : 0,
-            }}
+          </Animated.View>
+          <ChatBottomPanel
+            ref={bottomPanelRef}
+            shift={bottomPanelShift}
+            bottomInset={insets.bottom}
+            windowHeight={windowHeight - insets.top}
+            keyboardHeight={lastKeyboardHeight}
+            keyboardShrink={keyboardShrink}
+            floatingKeyboardRef={keyboardFloatingRef}
+            sheetBackground={wa.header}
+            onModeChange={onAttachModeChange}
+            onPresentChange={setAttachSheetPresent}
+            onWarmGallery={onWarmGallery}
+            onRevealGallery={onRevealGallery}
+            onFocusInput={onFocusComposerInput}
+            onBlurInput={onBlurComposerInput}
           >
-              <BottomSheet
-                embedded
-                covered={attachMode === "keyboard"}
-                embeddedMinHeight={Math.max(0, insets.bottom - 8)}
-                disableAnimation={attachSheetInstant}
-                bottomInset={insets.bottom}
-                snapPoints={[
-                  // Altura exata do teclado (descontando o encolhimento
-                  // da janela no Expo Go): atrás dele, a folha ocupa o
-                  // mesmo espaço; revelada, fica no lugar dele.
-                  Math.max(
-                    1,
-                    insets.bottom + lastKeyboardHeight - keyboardShrink,
-                  ),
-                  // Arrastar pra cima preenche a tela por cima do
-                  // input parado; só aí a galeria rola.
-                  Math.max(
-                    insets.bottom + lastKeyboardHeight + 160,
-                    windowHeight - insets.top - 56,
-                  ),
-                ]}
-                style={{
-                  borderTopLeftRadius: 32,
-                  borderTopRightRadius: 32,
-                  borderBottomLeftRadius: 0,
-                  borderBottomRightRadius: 0,
-                  borderLeftWidth: 0,
-                  borderRightWidth: 0,
-                  overflow: "hidden",
-                  backgroundColor: wa.header,
-                }}
-                open={attachMode !== "closed"}
-                onClose={() => closeAttachSheet()}
-                onDismissStart={() => {
-                  // Arrastou pra baixo uma folha que veio do teclado:
-                  // o teclado volta cobrindo ela, input parado.
-                  if (attachCameFromKeyboardRef.current)
-                    restoreKeyboardOverAttach();
-                }}
-                onClosed={() => {
-                  if (attachModeRef.current === "closed") {
-                    setAttachSheetPresent(false);
-                    setAttachGalleryReady(false);
-                  }
-                }}
-              >
-                <AttachSheetContent
-                  ready={attachGalleryReady}
-                  photos={galleryPhotos}
-                  loading={galleryLoading}
-                  denied={galleryDenied}
-                  selectingPhotoId={selectingPhotoId}
-                  primaryColor={colors.primary}
-                  textColor={wa.text}
-                  mutedColor={wa.muted}
-                  skeletonColor={wa.cardOther}
-                  onDocument={onGalleryDocument}
-                  onPermit={onGalleryPermit}
-                  onSelect={onGallerySelect}
-                  onEndReached={onGalleryEndReached}
-                />
-              </BottomSheet>
-          </View>
+            <AttachSheetContent
+              ready
+              photos={galleryPhotos}
+              loading={galleryLoading}
+              denied={galleryDenied}
+              selectingPhotoId={selectingPhotoId}
+              primaryColor={colors.primary}
+              textColor={wa.text}
+              mutedColor={wa.muted}
+              skeletonColor={wa.cardOther}
+              onDocument={onGalleryDocument}
+              onPermit={onGalleryPermit}
+              onSelect={onGallerySelect}
+              onEndReached={onGalleryEndReached}
+            />
+          </ChatBottomPanel>
         </View>
         </Animated.View>
       ) : null}
@@ -5032,8 +4866,12 @@ function UnreadPill({ count }: { count: number }) {
  */
 const ChatBackgroundPattern = memo(function ChatBackgroundPattern({
   color,
+  width,
+  height,
 }: {
   color: string;
+  width: number;
+  height: number;
 }) {
   const tiles = [];
   const tile = 120;
@@ -5055,9 +4893,9 @@ const ChatBackgroundPattern = memo(function ChatBackgroundPattern({
   return (
     <Svg
       pointerEvents="none"
-      width="100%"
-      height="100%"
-      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+      width={width}
+      height={height}
+      style={{ position: "absolute", top: 0, left: 0 }}
     >
       {tiles}
     </Svg>
