@@ -320,6 +320,16 @@ export function BottomSheet({
     }
   }, [open, ready]);
 
+    // Snap heights can change while open (the window resizing as the keyboard
+  // leaves). y is measured from the tallest point, so put the sheet back on
+  // its current snap point, or it grows along with the change.
+  useEffect(() => {
+    if (!ready || !open || current.current < 0) return;
+    const target = height - (snapHeights[current.current] ?? height);
+    resting.value = target;
+    y.value = target;
+  }, [height, snapSignature]);
+
   const snapTo = useCallback(
     (index: number) => {
       if (!open || snapHeights.length === 0) return;
