@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
+import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import { APP_VERSION } from "./config";
@@ -27,6 +28,7 @@ export type AppUpdateInfo = {
 const RELEASES_API =
   "https://api.github.com/repos/Rickzinho3/clinic-rooms/releases/latest";
 const DISMISSED_KEY = "superar.app-update-dismissed-version";
+const NOTIFIED_KEY = "superar.app-update-notified-version";
 
 export const currentAppVersion = APP_VERSION;
 
@@ -121,9 +123,58 @@ export async function fetchLatestAppUpdate(): Promise<AppUpdateInfo> {
  * Nova versão disponível e ainda não dispensada nesta versão.
  * Nunca oferece downgrade: release igual ou mais antiga retorna null.
  */
-export async function checkForAppUpdate(): Promise<AppUpdateInfo | null> {
+/**
+ * Notificação local de nova versão (1.17.0), uma vez por versão.
+ * Honestidade: é local, não push do servidor — ela nasce quando o
+ * app abre ou volta ao primeiro plano e a checagem encontra a
+ * release nova. Com o app fechado por dias, nada chega até abrir;
+ * ao abrir, o modal de atualização já mostra a novidade. Só avisa
+ * com a permissão de notificação já concedida (não pede permissão
+ * só por causa da atualização) e tocar abre Configurações →
+ * Atualizações.
+ */
+export async function notifyAppUpdateOnce(
+  update: AppUpdateInfo,
+): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const notified = await AsyncStorage.getItem(NOTIFIED_KEY).catch(
+      () => null,
+    );
+    if (notified === update.version) return;
+    const permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== "granted") return;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "Nova versão do Superar disponível",
+        body: `A versão ${update.version} já pode ser instalada. Toque para atualizar.`,
+        sound: "default",
+        data: {
+          route: "/configuracoes/atualizacoes",
+          type: "app_update",
+          version: update.version,
+        },
+      },
+      trigger:
+        Platform.OS === "android"
+          ? { channelId: "default" }
+          : null,
+    });
+    await AsyncStorage.setItem(NOTIFIED_KEY, update.version).catch(
+      () => undefined,
+    );
+  } catch {
+    // Avisar é acessório: falhar aqui nunca trava abrir o app.
+  }
+}
+
+export async function checkForAppUpdate(options?: {
+  /** Avisar por notificação local (volta ao primeiro plano). */
+  notify?: boolean;
+}): Promise<AppUpdateInfo | null> {
   const update = await fetchLatestAppUpdate();
   if (compareVersions(update.version, currentAppVersion) <= 0) return null;
+  if (options?.notify) await notifyAppUpdateOnce(update);
   const dismissed = await AsyncStorage.getItem(DISMISSED_KEY).catch(() => null);
   if (dismissed === update.version) return null;
   return update;

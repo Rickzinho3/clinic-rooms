@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -126,6 +127,12 @@ export type BottomSheetProps = {
   embeddedMinHeight?: number;
   /** Called once the sheet has fully closed and unmounted. */
   onClosed?: () => void;
+  /**
+   * Called when a drag decides to dismiss, before the closing
+   * animation finishes — lets the parent start whatever takes the
+   * sheet's place (the chat keyboard) without waiting for it to land.
+   */
+  onDismissStart?: () => void;
   /** Extra style for the sheet's surface. */
   style?: ViewStyle;
   children: ReactNode;
@@ -200,6 +207,7 @@ export function BottomSheet({
   embedded = false,
   embeddedMinHeight = 0,
   onClosed,
+  onDismissStart,
   style,
   children,
 }: BottomSheetProps) {
@@ -293,15 +301,20 @@ export function BottomSheet({
   );
 
   // Open once measured; close on the way out.
-  // Runs on open and close, not on each resize.
-  useEffect(() => {
+  // Runs on open and close, not on each resize. Layout effect, não
+  // effect comum: posicionar depois da pintura deixava um frame com
+  // a folha no lugar errado (flash pra cima ao abrir a folha do
+  // clip com o teclado aberto, 1.17.0).
+  useLayoutEffect(() => {
     if (!ready) return;
     if (open) {
       const target = height - (snapHeights[openIndex] ?? height);
       if (reduce) {
         resting.value = target;
         y.value = target;
-        shown.value = withTiming(1, FADE);
+        // Embutida instantânea (clip no lugar do teclado): sem fade,
+        // senão a troca pisca o fundo antes da folha aparecer.
+        shown.value = embedded ? 1 : withTiming(1, FADE);
       } else {
         shown.value = 1;
         resting.value = target;
@@ -341,7 +354,7 @@ export function BottomSheet({
   // spring, making every sheet just appear.
   const openReadyRef = useRef(false);
   const windowHeightRef = useRef(window.height);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const wasOpenReady = openReadyRef.current;
     const windowResized = windowHeightRef.current !== window.height;
     openReadyRef.current = open && ready;
@@ -493,6 +506,7 @@ export function BottomSheet({
       const projected = y.value + velocity * PROJECT;
       const lowest = list[0] ?? 0;
       if (dismissible && projected > lowest + (closed.value - lowest) / 2) {
+        if (onDismissStart) scheduleOnRN(onDismissStart);
         resting.value = closed.value;
         y.value = withSpring(
           closed.value,

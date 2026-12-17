@@ -143,6 +143,7 @@ import {
   todayKey,
   type DayKey,
 } from "../src/lib/dates";
+import { setActiveChatConversation } from "../src/lib/push-notifications";
 import { useAppTheme } from "../src/lib/theme-provider";
 import { roleLabel } from "../src/lib/types";
 
@@ -516,6 +517,20 @@ export default function Chat() {
   // descer nem subir; arrastando pra cima ela preenche a tela
   // por cima do input parado.
   const [attachSheetInstant, setAttachSheetInstant] = useState(false);
+  // Folha aberta com o teclado ativo: fechar devolve o teclado com
+  // o input parado (1.17.0), em vez de o input descer e só subir
+  // quando o teclado volta.
+  const attachOpenedWithKeyboardRef = useRef(false);
+  const attachSheetOpenRef = useRef(false);
+  // Reserva enquanto o teclado volta: o espaço da folha continua
+  // reservado até o keyboardDidShow trocar reserva por padding no
+  // mesmo frame — total abaixo do input constante, sem descer.
+  const [attachKeyboardReserve, setAttachKeyboardReserve] =
+    useState(false);
+  const attachRestoringKeyboardRef = useRef(false);
+  const attachRestoreTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const [lastKeyboardHeight, setLastKeyboardHeight] = useState(340);
   const [attachExpandedHeight, setAttachExpandedHeight] = useState(0);
   const composerHeightRef = useRef(0);
@@ -659,6 +674,15 @@ export default function Chat() {
         setLastKeyboardHeight(event.endCoordinates.height);
         keyboardTopRef.current = event.endCoordinates.screenY;
         applyKeyboardPadding();
+        if (attachRestoringKeyboardRef.current) {
+          // Teclado de volta: padding assume o lugar da reserva e
+          // da folha no mesmo frame, input parado.
+          attachRestoringKeyboardRef.current = false;
+          if (attachRestoreTimerRef.current)
+            clearTimeout(attachRestoreTimerRef.current);
+          setAttachKeyboardReserve(false);
+          setAttachSheetPresent(false);
+        }
         // Lista invertida já nasce ancorada no fim (1.16.0): abrir o
         // teclado encolhe a área e as últimas mensagens continuam
         // acima do input, sem rolagem programática competindo.
@@ -683,6 +707,16 @@ export default function Chat() {
       setKeyboardPadding(0);
     };
   }, [applyKeyboardPadding]);
+  // Conversa aberta não notifica a si mesma (1.17.0): o handler de
+  // push suprime banner/som desta conversa com o app em primeiro
+  // plano e limpa as notificações dela já na bandeja.
+  useFocusEffect(
+    useCallback(() => {
+      setActiveChatConversation(selected ? conversationId : null);
+      return () => setActiveChatConversation(null);
+    }, [conversationId, selected]),
+  );
+
   // Espelhos em ref para os callbacks de realtime/envio, que precisam
   // do valor atual sem recriar assinaturas a cada render.
   const messagesRef = useRef<ChatMessageDetailed[]>([]);
@@ -1866,7 +1900,6 @@ export default function Chat() {
             }
             onSenderPress={onRowSenderPress}
             firstInRun={firstInRun}
-            spacingAbove={!older || newDay ? 0 : firstInRun ? 10 : 2}
             ticks={ticks}
             highlighted={highlightedId === message.id}
             onCopy={onRowCopy}
@@ -1906,6 +1939,33 @@ export default function Chat() {
       selectedKind,
       unreadDivider,
     ],
+  );
+  // Respiro entre bolhas como separador da lista (1.17.0), não como
+  // margem da bolha: na lista invertida a margem saía irregular
+  // (sequência da mesma pessoa com respiro grande e troca de pessoa
+  // colada). O separador fica entre o par (mais nova = leading,
+  // mais antiga = trailing) e a altura é decidida pelo par: mesma
+  // pessoa 2, troca de pessoa 10, virada de dia 0 (a pílula de data
+  // já traz o respiro dela).
+  const renderMessageSeparator = useCallback(
+    ({
+      leadingItem,
+      trailingItem,
+    }: {
+      leadingItem: ChatMessageDetailed;
+      trailingItem: ChatMessageDetailed;
+    }) => {
+      const newDay =
+        dayKeyOf(new Date(leadingItem.created_at)) !==
+        dayKeyOf(new Date(trailingItem.created_at));
+      const height = newDay
+        ? 0
+        : leadingItem.sender_id === trailingItem.sender_id
+          ? 2
+          : 10;
+      return <View style={{ height }} />;
+    },
+    [],
   );
   // Citação do composer e ações do + estáveis: o composer é memo e
   // digitar não pode remontar menu/ícone a cada tecla.
@@ -1958,8 +2018,17 @@ export default function Chat() {
     [colors.primary],
   );
   const onComposerFocus = useCallback(() => {
+    // Foco voltando pela restauração da folha: a reserva segura o
+    // input até o teclado chegar; padding previsto aqui somaria
+    // com a reserva e empurraria o input pra cima.
+    if (attachRestoringKeyboardRef.current) return;
+    if (attachSheetOpenRef.current) {
+      // Tocou no campo com a folha aberta: teclado volta no lugar
+      // dela, input parado (mesma troca do fechamento pelo clip).
+      closeAttachSheet(true);
+      return;
+    }
     applyPredictedKeyboardPadding();
-    closeAttachSheet();
     // Sem rolagem aqui: a lista invertida mantém o fim visível
     // quando a área encolhe com o teclado (1.16.0).
   }, [applyPredictedKeyboardPadding]);
@@ -1969,7 +2038,8 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const onComposerClip = useCallback(() => {
-    if (attachSheetOpen) closeAttachSheet();
+    if (attachSheetOpen)
+      closeAttachSheet(attachOpenedWithKeyboardRef.current);
     else openAttachSheet();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attachSheetOpen]);
@@ -2412,10 +2482,30 @@ export default function Chat() {
     }
   }
 
-  function closeAttachSheet() {
+  function closeAttachSheet(restoreKeyboard = false) {
+    attachSheetOpenRef.current = false;
     setAttachSheetOpen(false);
     if (attachSheetTimerRef.current)
       clearTimeout(attachSheetTimerRef.current);
+    if (restoreKeyboard) {
+      if (attachRestoringKeyboardRef.current) return;
+      // Teclado volta no lugar da folha (1.17.0): reserva o espaço
+      // dela até o keyboardDidShow e foca o campo já. Sem isso o
+      // input descia com a folha e só subia quando o teclado vinha.
+      attachRestoringKeyboardRef.current = true;
+      setAttachKeyboardReserve(true);
+      promptInputRef.current?.focus();
+      // Se o teclado não vier (foco recusado), solta a reserva em
+      // vez de deixar o input flutuando sobre um espaço vazio.
+      if (attachRestoreTimerRef.current)
+        clearTimeout(attachRestoreTimerRef.current);
+      attachRestoreTimerRef.current = setTimeout(() => {
+        attachRestoringKeyboardRef.current = false;
+        setAttachKeyboardReserve(false);
+        setAttachSheetPresent(false);
+      }, 900);
+      return;
+    }
     // Rede de segurança: o normal é o onClosed da folha tirar a
     // presença no mesmo frame em que ela desmonta.
     attachSheetTimerRef.current = setTimeout(
@@ -2432,6 +2522,13 @@ export default function Chat() {
     // Arrastando pra cima ela preenche a tela por cima do
     // input parado, e só aí a galeria rola.
     const keyboardOpen = keyboardHeightRef.current > 0;
+    attachOpenedWithKeyboardRef.current = keyboardOpen;
+    attachSheetOpenRef.current = true;
+    // Reabrir cancela uma restauração em andamento.
+    attachRestoringKeyboardRef.current = false;
+    setAttachKeyboardReserve(false);
+    if (attachRestoreTimerRef.current)
+      clearTimeout(attachRestoreTimerRef.current);
     if (attachSheetTimerRef.current)
       clearTimeout(attachSheetTimerRef.current);
     setAttachExpandedHeight(
@@ -3396,6 +3493,7 @@ export default function Chat() {
               data={reversedMessages}
               keyExtractor={(message) => message.clientId ?? message.id}
               renderItem={renderMessage}
+              ItemSeparatorComponent={renderMessageSeparator}
               style={{ flex: 1, minHeight: 0, backgroundColor: "transparent" }}
               contentContainerStyle={{
                 paddingHorizontal: 12,
@@ -3495,7 +3593,11 @@ export default function Chat() {
           >
               <BottomSheet
                 embedded
-                embeddedMinHeight={Math.max(0, insets.bottom - 8)}
+                embeddedMinHeight={
+                  attachKeyboardReserve
+                    ? insets.bottom + lastKeyboardHeight
+                    : Math.max(0, insets.bottom - 8)
+                }
                 disableAnimation={attachSheetInstant}
                 bottomInset={insets.bottom}
                 snapPoints={[
@@ -3514,8 +3616,19 @@ export default function Chat() {
                   backgroundColor: wa.header,
                 }}
                 open={attachSheetOpen}
-                onClose={() => closeAttachSheet()}
-                onClosed={() => setAttachSheetPresent(false)}
+                onClose={() =>
+                  closeAttachSheet(attachOpenedWithKeyboardRef.current)
+                }
+                onDismissStart={() => {
+                  if (attachOpenedWithKeyboardRef.current)
+                    closeAttachSheet(true);
+                }}
+                onClosed={() => {
+                  // Restaurando o teclado, a presença só sai quando
+                  // ele chega (ou no timeout da reserva).
+                  if (!attachRestoringKeyboardRef.current)
+                    setAttachSheetPresent(false);
+                }}
               >
                 <View
                   style={{
@@ -4938,7 +5051,6 @@ const ChatMessageRow = memo(function ChatMessageRow({
   myId,
   showSenderName,
   firstInRun,
-  spacingAbove,
   ticks,
   highlighted,
   onSenderPress,
@@ -4957,8 +5069,6 @@ const ChatMessageRow = memo(function ChatMessageRow({
   myId: string | undefined;
   showSenderName: boolean;
   firstInRun: boolean;
-  /** Respiro acima da bolha (entre ela e a mensagem mais antiga). */
-  spacingAbove: number;
   /** Tick já calculado: primitivo, para o memo não redesenhar à toa. */
   ticks: TickState;
   highlighted: boolean;
@@ -5063,9 +5173,8 @@ const ChatMessageRow = memo(function ChatMessageRow({
   return (
     <View
       style={{
-        // Lista invertida: o respiro acima da bolha é marginBottom
-        // no layout (a célula é espelhada na tela).
-        marginBottom: spacingAbove,
+        // Respiro entre bolhas é o ItemSeparatorComponent da lista
+        // (1.17.0); aqui nenhuma margem vertical, pra não somar.
         marginHorizontal: -12,
         paddingHorizontal: 12,
         paddingVertical: 0,

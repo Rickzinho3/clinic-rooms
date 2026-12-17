@@ -178,7 +178,13 @@ export const ChatComposer = memo(function ChatComposer({
   );
 
   return (
-    <View style={{ position: "relative" }}>
+    <View
+      style={{
+        position: "relative",
+        zIndex: menuOpen ? 30 : undefined,
+        elevation: menuOpen ? 30 : undefined,
+      }}
+    >
       <View
         style={{
           flexDirection: "row",
@@ -271,6 +277,12 @@ export const ChatComposer = memo(function ChatComposer({
           >
             {/* Ações do app: dropdown do beUI, igual aos outros
                 menus; só ele anima, o input continua seco. */}
+            <View
+              style={{
+                position: "relative",
+                zIndex: menuOpen ? 30 : undefined,
+              }}
+            >
             <Menu open={menuOpen} onOpenChange={setMenuOpen}>
               <MenuTrigger
                 accessibilityLabel="Ações do app"
@@ -290,7 +302,7 @@ export const ChatComposer = memo(function ChatComposer({
                   color={menuOpen ? colors.primary : colors.foreground}
                 />
               </MenuTrigger>
-              <MenuContent align="start" side="top" width={300}>
+              <MenuContent align="start" side="top" width={300} inline>
                 {actions.map((action) => (
                   <MenuItem
                     key={action.value}
@@ -304,13 +316,17 @@ export const ChatComposer = memo(function ChatComposer({
                 ))}
               </MenuContent>
             </Menu>
+            </View>
             <Animated.View style={[{ flex: 1, minWidth: 0 }, fieldStyle]}>
               <TextInput
                 ref={ref}
                 multiline
                 value={value}
                 onChangeText={onValueChange}
-                onFocus={onFocus}
+                onFocus={() => {
+                  setMenuOpen(false);
+                  onFocus?.();
+                }}
                 editable={!disabled}
                 placeholder="Mensagem"
                 accessibilityLabel="Mensagem do chat"
@@ -338,7 +354,10 @@ export const ChatComposer = memo(function ChatComposer({
             </Animated.View>
             {iconButton(
               "Anexar documento ou foto",
-              onClipPress,
+              () => {
+                setMenuOpen(false);
+                onClipPress();
+              },
               <MaterialSymbol
                 name="attach_file"
                 size={24}
@@ -347,7 +366,10 @@ export const ChatComposer = memo(function ChatComposer({
             )}
             {iconButton(
               "Tirar foto",
-              onCameraPress,
+              () => {
+                setMenuOpen(false);
+                onCameraPress();
+              },
               <MaterialSymbol
                 name="photo_camera"
                 size={24}

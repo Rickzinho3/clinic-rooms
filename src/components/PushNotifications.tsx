@@ -38,13 +38,23 @@ export function PushNotifications() {
         if (!response) return;
         if (response.actionIdentifier === CHAT_REPLY_ACTION) {
           await sendChatReplyFromNotification(response);
+        } else {
+          // Toque que abriu o app do zero (ex.: notificação de nova
+          // versão): abre a rota guardada, igual ao toque com o app
+          // já aberto.
+          const route = (
+            response.notification.request.content.data ?? {}
+          ).route;
+          if (typeof route === "string" && route) {
+            router.push(route as never);
+          }
         }
         await Notifications.clearLastNotificationResponseAsync().catch(
           () => undefined,
         );
       })
       .catch(() => undefined);
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (userId) void registerPushToken(userId);

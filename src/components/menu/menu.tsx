@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import {
+  BackHandler,
   Pressable,
   type PressableProps,
   ScrollView,
@@ -871,6 +872,14 @@ export type MenuContentProps = {
   /** Defaults to 260. */
   width?: number;
   className?: string;
+  /**
+   * Entre Salas (1.17.0): painel na mesma janela, ancorado acima do
+   * trigger (o pai precisa ser position:relative), sem Modal. O
+   * Modal do Overlay rouba o foco e fecha o teclado — no menu de
+   * ações do input do chat o teclado tem que continuar aberto, com
+   * o menu acima dele. Só faz sentido com side="top".
+   */
+  inline?: boolean;
 };
 
 /**
@@ -884,6 +893,7 @@ export function MenuContent({
   side = "auto",
   width: preferredWidth = 260,
   className = "",
+  inline = false,
 }: MenuContentProps) {
   const {
     open,
@@ -932,14 +942,27 @@ export function MenuContent({
     opacity: Math.min(1, progress.value),
   }));
 
+  // Inline não tem Modal pra segurar o voltar do Android: fecha o
+  // menu em vez de sair da tela.
+  useEffect(() => {
+    if (!inline || !open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (stack.length > 0) back();
+      else setOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [back, inline, open, setOpen, stack.length]);
+
   if (!present || !anchor) return null;
 
   const width = Math.min(preferredWidth, window.width - EDGE * 2);
   const below = window.height - (anchor.y + anchor.height) - GAP - EDGE;
   const above = anchor.y - GAP - TOP_CLEARANCE;
   const placeBelow =
-    side === "bottom" ||
-    (side === "auto" && (below >= contentHeight || below >= above));
+    !inline &&
+    (side === "bottom" ||
+      (side === "auto" && (below >= contentHeight || below >= above)));
   const maxHeight = Math.max(120, placeBelow ? below : above);
   const height = Math.min(contentHeight, maxHeight);
   const scrollable = contentHeight > maxHeight;
@@ -1021,6 +1044,72 @@ export function MenuContent({
     </GestureDetector>
   );
 
+  const panel = (
+    <Animated.View
+      accessibilityViewIsModal={!inline}
+      accessibilityRole="menu"
+      layout={reduce ? undefined : PANEL_RESIZE}
+      style={[
+        styles.panel,
+        inline
+          ? {
+              left: 0,
+              bottom: anchor.height + GAP,
+              width,
+              zIndex: 31,
+              elevation: 31,
+              transformOrigin: [originX, "100%", 0],
+            }
+          : {
+              left,
+              top,
+              width,
+              transformOrigin: [originX, placeBelow ? "0%" : "100%", 0],
+            },
+        panelStyle,
+      ]}
+      className={`rounded-2xl border border-border bg-background p-1.5 ${className}`}
+    >
+      {scrollable ? (
+        <ScrollView
+          style={{ maxHeight: maxHeight - 12 }}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {list}
+        </ScrollView>
+      ) : (
+        list
+      )}
+    </Animated.View>
+  );
+
+  if (inline) {
+    // Mesma janela, sem Modal: o teclado continua aberto e o painel
+    // fica acima do input. O toque fora fecha sem tirar o foco do
+    // campo (Pressable comum não fecha teclado no Android).
+    return (
+      <>
+        <Pressable
+          accessibilityLabel="Close menu"
+          onPress={() => setOpen(false)}
+          style={{
+            position: "absolute",
+            left: -anchor.x,
+            top: -anchor.y,
+            width: window.width,
+            // Só acima do trigger: o campo e os botões do composer
+            // continuam tocáveis com o menu aberto.
+            height: anchor.y,
+            zIndex: 30,
+          }}
+        />
+        {panel}
+      </>
+    );
+  }
+
   return (
     <Overlay
       onRequestClose={() => (stack.length > 0 ? back() : setOpen(false))}
@@ -1035,34 +1124,7 @@ export function MenuContent({
           onPress={() => setOpen(false)}
         />
       </Animated.View>
-      <Animated.View
-        accessibilityViewIsModal
-        accessibilityRole="menu"
-        layout={reduce ? undefined : PANEL_RESIZE}
-        style={[
-          styles.panel,
-          {
-            left,
-            top,
-            width,
-            transformOrigin: [originX, placeBelow ? "0%" : "100%", 0],
-          },
-          panelStyle,
-        ]}
-        className={`rounded-2xl border border-border bg-background p-1.5 ${className}`}
-      >
-        {scrollable ? (
-          <ScrollView
-            style={{ maxHeight: maxHeight - 12 }}
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-          >
-            {list}
-          </ScrollView>
-        ) : (
-          list
-        )}
-      </Animated.View>
+      {panel}
     </Overlay>
   );
 }

@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.17.0",
+    date: "2026-12-17",
+    items: [
+      "Espaçamento das mensagens regular: sequência da mesma pessoa fica juntinha e a troca de pessoa ganha respiro, sem os buracos irregulares da lista nova.",
+      "Folha do clip sem flash ao abrir com o teclado aberto e, ao fechar, o teclado volta no lugar dela com o campo parado, sem descer e subir de novo.",
+      "Menu de ações do botão + abre acima do input sem fechar o teclado.",
+      "Mensagem da conversa que você já está vendo não vira notificação por cima dela; outra conversa continua avisando normal.",
+      "Nova versão do app avisa por notificação ao voltar ao app, uma vez por versão; tocar abre Configurações → Atualizações.",
+    ],
+  },
+  {
     version: "1.16.4",
     date: "2026-12-17",
     items: [

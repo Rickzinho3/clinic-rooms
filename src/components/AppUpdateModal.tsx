@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, View } from "react-native";
+import { AppState, Modal, View } from "react-native";
 
 import {
   checkForAppUpdate,
@@ -22,16 +22,28 @@ export function AppUpdateModal() {
 
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(() => {
-      checkForAppUpdate()
+    const check = (notify: boolean) => {
+      checkForAppUpdate({ notify })
         .then((found) => {
           if (!cancelled && found) setUpdate(found);
         })
         .catch(() => {});
-    }, 1500);
+    };
+    const timer = setTimeout(() => check(false), 1500);
+    // Voltou ao primeiro plano (1.17.0): se uma versão nova saiu
+    // enquanto o app estava em segundo plano, avisa por notificação
+    // local (uma vez por versão) e mostra o modal se não dispensado.
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener("change", (next) => {
+      const returned =
+        previousState !== "active" && next === "active";
+      previousState = next;
+      if (returned) check(true);
+    });
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      subscription.remove();
     };
   }, []);
 

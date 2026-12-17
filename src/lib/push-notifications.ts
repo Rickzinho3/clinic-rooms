@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { supabase } from "./supabase";
 
@@ -43,13 +43,54 @@ export const CHAT_REPLY_ACTION = "reply";
 
 const TOKEN_STORAGE_KEY = "entre-salas:push-token";
 
+// Conversa aberta na tela (1.17.0): mensagem dela não vira banner
+// nem som por cima da própria conversa — a pessoa já está vendo a
+// bolha chegar. Outra conversa continua notificando normal, e com
+// o app em segundo plano o sistema mostra como sempre (o handler
+// só decide a apresentação com o app em primeiro plano).
+let activeChatConversationId: string | null = null;
+
+export function setActiveChatConversation(
+  conversationId: string | null,
+): void {
+  activeChatConversationId = conversationId;
+  if (!conversationId) return;
+  // Notificação que chegou antes de abrir a conversa também sai da
+  // bandeja: abrir a conversa é ler a mensagem.
+  void Notifications.getPresentedNotificationsAsync()
+    .then((presented) =>
+      Promise.all(
+        presented
+          .filter(
+            (notification) =>
+              notification.request.content.data?.conversationId ===
+              conversationId,
+          )
+          .map((notification) =>
+            Notifications.dismissNotificationAsync(
+              notification.request.identifier,
+            ).catch(() => undefined),
+          ),
+      ),
+    )
+    .catch(() => undefined);
+}
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const conversationId =
+      notification.request.content.data?.conversationId;
+    const inOpenConversation =
+      AppState.currentState === "active" &&
+      typeof conversationId === "string" &&
+      conversationId === activeChatConversationId;
+    return {
+      shouldShowBanner: !inOpenConversation,
+      shouldShowList: !inOpenConversation,
+      shouldPlaySound: !inOpenConversation,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 // Registra canal + categoria já no carregamento do módulo, antes de
