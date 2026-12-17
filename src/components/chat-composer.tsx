@@ -1,6 +1,7 @@
 import {
   type ReactNode,
   type Ref,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -13,10 +14,15 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { EASE_OUT } from "../styles/motion";
 
 import { MaterialSymbol } from "./MaterialSymbol";
 import { useAppTheme } from "../lib/theme-provider";
@@ -91,6 +97,39 @@ export function ChatComposer({
 }) {
   const { colors } = useAppTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Dropdown de acoes com a mesma animacao dos outros dropdowns
+  // (menu.tsx): spring de abertura, fechamento curto com ease-out,
+  // escala a partir do botao +. So o menu anima; o input fica seco.
+  const [menuPresent, setMenuPresent] = useState(false);
+  const menuProgress = useSharedValue(0);
+  if (menuOpen && !menuPresent) setMenuPresent(true);
+  const hideMenu = useCallback(() => setMenuPresent(false), []);
+  useEffect(() => {
+    if (!menuPresent) return;
+    if (menuOpen) {
+      menuProgress.value = withSpring(1, {
+        stiffness: 380,
+        damping: 30,
+        mass: 0.6,
+        reduceMotion: ReduceMotion.System,
+      });
+    } else {
+      menuProgress.value = withTiming(
+        0,
+        { duration: 150, easing: EASE_OUT },
+        (done) => {
+          if (done) scheduleOnRN(hideMenu);
+        },
+      );
+    }
+  }, [hideMenu, menuOpen, menuPresent, menuProgress]);
+  const menuStyle = useAnimatedStyle(() => {
+    const progress = menuProgress.value;
+    return {
+      opacity: Math.min(1, progress * 1.8),
+      transform: [{ scale: 0.55 + Math.max(0, progress) * 0.45 }],
+    };
+  });
   // Altura do campo: cresce com as quebras de linha numa transition
   // curta e seca (sem spring), até o teto; depois rola por dentro.
   const fieldHeight = useSharedValue(FIELD_MIN);
@@ -142,9 +181,9 @@ export function ChatComposer({
 
   return (
     <View style={{ position: "relative" }}>
-      {menuOpen ? (
+      {menuPresent ? (
         <>
-          {/* Fecha o menu tocando fora, sem animação nenhuma. */}
+          {/* Fecha o menu tocando fora. */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Fechar ações"
@@ -157,11 +196,13 @@ export function ChatComposer({
               height: 400,
             }}
           />
-          <View
-            style={{
+          <Animated.View
+            pointerEvents={menuOpen ? "auto" : "none"}
+            style={[menuStyle, {
               position: "absolute",
               left: 0,
               bottom: PILL_HEIGHT + 8,
+              transformOrigin: ["0%", "100%", 0],
               minWidth: 260,
               maxWidth: 320,
               borderRadius: 20,
@@ -175,7 +216,7 @@ export function ChatComposer({
               shadowOffset: { width: 0, height: 4 },
               elevation: 8,
               zIndex: 10,
-            }}
+            }]}
           >
             {actions.map((action) => (
               <Pressable
@@ -220,7 +261,7 @@ export function ChatComposer({
                 </View>
               </Pressable>
             ))}
-          </View>
+          </Animated.View>
         </>
       ) : null}
 

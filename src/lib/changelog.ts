@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.14.3",
+    date: "2026-12-17",
+    items: [
+      "Menu de ações do campo de mensagem abre e fecha com a mesma animação suave dos outros menus, sem animar o campo.",
+    ],
+  },
+  {
     version: "1.14.2",
     date: "2026-12-17",
     items: [
