@@ -1,5 +1,5 @@
 -- ============================================================================
--- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0)
+-- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0, corrigida na 1.16.1)
 -- ----------------------------------------------------------------------------
 -- Rodar DEPOIS das migrations anteriores do chat (em especial
 -- 20261214111500 citações/apagar, 20261214123000 fotos, 20261214231500
@@ -20,6 +20,20 @@
 -- quebrar a lista (fallback em src/lib/chat.ts). Nenhum dado de
 -- paciente: só profissional, sala, modalidade e horário.
 -- ============================================================================
+
+-- Schema real conferido nas migrations anteriores: o nome em
+-- public.profiles é display_name (fundação 20261213230000) — não
+-- existe coluna nome. As colunas lidas abaixo nasceram em migrations
+-- próprias; os add column if not exists deixam esta migration
+-- autossuficiente se alguma delas não tiver rodado no banco.
+alter table public.chat_messages
+  add column if not exists deleted_at timestamptz;
+alter table public.chat_messages
+  add column if not exists attachment_path text;
+alter table public.chat_messages
+  add column if not exists file_name text;
+alter table public.chat_participants
+  add column if not exists cleared_at timestamptz;
 
 -- Última mensagem e não lidas leem por (conversa, horário, id): o
 -- índice antigo (conversation_id, created_at) ganha o desempate por
