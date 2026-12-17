@@ -2,7 +2,7 @@
   "expo": {
     "name": "Superar",
     "slug": "entre-salas",
-    "version": "1.12.0",
+    "version": "1.13.0",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -57,6 +57,15 @@
         {
           "icon": "./assets/adaptive-icon.png",
           "color": "#0E7C6B"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "O Superar usa suas fotos para mostrar a galeria no chat e enviar a foto que você escolher.",
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ]
     ],

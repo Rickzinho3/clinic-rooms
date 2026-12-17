@@ -217,6 +217,10 @@ export type PromptInputProps = Omit<
   maxRows?: number;
   /** Extra controls beside the + button once the composer opens up. */
   leadingAction?: ReactNode;
+  /** WhatsApp layout: message pill with clip/camera inside and send bubble outside. */
+  variant?: "default" | "whatsapp";
+  /** Controls at the far right inside the pill (clip/camera in WhatsApp layout). */
+  trailingActions?: ReactNode;
   disabled?: boolean;
   /** Classes for the composer surface. */
   className?: string;
@@ -249,6 +253,8 @@ export function PromptInput({
   restoreOnStop = true,
   maxRows = 6,
   leadingAction,
+  variant = "default",
+  trailingActions,
   disabled = false,
   className = "",
   disableAnimation = false,
@@ -292,7 +298,11 @@ export function PromptInput({
   );
   const inner = Math.max(0, width - SURFACE_PADDING * 2);
   const inlineWidth =
-    inner - (hasMenu ? BUTTON : 0) - BUTTON - 4 - INLINE_INSET * 2;
+    inner -
+    (hasMenu ? BUTTON : 0) -
+    (variant === "whatsapp" ? 88 : BUTTON) -
+    4 -
+    INLINE_INSET * 2;
   const wideWidth = inner - WIDE_INSET * 2;
   // A zero-width space keeps a trailing newline's line in the measurement.
   const mirror = `${value}\u200b`;
@@ -480,17 +490,27 @@ export function PromptInput({
       style={[
         styles.field,
         { height: fieldHeight + FIELD_PADDING * 2 },
-        expanded ? styles.fieldWide : styles.fieldInline,
+        variant === "whatsapp" || !expanded
+          ? styles.fieldInline
+          : styles.fieldWide,
       ]}
       {...inputProps}
     />
   );
 
-  return (
+  const surface = (
     <Animated.View
       layout={reduce ? undefined : GLIDE}
       onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-      style={[styles.surface, expanded ? styles.card : styles.pill]}
+      style={[
+        styles.surface,
+        variant === "whatsapp"
+          ? styles.whatsappPill
+          : expanded
+            ? styles.card
+            : styles.pill,
+        variant === "whatsapp" ? styles.whatsappSurface : null,
+      ]}
       className={`bg-surface ${disabled ? "opacity-60" : ""} ${className}`}
     >
       {attachments.length > 0 ? (
@@ -506,22 +526,32 @@ export function PromptInput({
         </View>
       ) : null}
       {/* The field keeps one place in the tree, so it never loses focus as the shape changes. */}
-        <View style={expanded ? undefined : styles.row}>
-          {expanded ? null : plus}
-          {field}
-          {expanded ? null : send}
-        </View>
-      {expanded ? (
-        <Animated.View
-          entering={reduce ? undefined : FadeIn.duration(6)}
-          style={styles.toolbar}
-        >
+      {variant === "whatsapp" ? (
+        <View style={styles.whatsappRow}>
           {plus}
-          {leadingAction}
-          <View style={styles.spacer} />
-          {send}
-        </Animated.View>
-      ) : null}
+          {field}
+          {trailingActions}
+        </View>
+      ) : (
+        <>
+          <View style={expanded ? undefined : styles.row}>
+            {expanded ? null : plus}
+            {field}
+            {expanded ? null : send}
+          </View>
+          {expanded ? (
+            <Animated.View
+              entering={reduce ? undefined : FadeIn.duration(6)}
+              style={styles.toolbar}
+            >
+              {plus}
+              {leadingAction}
+              <View style={styles.spacer} />
+              {send}
+            </Animated.View>
+          ) : null}
+        </>
+      )}
       {width > 0 ? (
         <View
           pointerEvents="none"
@@ -550,11 +580,26 @@ export function PromptInput({
       ) : null}
     </Animated.View>
   );
+  if (variant !== "whatsapp") return surface;
+  return (
+    <View style={styles.whatsappWrap}>
+      {surface}
+      {send}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   surface: { overflow: "hidden", padding: SURFACE_PADDING },
   pill: { borderRadius: 70 },
+  whatsappWrap: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+  },
+  whatsappSurface: { flex: 1, minWidth: 0 },
+  whatsappPill: { borderRadius: 32 },
+  whatsappRow: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
   card: { borderRadius: 35 },
   // Botões (+/enviar) centrados na vertical do campo, também em uma
   // linha: com flex-end o enviar ficava deslocado do texto (0.14.0).

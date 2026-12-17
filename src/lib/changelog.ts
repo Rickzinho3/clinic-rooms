@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.0",
+    date: "2026-12-16",
+    items: [
+      "Campo de mensagem do chat igual ao WhatsApp: pílula com clip e câmera dentro e bolha de enviar ao lado. O clip abre Documento e as fotos do aparelho abaixo do campo, e o + fica só para ações do app, como enviar sua próxima reserva.",
+    ],
+  },
+  {
     version: "1.11.9",
     date: "2026-12-16",
     items: [

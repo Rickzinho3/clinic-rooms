@@ -20,6 +20,7 @@ import {
 } from "react";
 import {
   BackHandler,
+  FlatList,
   Image,
   Keyboard,
   Modal,
@@ -264,6 +265,13 @@ interface PendingFile {
   mimeType: string;
   size: number;
 }
+interface GalleryPhoto {
+  id: string;
+  uri: string;
+  filename: string;
+  width: number;
+  height: number;
+}
 interface PendingPhoto {
   uri: string;
   base64: string;
@@ -436,6 +444,19 @@ export default function Chat() {
     null,
   );
   const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
+  // Folha de anexos do clip (1.13.0): abre abaixo do input,
+  // empurrando ele pra cima, com Documento e as fotos do aparelho.
+  const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhoto[]>([]);
+  const [galleryCursor, setGalleryCursor] = useState<string | undefined>(
+    undefined,
+  );
+  const [galleryHasNext, setGalleryHasNext] = useState(false);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [galleryDenied, setGalleryDenied] = useState(false);
+  const [selectingPhotoId, setSelectingPhotoId] = useState<string | null>(
+    null,
+  );
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   // Card de confirmação da minha próxima reserva (ação do botão +).
   const [pendingBooking, setPendingBooking] =
@@ -966,7 +987,8 @@ export default function Chat() {
       setReplyingTo(null);
       setHighlightedId(null);
       setPendingPhoto(null);
-    setPendingFile(null);
+      setPendingFile(null);
+      setAttachSheetOpen(false);
       setPendingBooking(null);
       rowY.current.clear();
       nearBottom.current = true;
@@ -1171,6 +1193,7 @@ export default function Chat() {
     setReplyingTo(null);
     setPendingPhoto(null);
     setPendingFile(null);
+    setAttachSheetOpen(false);
     setPendingBooking(null);
     setHighlightedId(null);
     void loadList("silent");
@@ -1848,6 +1871,121 @@ export default function Chat() {
     }
   }
 
+
+  async function loadGalleryPhotos(reset: boolean) {
+    if (galleryLoading) return;
+    setGalleryLoading(true);
+    try {
+      const MediaLibrary = await import("expo-media-library/legacy");
+      const permission = await MediaLibrary.requestPermissionsAsync(
+        false,
+        ["photo"],
+      );
+      if (!permission.granted) {
+        setGalleryDenied(true);
+        setGalleryPhotos([]);
+        return;
+      }
+      setGalleryDenied(false);
+      const page = await MediaLibrary.getAssetsAsync({
+        first: 60,
+        after: reset ? undefined : galleryCursor,
+        mediaType: ["photo"],
+        sortBy: [["creationTime", false]],
+      });
+      const photos = page.assets.map((asset) => ({
+        id: asset.id,
+        uri: asset.uri,
+        filename: asset.filename,
+        width: asset.width,
+        height: asset.height,
+      }));
+      setGalleryPhotos((current) =>
+        reset ? photos : [...current, ...photos],
+      );
+      setGalleryCursor(page.endCursor);
+      setGalleryHasNext(page.hasNextPage);
+    } catch {
+      setGalleryDenied(true);
+      toast("Não deu para ler as fotos do aparelho", {
+        description: "Confira a permissão de fotos e tente de novo.",
+        status: "error",
+      });
+    } finally {
+      setGalleryLoading(false);
+    }
+  }
+
+  function openAttachSheet() {
+    // A folha ocupa o lugar do teclado, abaixo do input: fecha o
+    // teclado e ela empurra o composer pra cima no fluxo da tela.
+    promptInputRef.current?.blur();
+    Keyboard.dismiss();
+    setAttachSheetOpen(true);
+    void loadGalleryPhotos(true);
+  }
+
+  async function selectGalleryPhoto(photo: GalleryPhoto) {
+    if (selectingPhotoId) return;
+    setSelectingPhotoId(photo.id);
+    try {
+      const ext = photo.filename.split(".").pop()?.toLowerCase() ?? "";
+      const mimeType =
+        ext === "png"
+          ? "image/png"
+          : ext === "webp"
+            ? "image/webp"
+            : ext === "jpg" || ext === "jpeg"
+              ? "image/jpeg"
+              : null;
+      if (!mimeType) {
+        toast("Formato de foto não aceito", {
+          description: "Escolha uma foto JPG, PNG ou WebP.",
+          status: "error",
+        });
+        return;
+      }
+      const MediaLibrary = await import("expo-media-library/legacy");
+      const info = await MediaLibrary.getAssetInfoAsync(photo.id);
+      const uri = info.localUri ?? photo.uri;
+      const { File } = await import("expo-file-system");
+      const file = new File(uri);
+      if ((file.size ?? 0) > CHAT_PHOTO_MAX_BYTES) {
+        toast("Foto muito grande", {
+          description: "O limite é 25 MB por foto no chat.",
+          status: "error",
+        });
+        return;
+      }
+      const base64 = await file.base64();
+      if (Math.floor((base64.length * 3) / 4) > CHAT_PHOTO_MAX_BYTES) {
+        toast("Foto muito grande", {
+          description: "O limite é 25 MB por foto no chat.",
+          status: "error",
+        });
+        return;
+      }
+      setPendingFile(null);
+      setPendingPhoto({
+        uri,
+        base64,
+        mimeType,
+        width: photo.width,
+        height: photo.height,
+      });
+      setAttachSheetOpen(false);
+      // Legenda/citação continuam no input, como no fluxo atual.
+      setTimeout(() => promptInputRef.current?.focus(), 80);
+    } catch {
+      toast("Não foi possível ler a foto", {
+        description: "Tente outra foto da galeria.",
+        status: "error",
+      });
+    } finally {
+      setSelectingPhotoId(null);
+    }
+  }
+
   async function pickPhoto(source: "galeria" | "camera") {
     const permission =
       source === "camera"
@@ -2063,10 +2201,9 @@ export default function Chat() {
   }
 
   function onPromptAction(action: string) {
-    if (action === "foto-galeria") void pickPhoto("galeria");
-    else if (action === "foto-camera") void pickPhoto("camera");
-    else if (action === "arquivo") void pickFile();
-    else if (action === "minha-reserva") void openBookingConfirm();
+    // O + é só para ações do app; foto/câmera/documento moram no
+    // clip e na câmera da pílula (1.13.0).
+    if (action === "minha-reserva") void openBookingConfirm();
   }
 
   function goToQuoted(quotedId: string) {
@@ -2932,6 +3069,7 @@ export default function Chat() {
               placeholder='Mensagem'
               accessibilityLabel="Mensagem do chat"
               onFocus={() => {
+                setAttachSheetOpen(false);
                 // Teclado abrindo: quem estava no fim continua vendo
                 // as últimas mensagens acima do input.
                 if (nearBottom.current) {
@@ -2944,43 +3082,57 @@ export default function Chat() {
               disabled={loadingChat || Boolean(error) || !conversationId}
               maxLength={5000}
               multiline
-              actions={[
-                {
-                  value: "foto-galeria",
-                  label: "Foto da galeria",
-                  description: "Enviar uma foto nesta conversa",
-                  icon: (
-                    <MaterialSymbol
-                      name="photo_library"
-                      size={20}
-                      color={colors.primary}
-                    />
-                  ),
-                },
-                {
-                  value: "foto-camera",
-                  label: "Tirar foto",
-                  description: "Fotografar e enviar nesta conversa",
-                  icon: (
-                    <MaterialSymbol
-                      name="photo_camera"
-                      size={20}
-                      color={colors.primary}
-                    />
-                  ),
-                },
-                {
-                  value: "arquivo",
-                  label: "Arquivo",
-                  description: "Enviar um documento (até 10 MB)",
-                  icon: (
+              variant="whatsapp"
+              trailingActions={
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Anexar documento ou foto"
+                    disabled={loadingChat || Boolean(error) || !conversationId}
+                    onPress={() =>
+                      attachSheetOpen
+                        ? setAttachSheetOpen(false)
+                        : openAttachSheet()
+                    }
+                    android_ripple={{ color: "transparent" }}
+                    style={{
+                      height: 44,
+                      width: 40,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
                     <MaterialSymbol
                       name="attach_file"
-                      size={20}
-                      color={colors.primary}
+                      size={24}
+                      color={attachSheetOpen ? colors.primary : wa.muted}
                     />
-                  ),
-                },
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tirar foto"
+                    disabled={loadingChat || Boolean(error) || !conversationId}
+                    onPress={() => {
+                      setAttachSheetOpen(false);
+                      void pickPhoto("camera");
+                    }}
+                    android_ripple={{ color: "transparent" }}
+                    style={{
+                      height: 44,
+                      width: 40,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <MaterialSymbol
+                      name="photo_camera"
+                      size={24}
+                      color={wa.muted}
+                    />
+                  </Pressable>
+                </>
+              }
+              actions={[
                 {
                   value: "minha-reserva",
                   label: "Minha próxima reserva",
@@ -3031,6 +3183,152 @@ export default function Chat() {
                 setPendingFile(null);
               }}
             />
+            {attachSheetOpen ? (
+              <View
+                style={{
+                  marginTop: 8,
+                  height: 340,
+                  borderRadius: 24,
+                  overflow: "hidden",
+                  backgroundColor: wa.header,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 18,
+                    paddingHorizontal: 18,
+                    paddingTop: 14,
+                    paddingBottom: 10,
+                  }}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Enviar documento"
+                    onPress={() => {
+                      setAttachSheetOpen(false);
+                      void pickFile();
+                    }}
+                    style={{ alignItems: "center", gap: 5 }}
+                  >
+                    <View
+                      style={{
+                        height: 54,
+                        width: 54,
+                        borderRadius: 27,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: colors.primary,
+                      }}
+                    >
+                      <MaterialSymbol
+                        name="description"
+                        size={26}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                    <Text style={{ fontSize: 12.5, color: wa.text }}>
+                      Documento
+                    </Text>
+                  </Pressable>
+                </View>
+                {galleryDenied ? (
+                  <View
+                    style={{
+                      flex: 1,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 10,
+                      paddingHorizontal: 28,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        textAlign: "center",
+                        fontSize: 14,
+                        lineHeight: 20,
+                        color: wa.muted,
+                      }}
+                    >
+                      Sem acesso às fotos do aparelho. Libere a permissão
+                      para escolher uma foto aqui.
+                    </Text>
+                    <Button
+                      size="sm"
+                      onPress={() => void loadGalleryPhotos(true)}
+                    >
+                      Permitir acesso
+                    </Button>
+                  </View>
+                ) : galleryLoading && galleryPhotos.length === 0 ? (
+                  <View
+                    style={{
+                      flex: 1,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Loader
+                      variant="spinner"
+                      size={32}
+                      color={colors.primary}
+                      label="Carregando fotos"
+                    />
+                  </View>
+                ) : galleryPhotos.length === 0 ? (
+                  <View
+                    style={{
+                      flex: 1,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingHorizontal: 28,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        textAlign: "center",
+                        fontSize: 14,
+                        color: wa.muted,
+                      }}
+                    >
+                      Nenhuma foto neste aparelho ainda.
+                    </Text>
+                  </View>
+                ) : (
+                  <FlatList
+                    data={galleryPhotos}
+                    keyExtractor={(photo) => photo.id}
+                    numColumns={4}
+                    contentContainerStyle={{ padding: 2 }}
+                    onEndReached={() => {
+                      if (galleryHasNext) void loadGalleryPhotos(false);
+                    }}
+                    onEndReachedThreshold={0.6}
+                    renderItem={({ item }) => (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Enviar foto ${item.filename}`}
+                        disabled={selectingPhotoId !== null}
+                        onPress={() => void selectGalleryPhoto(item)}
+                        style={{ flex: 1 / 4, padding: 2 }}
+                      >
+                        <Image
+                          source={{ uri: item.uri }}
+                          style={{
+                            width: "100%",
+                            aspectRatio: 1,
+                            borderRadius: 6,
+                            opacity:
+                              selectingPhotoId === item.id ? 0.45 : 1,
+                          }}
+                        />
+                      </Pressable>
+                    )}
+                  />
+                )}
+              </View>
+            ) : null}
           </View>
         </View>
         </Animated.View>
