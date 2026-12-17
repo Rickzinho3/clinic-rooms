@@ -114,19 +114,14 @@ export type BottomSheetProps = {
   /** Opens, snaps and closes without movement, independently of the system preference. */
   disableAnimation?: boolean;
   /**
-   * In-flow instead of overlay: no scrim. Only the smallest snap point
-   * is reserved in the flow, pushing whatever sits above it up (the
-   * chat composer, taking the keyboard's place); expanding past that
-   * point paints over the content above, which stays where it was.
-   * Needs snapPoints.
+   * Absolute layer instead of overlay: no scrim and no space in the
+   * flow (constant geometry — opening/closing never relayouts what
+   * sits above, such as the chat list/composer, which follow the
+   * visible height by transform). Expanding paints over the content
+   * above, which stays where it was. Needs snapPoints.
    */
   embedded?: boolean;
-  /**
-   * Embedded only: space kept in the flow while the sheet is present,
-   * even as it slides below that height on the way out, so whatever
-   * sits above it (the chat composer) stops at its resting place
-   * instead of dipping into the bottom inset and jumping back.
-   */
+  /** @deprecated Embedded reserves no flow space anymore. */
   embeddedMinHeight?: number;
   /**
    * Embedded only: mounted and resting at its snap point, but covered
@@ -618,20 +613,15 @@ export function BottomSheet({
       },
     ],
   }));
-  // Embedded: the in-flow space is the visible part of the sheet capped
-  // at the smallest snap point, so opening pushes the content above it
-  // up to that point and closing lets it back down, following the drag.
-  // Past that point the sheet expands over the content above instead of
-  // pushing it further: the composer stays put, sheet passing over it.
   const embeddedReserved = snapHeights[0] ?? height;
-  // The in-flow space is FIXED at the smallest snap point while the
-  // sheet is present (1.19.0): animating this height relayouted the
-  // conversation behind it on every frame of open/close. What moves
-  // is transform only — the sheet itself, and whatever sits above it
-  // following `visibleHeight`. The space appears/disappears in one
-  // frame, compensated by that same transform, so nothing jumps.
+  // Embedded reserves NO flow space (1.19.1, constant geometry):
+  // the container is a zero-height absolute layer and only
+  // transforms move — the sheet itself, and whatever sits above it
+  // following `visibleHeight`. Nothing grows/shrinks at the start
+  // or end, so the content above never jumps or flashes.
+  void embeddedMinHeight;
   const embeddedStyle = useAnimatedStyle(() => ({
-    height: exited ? 0 : Math.max(embeddedMinHeight, embeddedReserved),
+    height: 0,
     opacity: shown.value,
   }));
   useAnimatedReaction(
@@ -1045,7 +1035,16 @@ export function BottomSheetHeader({
 }
 
 const styles = StyleSheet.create({
-  embedded: { overflow: "visible", position: "relative", zIndex: 20, elevation: 20 },
+  embedded: {
+    overflow: "visible",
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 0,
+    zIndex: 20,
+    elevation: 20,
+  },
   sheet: {
     position: "absolute",
     left: 0,

@@ -515,12 +515,12 @@ export default function Chat() {
   // Legenda da tela própria de foto/documento (1.14.0): anexo não
   // aparece mais no input; selecionar abre a tela com campo embaixo.
   const [caption, setCaption] = useState("");
-  // Folha de anexos do clip + teclado (1.19.0): a máquina de
+  // Folha de anexos do clip + teclado (1.19.1): a máquina de
   // estados mora no ChatBottomPanel isolado, com o progresso
-  // nativo do teclado. Aqui ficam só o modo/presença (clip ativo
-  // e margens do composer) e o `shift` que a conversa+composer
-  // seguem por transform — nada de animar altura de layout, que
-  // relayoutava a lista a cada frame ao abrir/fechar a folha.
+  // nativo do teclado. Geometria constante: painel absoluto fora
+  // do fluxo, lista estendida/recortada e composer separado, tudo
+  // seguindo `shift` por transform — nada muda de altura no
+  // começo/fim, então não sobra vazio no topo nem pisca no fim.
   const bottomPanelRef = useRef<ChatBottomPanelHandle>(null);
   const [attachMode, setAttachMode] =
     useState<ChatBottomPanelMode>("closed");
@@ -529,11 +529,9 @@ export default function Chat() {
     attachModeRef.current = mode;
     setAttachMode(mode);
   }, []);
-  const [attachSheetPresent, setAttachSheetPresent] = useState(false);
-  const bottomPanelShift = useSharedValue(0);
-  const bottomPanelShiftStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: bottomPanelShift.value }],
-  }));
+  // shift descansa em `bottomTravel` (altura do teclado) com tudo
+  // fechado e em 0 com teclado/folha abertos.
+  const bottomPanelShift = useSharedValue(340);
   const [lastKeyboardHeight, setLastKeyboardHeight] = useState(340);
   const lastKeyboardHeightRef = useRef(340);
   // Quanto a janela encolheu sozinha com o teclado (Expo Go): a
@@ -546,6 +544,18 @@ export default function Chat() {
   const keyboardFloatingRef = useRef(false);
   const keyboardVisibleRef = useRef(false);
   const composerHeightRef = useRef(0);
+  const [composerHeight, setComposerHeight] = useState(72);
+  const bottomTravel = Math.max(0, lastKeyboardHeight - keyboardShrink);
+  const bottomListShiftStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateY: bottomPanelShift.value }] }),
+    [],
+  );
+  const bottomComposerShiftStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ translateY: bottomPanelShift.value - bottomTravel }],
+    }),
+    [bottomTravel],
+  );
   const galleryLoadingRef = useRef(false);
   const [galleryPhotos, setGalleryPhotos] =
     useState<GalleryPhoto[]>(galleryMemoryCache);
@@ -3262,6 +3272,8 @@ export default function Chat() {
               backgroundColor: wa.header,
               borderBottomWidth: 1,
               borderBottomColor: colors.border,
+              zIndex: 40,
+              elevation: 40,
             }}
           >
             <Pressable
@@ -3436,18 +3448,39 @@ export default function Chat() {
               Sem conexão — mostrando as mensagens salvas neste aparelho.
             </Text>
           ) : null}
-          {/* Lista + composer seguem o painel inferior por transform
-              (1.19.0): abrir/fechar teclado e folha não relayouta a
-              lista a cada frame. O cabeçalho fica parado. */}
-          <Animated.View
-            style={[{ flex: 1, minHeight: 0 }, bottomPanelShiftStyle]}
-          >
-          <View style={{ flex: 1, minHeight: 0 }}>
+          {/* Geometria constante (1.19.1): fundo fixo, lista
+              estendida/recortada seguindo shift, composer separado
+              absoluto e painel fora do fluxo. Abrir/fechar teclado
+              e folha é só transform — sem vazio no topo, sem
+              relayout e sem piscada no fim. Cabeçalho parado. */}
+          <View style={{ flex: 1, minHeight: 0, position: "relative" }}>
             <ChatBackgroundPattern
               color={wa.pattern}
               width={windowWidth}
               height={windowHeight}
             />
+            <View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                overflow: "hidden",
+              }}
+            >
+              <Animated.View
+                style={[
+                  {
+                    position: "absolute",
+                    top: -bottomTravel,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                  },
+                  bottomListShiftStyle,
+                ]}
+              >
           {loadingChat || error || messages.length === 0 ? (
             <ScrollView
               className="flex-1"
@@ -3570,7 +3603,11 @@ export default function Chat() {
               style={{ flex: 1, minHeight: 0, backgroundColor: "transparent" }}
               contentContainerStyle={{
                 paddingHorizontal: 12,
-                paddingVertical: 12,
+                // Lista invertida: paddingTop é o respiro visual
+                // inferior (acima do composer), constante em
+                // qualquer posição do shift; paddingBottom é o topo.
+                paddingTop: bottomTravel + composerHeight + 12,
+                paddingBottom: 12,
               }}
               keyboardShouldPersistTaps="handled"
               initialNumToRender={20}
@@ -3623,22 +3660,33 @@ export default function Chat() {
               }
             />
           )}
-          </View>
+              </Animated.View>
+            </View>
 
-          <View
+          <Animated.View
             className="px-4 pt-1"
             onLayout={(event) => {
-              composerHeightRef.current = event.nativeEvent.layout.height;
+              const height = event.nativeEvent.layout.height;
+              composerHeightRef.current = height;
+              if (Math.abs(height - composerHeight) >= 1) {
+                setComposerHeight(height);
+              }
             }}
-            style={{
-              flexGrow: 0,
-              flexShrink: 0,
-              // Com a folha presente, o respiro abaixo do input é
-              // o mesmo que ele tinha acima do teclado (folga de 8
-              // + os 12 de sempre): o input não se move na troca.
-              paddingBottom: attachSheetPresent ? 20 : 12,
-              backgroundColor: wa.bg,
-            }}
+            style={[
+              {
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 20,
+                elevation: 20,
+                // Respiro constante (1.19.1): o mesmo fechado,
+                // acima do teclado e acima da folha.
+                paddingBottom: 12,
+                backgroundColor: wa.bg,
+              },
+              bottomComposerShiftStyle,
+            ]}
           >
             <ChatComposer
               ref={promptInputRef}
@@ -3658,7 +3706,6 @@ export default function Chat() {
               onClipPress={onComposerClip}
               onCameraPress={onComposerCamera}
             />
-          </View>
           </Animated.View>
           <ChatBottomPanel
             ref={bottomPanelRef}
@@ -3670,7 +3717,6 @@ export default function Chat() {
             floatingKeyboardRef={keyboardFloatingRef}
             sheetBackground={wa.header}
             onModeChange={onAttachModeChange}
-            onPresentChange={setAttachSheetPresent}
             onWarmGallery={onWarmGallery}
             onRevealGallery={onRevealGallery}
             onFocusInput={onFocusComposerInput}
@@ -3692,6 +3738,7 @@ export default function Chat() {
               onEndReached={onGalleryEndReached}
             />
           </ChatBottomPanel>
+          </View>
         </View>
         </Animated.View>
       ) : null}

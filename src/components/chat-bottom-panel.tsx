@@ -39,10 +39,12 @@ import { BottomSheet } from "./bottom-sheet";
  * (react-native-keyboard-controller, WindowInsetsAnimation):
  * altura/progresso quadro a quadro na thread de UI.
  *
- * Nada aqui anima altura de layout: o espaço reservado é fixo
- * enquanto o painel está presente e quem se move é transform —
- * a folha, e a conversa+composer seguindo `shift`. Fechar a
- * folha não relayouta a lista de mensagens a cada frame.
+ * Geometria constante (1.19.1): o painel é camada absoluta fora
+ * do fluxo e nada muda de altura no começo/fim. `shift` descansa
+ * em `lift` (altura do teclado acima do rodapé) com tudo fechado
+ * e em 0 com teclado/folha abertos; a lista estendida/recortada e
+ * o composer seguem esse valor por transform, sem vazio no topo
+ * nem salto de layout quando a folha termina de fechar.
  */
 
 export type ChatBottomPanelMode = "closed" | "keyboard" | "sheet";
@@ -80,7 +82,6 @@ interface Props {
   floatingKeyboardRef: { current: boolean };
   sheetBackground: string;
   onModeChange: (mode: ChatBottomPanelMode) => void;
-  onPresentChange: (present: boolean) => void;
   /** Aquecer a galeria sem pedir permissão (folha atrás do teclado). */
   onWarmGallery: () => void;
   /** Folha revelada/aberta: carregar a galeria pedindo permissão. */
@@ -102,7 +103,6 @@ export const ChatBottomPanel = memo(
       floatingKeyboardRef,
       sheetBackground,
       onModeChange,
-      onPresentChange,
       onWarmGallery,
       onRevealGallery,
       onFocusInput,
@@ -157,14 +157,12 @@ export const ChatBottomPanel = memo(
       },
       [onModeChange],
     );
-    const setPresentBoth = useCallback(
-      (next: boolean) => {
-        presentRef.current = next;
-        setPresent(next);
-        onPresentChange(next);
-      },
-      [onPresentChange],
-    );
+    // Presença só controla visibilidade/toque da camada absoluta;
+    // nunca layout (geometria constante).
+    const setPresentBoth = useCallback((next: boolean) => {
+      presentRef.current = next;
+      setPresent(next);
+    }, []);
 
     // shift + offset da folha, derivados na thread de UI:
     // - teclado com folha atrás: a conversa desce o que falta pro
@@ -176,29 +174,38 @@ export const ChatBottomPanel = memo(
       () => ({
         phase: phase.value,
         reserved: reservedShared.value,
-        keyboard: Math.min(
-          reservedShared.value,
-          Math.max(0, -keyboardProgressHeight.value),
-        ),
+        inset: bottomInset,
+        keyboard: Math.max(0, -keyboardProgressHeight.value),
         sheet: sheetVisible.value,
       }),
       (current) => {
+        // lift: quanto o teclado/folha ocupa acima do rodapé da
+        // conversa (a folha se estende pelo inset inferior).
+        const lift = Math.max(0, current.reserved - current.inset);
         if (current.phase === PHASE_KEYBOARD_BEHIND) {
-          const missing = Math.max(0, current.reserved - current.keyboard);
+          const missing = Math.max(
+            0,
+            Math.min(lift, lift - current.keyboard),
+          );
           shift.value = missing;
           coveredOffset.value = missing;
         } else if (current.phase === PHASE_KEYBOARD_OVER) {
           shift.value = 0;
           coveredOffset.value = 0;
         } else if (current.phase === PHASE_SHEET) {
-          shift.value = Math.max(0, current.reserved - current.sheet);
+          shift.value = Math.max(
+            0,
+            Math.min(lift, current.reserved - current.sheet),
+          );
           coveredOffset.value = 0;
         } else {
-          shift.value = 0;
+          // Fechado descansa em lift: é a posição final da lista
+          // estendida, sem salto quando a folha some.
+          shift.value = lift;
           coveredOffset.value = 0;
         }
       },
-      [],
+      [bottomInset],
     );
 
     const armGallery = useCallback(() => {
@@ -274,8 +281,8 @@ export const ChatBottomPanel = memo(
         return;
       }
       // Revelada: desce animada e a conversa desce junto por
-      // transform (shift segue a altura visível). O onClosed tira
-      // o espaço reservado no mesmo frame em que o shift zera.
+      // transform (shift segue a altura visível até descansar em
+      // lift). O onClosed só esconde a camada, sem mudar layout.
       setInstant(false);
       setModeBoth("closed");
     }, [onBlurInput, phase, setModeBoth, setPresentBoth]);
@@ -352,10 +359,16 @@ export const ChatBottomPanel = memo(
 
     return (
       <View
+        pointerEvents={present ? "auto" : "none"}
         style={{
-          marginBottom: present ? -bottomInset : 0,
-          overflow: present ? "visible" : "hidden",
-          height: present ? undefined : 0,
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: -bottomInset,
+          height: 0,
+          zIndex: 30,
+          elevation: 30,
+          opacity: present ? 1 : 0,
         }}
       >
         <BottomSheet

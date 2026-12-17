@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.19.1",
+    date: "2026-12-17",
+    items: [
+      "Chat sem vazio nem piscada ao fechar a folha de fotos ou o teclado: a conversa desce já com as mensagens antigas no lugar, sem aquele espaço vazio no topo.",
+    ],
+  },
+  {
     version: "1.19.0",
     date: "2026-12-17",
     items: [
