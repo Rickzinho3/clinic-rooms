@@ -1,5 +1,5 @@
 -- ============================================================================
--- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0, corrigida na 1.16.1 e na 1.16.2)
+-- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0, corrigida na 1.16.1, 1.16.2, 1.16.3 e 1.16.4)
 -- ----------------------------------------------------------------------------
 -- Rodar DEPOIS das migrations anteriores do chat (em especial
 -- 20261214111500 citações/apagar, 20261214123000 fotos, 20261214231500
@@ -48,6 +48,13 @@ alter table public.chat_participants
 -- id que a ordenação da prévia usa.
 create index if not exists chat_messages_conversation_created_id_idx
   on public.chat_messages (conversation_id, created_at desc, id desc);
+
+-- Recria do zero: se uma versão anterior da função ficou no banco
+-- com retorno ou corpo divergente (ex.: lendo c.tipo), o
+-- create or replace sozinho pode não substituir (ele não troca o
+-- tipo de retorno). O drop garante idempotência real: rodar esta
+-- migration de novo sempre deixa a função exatamente como abaixo.
+drop function if exists public.chat_conversation_summaries();
 
 create or replace function public.chat_conversation_summaries()
 returns table (

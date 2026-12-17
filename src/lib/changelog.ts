@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.16.4",
+    date: "2026-12-17",
+    items: [
+      "Correção da atualização do servidor da lista de conversas: ela agora apaga e recria a consulta do zero, para rodar de novo sem ficar presa numa versão antiga com coluna errada.",
+    ],
+  },
+  {
     version: "1.16.3",
     date: "2026-12-17",
     items: [
