@@ -110,9 +110,11 @@ export type BottomSheetProps = {
   /** Opens, snaps and closes without movement, independently of the system preference. */
   disableAnimation?: boolean;
   /**
-   * In-flow instead of overlay: no scrim, and the space it takes grows
-   * and shrinks with the sheet, pushing whatever sits above it up (the
-   * chat composer, taking the keyboard's place). Needs snapPoints.
+   * In-flow instead of overlay: no scrim. Only the smallest snap point
+   * is reserved in the flow, pushing whatever sits above it up (the
+   * chat composer, taking the keyboard's place); expanding past that
+   * point paints over the content above, which stays where it was.
+   * Needs snapPoints.
    */
   embedded?: boolean;
   /**
@@ -494,15 +496,18 @@ export function BottomSheet({
     opacity: shown.value,
     transform: [{ translateY: y.value - raise.value }],
   }));
-  // Embedded: the in-flow space is exactly the visible part of the
-  // sheet, so opening pushes the content above it up and closing lets
-  // it back down, following the drag too.
+  // Embedded: the in-flow space is the visible part of the sheet capped
+  // at the smallest snap point, so opening pushes the content above it
+  // up to that point and closing lets it back down, following the drag.
+  // Past that point the sheet expands over the content above instead of
+  // pushing it further: the composer stays put, sheet passing over it.
+  const embeddedReserved = snapHeights[0] ?? height;
   const embeddedStyle = useAnimatedStyle(() => ({
     height: Math.max(
       embeddedMinHeight,
       y.value >= OFFSCREEN
         ? 0
-        : Math.min(height, Math.max(0, height - y.value)),
+        : Math.min(embeddedReserved, Math.max(0, height - y.value)),
     ),
     opacity: shown.value,
   }));
@@ -828,7 +833,7 @@ export function BottomSheetHeader({
 }
 
 const styles = StyleSheet.create({
-  embedded: { overflow: "hidden" },
+  embedded: { overflow: "visible", position: "relative", zIndex: 20, elevation: 20 },
   sheet: {
     position: "absolute",
     left: 0,
