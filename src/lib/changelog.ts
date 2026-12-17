@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.3",
+    date: "2026-12-17",
+    items: [
+      "Correção interna para a verificação automática de código passar: nada muda no uso do app.",
+    ],
+  },
+  {
     version: "1.15.2",
     date: "2026-12-17",
     items: [

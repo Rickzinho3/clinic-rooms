@@ -91,11 +91,12 @@ function RootContent() {
           {ready ? (
             <ThemeProvider value={navigationTheme}>
               <Stack
-                // Nunca destacar/esconder a tela que está saindo: com o
-                // padrão, o conteúdo do perfil sumia antes do fim da
-                // animação de fechar (1.10.1). A tela sai inteira.
-                detachInactiveScreens={false}
-                activityEnabled={false}
+                // A tela que está saindo sai inteira: quem segura o
+                // conteúdo do perfil até o fim da animação de fechar é
+                // o snapshot em app/perfil/[id].tsx (1.10.1). As props
+                // detachInactiveScreens/activityEnabled eram do stack
+                // JS e nunca valeram neste Stack nativo — removidas na
+                // 1.15.3 pro typecheck (check.yaml) passar.
                 screenOptions={{
                   headerShown: false,
                   // Transição de página em todo o app: desliza da direita
