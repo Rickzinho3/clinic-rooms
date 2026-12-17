@@ -3,8 +3,8 @@ name: Verificação de código
 on:
   workflow_dispatch:
     inputs:
-      commit_message:
-        description: "Mensagem de checkout"
+      dispatch_type:
+        description: "Tipo de execução"
         default: Automatic dispatch
         type: choice
         options:
@@ -21,6 +21,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Informações da execução
+        run: | 
+          echo "Evento: ${{ github.event_name }}"
+    
       - name: Baixar repositório
         uses: actions/checkout@v4
   
