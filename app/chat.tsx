@@ -3202,27 +3202,27 @@ export default function Chat() {
                 setPendingFile(null);
               }}
             />
-            {attachSheetOpen ? (
+            <View style={{ marginTop: attachSheetOpen ? 8 : 0 }}>
               <BottomSheet
-                // style={{
-                //   marginTop: 8,
-                //   height: 340,
-                //   borderRadius: 24,
-                //   overflow: "hidden",
-                //   backgroundColor: wa.header,
-                // }}
+                embedded
+                snapPoints={[340]}
+                style={{
+                  borderRadius: 24,
+                  overflow: "hidden",
+                  backgroundColor: wa.header,
+                }}
                 open={attachSheetOpen}
                 onClose={() => setAttachSheetOpen(false)}
               >
-                <BottomSheetScrollView
-                  // style={{
-                  //   flexDirection: "row",
-                  //   alignItems: "center",
-                  //   gap: 18,
-                  //   paddingHorizontal: 18,
-                  //   paddingTop: 14,
-                  //   paddingBottom: 10,
-                  // }}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 18,
+                    paddingHorizontal: 18,
+                    paddingTop: 14,
+                    paddingBottom: 10,
+                  }}
                 >
                   <Pressable
                     accessibilityRole="button"
@@ -3253,7 +3253,7 @@ export default function Chat() {
                       Documento
                     </Text>
                   </Pressable>
-                </BottomSheetScrollView>
+                </View>
                 {galleryDenied ? (
                   <View
                     style={{
@@ -3329,6 +3329,7 @@ export default function Chat() {
                   </View>
                 ) : (
                   <FlatList
+                    style={{ flex: 1 }}
                     data={galleryPhotos}
                     keyExtractor={(photo) => photo.id}
                     numColumns={4}
@@ -3360,7 +3361,7 @@ export default function Chat() {
                   />
                 )}
               </BottomSheet>
-            ) : null}
+            </View>
           </View>
         </View>
         </Animated.View>

@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.2",
+    date: "2026-12-16",
+    items: [
+      "A folha de anexos do clip agora abre abaixo do campo de mensagem, empurrando ele para cima e ocupando o lugar do teclado, igual ao WhatsApp. Arrastar pela alça fecha a folha e o campo desce de volta.",
+    ],
+  },
+  {
     version: "1.13.1",
     date: "2026-12-16",
     items: [

@@ -9,12 +9,14 @@ import {
   useState,
 } from "react";
 import {
+  BackHandler,
   Keyboard,
   type LayoutChangeEvent,
   Platform,
   Pressable,
   type ScrollViewProps,
   StyleSheet,
+  type ViewStyle,
   Text,
   useWindowDimensions,
   View,
@@ -107,6 +109,14 @@ export type BottomSheetProps = {
   labels?: Partial<BottomSheetLabels>;
   /** Opens, snaps and closes without movement, independently of the system preference. */
   disableAnimation?: boolean;
+  /**
+   * In-flow instead of overlay: no scrim, and the space it takes grows
+   * and shrinks with the sheet, pushing whatever sits above it up (the
+   * chat composer, taking the keyboard's place). Needs snapPoints.
+   */
+  embedded?: boolean;
+  /** Extra style for the sheet's surface. */
+  style?: ViewStyle;
   children: ReactNode;
 };
 
@@ -176,6 +186,8 @@ export function BottomSheet({
   className = "",
   labels,
   disableAnimation = false,
+  embedded = false,
+  style,
   children,
 }: BottomSheetProps) {
   const reducedMotion = useReducedMotionPreference();
@@ -272,7 +284,12 @@ export function BottomSheet({
       settle(openIndex);
       return;
     }
-    if (reduce) {
+    if (reduce && embedded) {
+      resting.value = closed.value;
+      y.value = withTiming(closed.value, FADE, (done) => {
+        if (done) scheduleOnRN(hide);
+      });
+    } else if (reduce) {
       shown.value = withTiming(0, FADE, (done) => {
         if (done) scheduleOnRN(hide);
       });
@@ -324,7 +341,7 @@ export function BottomSheet({
 
   // Lift above the keyboard, keeping the top edge under `topInset`.
   useEffect(() => {
-    if (!present) return;
+    if (!present || embedded) return;
     const ios = Platform.OS === "ios";
     const move = (to: number, duration?: number) => {
       lift.value = withTiming(to, {
@@ -349,7 +366,17 @@ export function BottomSheet({
       hideKeyboard.remove();
       lift.value = 0;
     };
-  }, [bottomInset, lift, present, reduce]);
+  }, [bottomInset, embedded, lift, present, reduce]);
+
+  // Embedded has no overlay to catch the back button.
+  useEffect(() => {
+    if (!embedded || !open || !dismissible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [close, dismissible, embedded, open]);
 
   const scrollGesture = useMemo(() => Gesture.Native(), []);
 
@@ -453,6 +480,16 @@ export function BottomSheet({
     opacity: shown.value,
     transform: [{ translateY: y.value - raise.value }],
   }));
+  // Embedded: the in-flow space is exactly the visible part of the
+  // sheet, so opening pushes the content above it up and closing lets
+  // it back down, following the drag too.
+  const embeddedStyle = useAnimatedStyle(() => ({
+    height:
+      y.value >= OFFSCREEN
+        ? 0
+        : Math.min(height, Math.max(0, height - y.value)),
+    opacity: shown.value,
+  }));
   // The footer stays on the visible bottom edge, and takes whatever lift the
   // sheet couldn't, overlapping the content above it to stay over the keyboard.
   const footerStyle = useAnimatedStyle(() => ({
@@ -495,6 +532,76 @@ export function BottomSheet({
 
   const expandable = snapHeights.length > 1;
 
+  if (embedded) {
+    return (
+      <Animated.View
+        style={[styles.embedded, embeddedStyle]}
+        pointerEvents={closing ? "none" : "auto"}
+        accessibilityElementsHidden={closing}
+        importantForAccessibility={closing ? "no-hide-descendants" : "auto"}
+      >
+        <Animated.View
+            accessibilityLabel={accessibilityLabel}
+            onAccessibilityEscape={dismissible ? close : undefined}
+            onLayout={onSheetLayout}
+            style={[
+              styles.sheet,
+              fit ? { maxHeight } : { height },
+              sheetStyle,
+              style,
+            ]}
+            className={`border-x border-t border-border bg-background ${className}`}
+          >
+            <SheetContext.Provider value={context}>
+              <GestureDetector gesture={pan}>
+              <View
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel={text.handle}
+                accessibilityActions={
+                  expandable
+                    ? [{ name: "increment" }, { name: "decrement" }]
+                    : undefined
+                }
+                onAccessibilityAction={({ nativeEvent }) => {
+                  const at = Math.max(0, current.current);
+                  if (nativeEvent.actionName === "increment") snapTo(at + 1);
+                  if (nativeEvent.actionName === "decrement") snapTo(at - 1);
+                }}
+                className="items-center pt-2.5 pb-2"
+              >
+                <View className="h-1.5 w-10 rounded-full bg-border-strong" />
+              </View>
+              </GestureDetector>
+              <View
+                style={[
+                  fit ? styles.fitBody : styles.body,
+                  { paddingBottom: bodyPadding },
+                ]}
+              >
+                {children}
+              </View>
+            </SheetContext.Provider>
+            {footer ? (
+              <Animated.View
+                onLayout={(e) =>
+                  setFooterHeight(Math.round(e.nativeEvent.layout.height))
+                }
+                style={[
+                  styles.footer,
+                  { paddingBottom: bottomInset },
+                  footerStyle,
+                ]}
+                className="border-t border-border bg-background px-4 pt-3"
+              >
+                {footer}
+              </Animated.View>
+            ) : null}
+        </Animated.View>
+      </Animated.View>
+    );
+  }
+
   return (
     <Overlay onRequestClose={() => (dismissible ? close() : undefined)}>
       <View
@@ -520,7 +627,7 @@ export function BottomSheet({
             accessibilityLabel={accessibilityLabel}
             onAccessibilityEscape={dismissible ? close : undefined}
             onLayout={onSheetLayout}
-            style={[styles.sheet, fit ? { maxHeight } : { height }, sheetStyle]}
+            style={[styles.sheet, fit ? { maxHeight } : { height }, sheetStyle, style]}
             className={`border-x border-t border-border bg-background ${className}`}
           >
             <SheetContext.Provider value={context}>
@@ -694,6 +801,7 @@ export function BottomSheetHeader({
 }
 
 const styles = StyleSheet.create({
+  embedded: { overflow: "hidden" },
   sheet: {
     position: "absolute",
     left: 0,
