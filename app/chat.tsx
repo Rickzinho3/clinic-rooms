@@ -449,13 +449,11 @@ export default function Chat() {
   // Presente durante a animação de fechar: as margens da folha
   // (colada nas laterais/embaixo) só saem quando ela some de vez.
   const [attachSheetPresent, setAttachSheetPresent] = useState(false);
-  // Abrindo com o teclado aberto, a folha sobe de uma vez pra
-  // preencher a tela (snap cheio), sem o input descer nem subir:
-  // o espaço reservado continua sendo o do teclado e ela passa
-  // por cima do input. Sem teclado, abre na altura dele e o
-  // arrasto pra cima expande por cima do input parado.
+  // Abrindo com o teclado aberto, a folha aparece de uma vez
+  // exatamente na altura dele, no lugar dele, sem o input
+  // descer nem subir; arrastando pra cima ela preenche a tela
+  // por cima do input parado.
   const [attachSheetInstant, setAttachSheetInstant] = useState(false);
-  const [attachInitialSnap, setAttachInitialSnap] = useState(0);
   const [lastKeyboardHeight, setLastKeyboardHeight] = useState(340);
   const [attachExpandedHeight, setAttachExpandedHeight] = useState(0);
   const composerHeightRef = useRef(0);
@@ -1968,14 +1966,12 @@ export default function Chat() {
   }
 
   function openAttachSheet() {
-    // Igual ao WhatsApp: a folha entra por cima do lugar do
-    // teclado, colada nas laterais e embaixo. Com o teclado
-    // aberto ela já sobe de uma vez pra preencher a tela,
-    // passando por cima do input, e o padding do teclado sai
-    // no mesmo frame, então o input não desce nem sobe na
-    // troca. Sem teclado, abre na altura dele; arrastando pra
-    // cima ela preenche a tela por cima do input parado, e
-    // só aí a galeria rola.
+    // Igual ao WhatsApp: a folha entra colada nas laterais e
+    // embaixo, exatamente na altura do teclado. Com ele aberto,
+    // o teclado some e ela fica no lugar dele: o padding sai
+    // no mesmo frame, então o input não se mexe na troca.
+    // Arrastando pra cima ela preenche a tela por cima do
+    // input parado, e só aí a galeria rola.
     const keyboardOpen = keyboardHeightRef.current > 0;
     if (attachSheetTimerRef.current)
       clearTimeout(attachSheetTimerRef.current);
@@ -1987,7 +1983,6 @@ export default function Chat() {
         windowHeight - insets.top - 56,
       ),
     );
-    setAttachInitialSnap(keyboardOpen ? 1 : 0);
     setAttachSheetInstant(keyboardOpen);
     setAttachSheetPresent(true);
     setAttachSheetOpen(true);
@@ -3278,7 +3273,6 @@ export default function Chat() {
           >
               <BottomSheet
                 embedded
-                initialSnap={attachInitialSnap}
                 embeddedMinHeight={Math.max(0, insets.bottom - 8)}
                 disableAnimation={attachSheetInstant}
                 bottomInset={insets.bottom}

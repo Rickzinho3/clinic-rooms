@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.5",
+    date: "2026-12-17",
+    items: [
+      "Folha de anexos do clip: abrindo com o teclado aberto, ela aparece exatamente na altura dele, no lugar dele, sem o campo de mensagem se mover. Arrastando para cima, ela preenche a tela por cima do campo parado.",
+    ],
+  },
+  {
     version: "1.13.4",
     date: "2026-12-17",
     items: [
