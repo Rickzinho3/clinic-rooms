@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.1",
+    date: "2026-12-16",
+    items: [
+      "Campo de mensagem do chat alinhado: pílula e bolha de enviar com a mesma altura, clip, câmera e texto centrados na vertical. A permissão de fotos da galeria do clip foi reforçada e, sem acesso à leitura embutida, dá para escolher a foto pelo seletor do sistema.",
+    ],
+  },
+  {
     version: "1.13.0",
     date: "2026-12-16",
     items: [

@@ -65,6 +65,7 @@ export type PromptAttachment = {
 const LINE_HEIGHT = 15;
 const FIELD_PADDING = 6;
 const BUTTON = 50;
+const WHATSAPP_HEIGHT = 56;
 const SURFACE_PADDING = 6;
 const INLINE_INSET = 6;
 const WIDE_INSET = 10;
@@ -108,6 +109,7 @@ function RoundButton({
   onPress,
   className,
   reduce,
+  size = BUTTON,
   children,
 }: {
   label: string;
@@ -115,6 +117,7 @@ function RoundButton({
   onPress?: () => void;
   className: string;
   reduce: boolean;
+  size?: number;
   children: ReactNode;
 }) {
   const scale = useSharedValue(1);
@@ -136,7 +139,14 @@ function RoundButton({
         scale.value = withSpring(1, SPRING_PRESS);
       }}
     >
-      <Animated.View style={[styles.round, style]} className={className}>
+      <Animated.View
+        style={[
+          styles.round,
+          { width: size, height: size, borderRadius: size / 2 },
+          style,
+        ]}
+        className={className}
+      >
         {children}
       </Animated.View>
     </Pressable>
@@ -374,7 +384,13 @@ export function PromptInput({
           }}
         >
           <Animated.View
-            style={[styles.round, plusPressStyle]}
+            style={[
+              styles.round,
+              variant === "whatsapp"
+                ? { width: 48, height: WHATSAPP_HEIGHT, borderRadius: 24 }
+                : null,
+              plusPressStyle,
+            ]}
             className={menuOpen ? "bg-foreground/10" : ""}
           >
             <Animated.View style={plusStyle}>
@@ -442,6 +458,7 @@ export function PromptInput({
               : disabled
         }
         reduce={reduce}
+        size={variant === "whatsapp" ? WHATSAPP_HEIGHT : BUTTON}
         onPress={
           trailing === "stop" ? stop : trailing === "voice" ? onVoice : submit
         }
@@ -489,7 +506,21 @@ export function PromptInput({
       className="text-[16px] text-foreground"
       style={[
         styles.field,
-        { height: fieldHeight + FIELD_PADDING * 2 },
+        variant === "whatsapp"
+          ? {
+              // Uma linha: mesma altura da bolha de enviar (56), com o
+              // texto/placeholder centrados na vertical. Multilinha
+              // cresce a partir daí, sem voltar a desalinhar.
+              height: Math.max(
+                WHATSAPP_HEIGHT,
+                fieldHeight + FIELD_PADDING * 2 + 17,
+              ),
+              lineHeight: 20,
+              paddingTop: expanded ? 14 : 0,
+              paddingBottom: expanded ? 14 : 0,
+              textAlignVertical: expanded ? "top" : "center",
+            }
+          : { height: fieldHeight + FIELD_PADDING * 2 },
         variant === "whatsapp" || !expanded
           ? styles.fieldInline
           : styles.fieldWide,
@@ -527,7 +558,12 @@ export function PromptInput({
       ) : null}
       {/* The field keeps one place in the tree, so it never loses focus as the shape changes. */}
       {variant === "whatsapp" ? (
-        <View style={styles.whatsappRow}>
+        <View
+          style={[
+            styles.whatsappRow,
+            { alignItems: expanded ? "flex-end" : "center" },
+          ]}
+        >
           {plus}
           {field}
           {trailingActions}
@@ -597,9 +633,19 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: 8,
   },
-  whatsappSurface: { flex: 1, minWidth: 0 },
+  whatsappSurface: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 0,
+    paddingHorizontal: 4,
+  },
   whatsappPill: { borderRadius: 32 },
-  whatsappRow: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
+  whatsappRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    minHeight: WHATSAPP_HEIGHT,
+  },
   card: { borderRadius: 35 },
   // Botões (+/enviar) centrados na vertical do campo, também em uma
   // linha: com flex-end o enviar ficava deslocado do texto (0.14.0).
