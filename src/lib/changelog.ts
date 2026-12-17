@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.16.3",
+    date: "2026-12-17",
+    items: [
+      "Correção da lista de conversas: se a consulta nova do servidor estiver com uma coluna errada, o app volta ao caminho antigo em vez de mostrar erro, e a atualização do servidor recria a consulta com as colunas certas (kind, não tipo).",
+    ],
+  },
+  {
     version: "1.16.2",
     date: "2026-12-17",
     items: [

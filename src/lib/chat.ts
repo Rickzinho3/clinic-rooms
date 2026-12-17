@@ -1178,6 +1178,10 @@ function isMissingRpc(error: unknown): boolean {
   return (
     code === "PGRST202" ||
     code === "42883" ||
+    // 42703: função instalada com coluna que não existe (ex.: c.tipo
+    // em vez de c.kind) — trata como migration pendente e usa o
+    // caminho antigo em vez de quebrar a lista.
+    code === "42703" ||
     message.includes("chat_conversation_summaries")
   );
 }
