@@ -2,7 +2,7 @@
   "expo": {
     "name": "Superar",
     "slug": "entre-salas",
-    "version": "1.13.0",
+    "version": "1.13.1",
     "orientation": "portrait",
     "scheme": "entre-salas",
     "userInterfaceStyle": "automatic",
@@ -24,7 +24,8 @@
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.POST_NOTIFICATIONS",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES"
       ]
     },
     "web": {

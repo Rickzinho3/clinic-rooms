@@ -1877,11 +1877,23 @@ export default function Chat() {
     setGalleryLoading(true);
     try {
       const MediaLibrary = await import("expo-media-library/legacy");
-      const permission = await MediaLibrary.requestPermissionsAsync(
-        false,
-        ["photo"],
-      );
-      if (!permission.granted) {
+      // Acesso limitado (Android 14+/iOS) também lista as fotos
+      // compartilhadas: granted pode vir false com accessPrivileges
+      // "limited", e isso não é negação.
+      const hasAccess = (permission: {
+        granted: boolean;
+        accessPrivileges?: string;
+      }) =>
+        permission.granted || permission.accessPrivileges === "limited";
+      let permission = await MediaLibrary.getPermissionsAsync(false, [
+        "photo",
+      ]);
+      if (!hasAccess(permission) && permission.canAskAgain) {
+        permission = await MediaLibrary.requestPermissionsAsync(false, [
+          "photo",
+        ]);
+      }
+      if (!hasAccess(permission)) {
         setGalleryDenied(true);
         setGalleryPhotos([]);
         return;
@@ -1890,8 +1902,8 @@ export default function Chat() {
       const page = await MediaLibrary.getAssetsAsync({
         first: 60,
         after: reset ? undefined : galleryCursor,
-        mediaType: ["photo"],
-        sortBy: [["creationTime", false]],
+        mediaType: [MediaLibrary.MediaType.photo],
+        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
       });
       const photos = page.assets.map((asset) => ({
         id: asset.id,
@@ -1905,10 +1917,17 @@ export default function Chat() {
       );
       setGalleryCursor(page.endCursor);
       setGalleryHasNext(page.hasNextPage);
-    } catch {
+    } catch (e) {
+      // Sem toast genérico: no Expo Go o manifesto do app hospedeiro
+      // não declara READ_MEDIA_IMAGES (o plugin só vale na build do
+      // Superar), então a leitura embutida falha mesmo liberando. A
+      // folha mostra o estado sem acesso com saída pelo seletor do
+      // sistema; o erro real vai na descrição pra diagnóstico.
       setGalleryDenied(true);
+      setGalleryPhotos([]);
+      const detail = e instanceof Error ? e.message : String(e);
       toast("Não deu para ler as fotos do aparelho", {
-        description: "Confira a permissão de fotos e tente de novo.",
+        description: detail,
         status: "error",
       });
     } finally {
@@ -3096,7 +3115,7 @@ export default function Chat() {
                     }
                     android_ripple={{ color: "transparent" }}
                     style={{
-                      height: 44,
+                      height: 56,
                       width: 40,
                       alignItems: "center",
                       justifyContent: "center",
@@ -3118,7 +3137,7 @@ export default function Chat() {
                     }}
                     android_ripple={{ color: "transparent" }}
                     style={{
-                      height: 44,
+                      height: 56,
                       width: 40,
                       alignItems: "center",
                       justifyContent: "center",
@@ -3259,6 +3278,16 @@ export default function Chat() {
                       onPress={() => void loadGalleryPhotos(true)}
                     >
                       Permitir acesso
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => {
+                        setAttachSheetOpen(false);
+                        void pickPhoto("galeria");
+                      }}
+                    >
+                      Escolher foto pelo sistema
                     </Button>
                   </View>
                 ) : galleryLoading && galleryPhotos.length === 0 ? (
