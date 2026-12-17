@@ -20,7 +20,6 @@ import {
 } from "react";
 import {
   BackHandler,
-  FlatList,
   Image,
   Keyboard,
   Modal,
@@ -447,6 +446,19 @@ export default function Chat() {
   // Folha de anexos do clip (1.13.0): abre abaixo do input,
   // empurrando ele pra cima, com Documento e as fotos do aparelho.
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  // Presente durante a animação de fechar: as margens da folha
+  // (colada nas laterais/embaixo) só saem quando ela some de vez.
+  const [attachSheetPresent, setAttachSheetPresent] = useState(false);
+  // Abrindo com o teclado aberto, a folha entra de uma vez na
+  // altura dele, sem o input descer nem subir na troca.
+  const [attachSheetInstant, setAttachSheetInstant] = useState(false);
+  const [lastKeyboardHeight, setLastKeyboardHeight] = useState(340);
+  const [attachExpandedHeight, setAttachExpandedHeight] = useState(0);
+  const composerHeightRef = useRef(0);
+  const attachSheetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const galleryLoadingRef = useRef(false);
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhoto[]>([]);
   const [galleryCursor, setGalleryCursor] = useState<string | undefined>(
     undefined,
@@ -479,6 +491,7 @@ export default function Chat() {
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   // Teclado (1.11.9): no Android, nada de screenY. Com
   // adjustResize o React Native reporta screenY como o fundo
   // do frame visivel da janela, nao como o topo do teclado;
@@ -567,6 +580,7 @@ export default function Chat() {
       ios ? "keyboardWillShow" : "keyboardDidShow",
       (event) => {
         keyboardHeightRef.current = event.endCoordinates.height;
+        setLastKeyboardHeight(event.endCoordinates.height);
         keyboardTopRef.current = event.endCoordinates.screenY;
         applyKeyboardPadding();
         if (nearBottom.current) {
@@ -988,7 +1002,7 @@ export default function Chat() {
       setHighlightedId(null);
       setPendingPhoto(null);
       setPendingFile(null);
-      setAttachSheetOpen(false);
+      closeAttachSheet();
       setPendingBooking(null);
       rowY.current.clear();
       nearBottom.current = true;
@@ -1193,7 +1207,7 @@ export default function Chat() {
     setReplyingTo(null);
     setPendingPhoto(null);
     setPendingFile(null);
-    setAttachSheetOpen(false);
+    closeAttachSheet();
     setPendingBooking(null);
     setHighlightedId(null);
     void loadList("silent");
@@ -1873,7 +1887,8 @@ export default function Chat() {
 
 
   async function loadGalleryPhotos(reset: boolean) {
-    if (galleryLoading) return;
+    if (galleryLoadingRef.current) return;
+    galleryLoadingRef.current = true;
     setGalleryLoading(true);
     try {
       const MediaLibrary = await import("expo-media-library/legacy");
@@ -1931,16 +1946,56 @@ export default function Chat() {
         status: "error",
       });
     } finally {
+      galleryLoadingRef.current = false;
       setGalleryLoading(false);
     }
   }
 
+  function closeAttachSheet() {
+    setAttachSheetOpen(false);
+    if (attachSheetTimerRef.current)
+      clearTimeout(attachSheetTimerRef.current);
+    // Rede de segurança: o normal é o onClosed da folha tirar a
+    // presença no mesmo frame em que ela desmonta.
+    attachSheetTimerRef.current = setTimeout(
+      () => setAttachSheetPresent(false),
+      800,
+    );
+  }
+
   function openAttachSheet() {
-    // A folha ocupa o lugar do teclado, abaixo do input: fecha o
-    // teclado e ela empurra o composer pra cima no fluxo da tela.
+    // Igual ao WhatsApp: a folha entra por cima do lugar do
+    // teclado, colada nas laterais e embaixo, na mesma altura
+    // dele — com o teclado aberto ela aparece de uma vez e o
+    // padding do teclado sai no mesmo frame, então o input não
+    // desce nem sobe na troca. Arrastando pra cima ela preenche
+    // a tela abaixo do input; só aí a galeria rola.
+    const keyboardOpen = keyboardHeightRef.current > 0;
+    if (attachSheetTimerRef.current)
+      clearTimeout(attachSheetTimerRef.current);
+    setAttachExpandedHeight(
+      Math.max(
+        insets.bottom + lastKeyboardHeight + 160,
+        windowHeight -
+          insets.top -
+          56 -
+          ((composerHeightRef.current || 72) + 8),
+      ),
+    );
+    setAttachSheetInstant(keyboardOpen);
+    setAttachSheetPresent(true);
+    setAttachSheetOpen(true);
+    if (keyboardOpen) {
+      keyboardHeightRef.current = 0;
+      keyboardTopRef.current = 0;
+      setKeyboardPadding(0);
+      attachSheetTimerRef.current = setTimeout(
+        () => setAttachSheetInstant(false),
+        350,
+      );
+    }
     promptInputRef.current?.blur();
     Keyboard.dismiss();
-    setAttachSheetOpen(true);
     void loadGalleryPhotos(true);
   }
 
@@ -1992,7 +2047,7 @@ export default function Chat() {
         width: photo.width,
         height: photo.height,
       });
-      setAttachSheetOpen(false);
+      closeAttachSheet();
       // Legenda/citação continuam no input, como no fluxo atual.
       setTimeout(() => promptInputRef.current?.focus(), 80);
     } catch {
@@ -2993,10 +3048,17 @@ export default function Chat() {
           </View>
 
           <View
-            className="px-4 pb-3 pt-1"
+            className="px-4 pt-1"
+            onLayout={(event) => {
+              composerHeightRef.current = event.nativeEvent.layout.height;
+            }}
             style={{
               flexGrow: 0,
               flexShrink: 0,
+              // Com a folha presente, o respiro abaixo do input é
+              // o mesmo que ele tinha acima do teclado (folga de 8
+              // + os 12 de sempre): o input não se move na troca.
+              paddingBottom: attachSheetPresent ? 20 : 12,
               backgroundColor: wa.bg,
             }}
           >
@@ -3088,7 +3150,7 @@ export default function Chat() {
               placeholder='Mensagem'
               accessibilityLabel="Mensagem do chat"
               onFocus={() => {
-                setAttachSheetOpen(false);
+                closeAttachSheet();
                 // Teclado abrindo: quem estava no fim continua vendo
                 // as últimas mensagens acima do input.
                 if (nearBottom.current) {
@@ -3110,7 +3172,7 @@ export default function Chat() {
                     disabled={loadingChat || Boolean(error) || !conversationId}
                     onPress={() =>
                       attachSheetOpen
-                        ? setAttachSheetOpen(false)
+                        ? closeAttachSheet()
                         : openAttachSheet()
                     }
                     android_ripple={{ color: "transparent" }}
@@ -3132,7 +3194,7 @@ export default function Chat() {
                     accessibilityLabel="Tirar foto"
                     disabled={loadingChat || Boolean(error) || !conversationId}
                     onPress={() => {
-                      setAttachSheetOpen(false);
+                      closeAttachSheet();
                       void pickPhoto("camera");
                     }}
                     android_ripple={{ color: "transparent" }}
@@ -3202,17 +3264,35 @@ export default function Chat() {
                 setPendingFile(null);
               }}
             />
-            <View style={{ marginTop: attachSheetOpen ? 8 : 0 }}>
+          </View>
+          <View
+            style={{
+              marginBottom: attachSheetPresent ? -insets.bottom : 0,
+            }}
+          >
               <BottomSheet
                 embedded
-                snapPoints={[340]}
+                embeddedMinHeight={Math.max(0, insets.bottom - 8)}
+                disableAnimation={attachSheetInstant}
+                bottomInset={insets.bottom}
+                snapPoints={[
+                  insets.bottom + lastKeyboardHeight,
+                  attachExpandedHeight ||
+                    insets.bottom + lastKeyboardHeight + 300,
+                ]}
                 style={{
-                  borderRadius: 24,
+                  borderTopLeftRadius: 32,
+                  borderTopRightRadius: 32,
+                  borderBottomLeftRadius: 0,
+                  borderBottomRightRadius: 0,
+                  borderLeftWidth: 0,
+                  borderRightWidth: 0,
                   overflow: "hidden",
                   backgroundColor: wa.header,
                 }}
                 open={attachSheetOpen}
-                onClose={() => setAttachSheetOpen(false)}
+                onClose={() => closeAttachSheet()}
+                onClosed={() => setAttachSheetPresent(false)}
               >
                 <View
                   style={{
@@ -3228,7 +3308,7 @@ export default function Chat() {
                     accessibilityRole="button"
                     accessibilityLabel="Enviar documento"
                     onPress={() => {
-                      setAttachSheetOpen(false);
+                      closeAttachSheet();
                       void pickFile();
                     }}
                     style={{ alignItems: "center", gap: 5 }}
@@ -3286,7 +3366,7 @@ export default function Chat() {
                       size="sm"
                       variant="ghost"
                       onPress={() => {
-                        setAttachSheetOpen(false);
+                        closeAttachSheet();
                         void pickPhoto("galeria");
                       }}
                     >
@@ -3328,40 +3408,41 @@ export default function Chat() {
                     </Text>
                   </View>
                 ) : (
-                  <FlatList
+                  <BottomSheetScrollView
                     style={{ flex: 1 }}
-                    data={galleryPhotos}
-                    keyExtractor={(photo) => photo.id}
-                    numColumns={4}
                     contentContainerStyle={{ padding: 2 }}
-                    onEndReached={() => {
+                    onNearEnd={() => {
                       if (galleryHasNext) void loadGalleryPhotos(false);
                     }}
-                    onEndReachedThreshold={0.6}
-                    renderItem={({ item }) => (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Enviar foto ${item.filename}`}
-                        disabled={selectingPhotoId !== null}
-                        onPress={() => void selectGalleryPhoto(item)}
-                        style={{ flex: 1 / 4, padding: 2 }}
-                      >
-                        <Image
-                          source={{ uri: item.uri }}
-                          style={{
-                            width: "100%",
-                            aspectRatio: 1,
-                            borderRadius: 6,
-                            opacity:
-                              selectingPhotoId === item.id ? 0.45 : 1,
-                          }}
-                        />
-                      </Pressable>
-                    )}
-                  />
+                  >
+                    <View
+                      style={{ flexDirection: "row", flexWrap: "wrap" }}
+                    >
+                      {galleryPhotos.map((photo) => (
+                        <Pressable
+                          key={photo.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Enviar foto ${photo.filename}`}
+                          disabled={selectingPhotoId !== null}
+                          onPress={() => void selectGalleryPhoto(photo)}
+                          style={{ width: "25%", padding: 2 }}
+                        >
+                          <Image
+                            source={{ uri: photo.uri }}
+                            style={{
+                              width: "100%",
+                              aspectRatio: 1,
+                              borderRadius: 6,
+                              opacity:
+                                selectingPhotoId === photo.id ? 0.45 : 1,
+                            }}
+                          />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </BottomSheetScrollView>
                 )}
               </BottomSheet>
-            </View>
           </View>
         </View>
         </Animated.View>

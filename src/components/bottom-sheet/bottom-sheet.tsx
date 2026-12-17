@@ -115,6 +115,15 @@ export type BottomSheetProps = {
    * chat composer, taking the keyboard's place). Needs snapPoints.
    */
   embedded?: boolean;
+  /**
+   * Embedded only: space kept in the flow while the sheet is present,
+   * even as it slides below that height on the way out, so whatever
+   * sits above it (the chat composer) stops at its resting place
+   * instead of dipping into the bottom inset and jumping back.
+   */
+  embeddedMinHeight?: number;
+  /** Called once the sheet has fully closed and unmounted. */
+  onClosed?: () => void;
   /** Extra style for the sheet's surface. */
   style?: ViewStyle;
   children: ReactNode;
@@ -187,6 +196,8 @@ export function BottomSheet({
   labels,
   disableAnimation = false,
   embedded = false,
+  embeddedMinHeight = 0,
+  onClosed,
   style,
   children,
 }: BottomSheetProps) {
@@ -244,8 +255,11 @@ export function BottomSheet({
     onSnapChangeRef.current?.(index);
   }, []);
 
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
   const hide = useCallback(() => {
     setPresent(false);
+    onClosedRef.current?.();
     setSheetHeight(0);
     setFooterHeight(0);
     current.current = -1;
@@ -484,10 +498,12 @@ export function BottomSheet({
   // sheet, so opening pushes the content above it up and closing lets
   // it back down, following the drag too.
   const embeddedStyle = useAnimatedStyle(() => ({
-    height:
+    height: Math.max(
+      embeddedMinHeight,
       y.value >= OFFSCREEN
         ? 0
         : Math.min(height, Math.max(0, height - y.value)),
+    ),
     opacity: shown.value,
   }));
   // The footer stays on the visible bottom edge, and takes whatever lift the
@@ -540,6 +556,7 @@ export function BottomSheet({
         accessibilityElementsHidden={closing}
         importantForAccessibility={closing ? "no-hide-descendants" : "auto"}
       >
+        <GestureDetector gesture={pan}>
         <Animated.View
             accessibilityLabel={accessibilityLabel}
             onAccessibilityEscape={dismissible ? close : undefined}
@@ -553,7 +570,6 @@ export function BottomSheet({
             className={`border-x border-t border-border bg-background ${className}`}
           >
             <SheetContext.Provider value={context}>
-              <GestureDetector gesture={pan}>
               <View
                 accessible
                 accessibilityRole="adjustable"
@@ -572,7 +588,6 @@ export function BottomSheet({
               >
                 <View className="h-1.5 w-10 rounded-full bg-border-strong" />
               </View>
-              </GestureDetector>
               <View
                 style={[
                   fit ? styles.fitBody : styles.body,
@@ -598,6 +613,7 @@ export function BottomSheet({
               </Animated.View>
             ) : null}
         </Animated.View>
+        </GestureDetector>
       </Animated.View>
     );
   }
@@ -688,7 +704,10 @@ export function BottomSheet({
 export type BottomSheetScrollViewProps = Omit<
   ScrollViewProps,
   "onScroll" | "scrollEventThrottle"
->;
+> & {
+  /** Called as the list nears its end while it is free to scroll. */
+  onNearEnd?: () => void;
+};
 
 /**
  * A scroll view that shares its drag with the sheet: it scrolls once the
@@ -697,6 +716,7 @@ export type BottomSheetScrollViewProps = Omit<
  */
 export function BottomSheetScrollView({
   children,
+  onNearEnd,
   ...props
 }: BottomSheetScrollViewProps) {
   const {
@@ -732,6 +752,13 @@ export function BottomSheetScrollView({
         return;
       }
       scrollOffset.value = event.contentOffset.y;
+      if (
+        onNearEnd &&
+        event.layoutMeasurement.height + event.contentOffset.y >=
+          event.contentSize.height - 600
+      ) {
+        scheduleOnRN(onNearEnd);
+      }
     },
   });
 
