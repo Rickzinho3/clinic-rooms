@@ -2,6 +2,16 @@ name: Verificação de código
 
 on:
   workflow_dispatch:
+    inputs:
+      commit_message:
+        description: "Mensagem de checkout"
+        default: Automatic dispatch
+        type: choice
+        options:
+          - Automatic dispatch
+          - Manual dispatch
+        required: false
+        
   pull_request:
   push:
     branches: [main]
