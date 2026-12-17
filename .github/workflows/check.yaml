@@ -1,6 +1,8 @@
 name: Verificação de código
 
 on:
+  workflow_dispatch:
+  pull_request:
   push:
     branches: [main]
 
@@ -12,7 +14,7 @@ jobs:
       - name: Baixar repositório
         uses: actions/checkout@v4
   
-      - name: Configurar Node.js
+      - name: Node LTS
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -20,5 +22,5 @@ jobs:
       - name: Instalar dependências
         run: npm ci
   
-      - name: Verificar código
+      - name: Verificando código
         run: npm run typecheck
