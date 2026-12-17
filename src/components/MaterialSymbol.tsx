@@ -90,7 +90,8 @@ export const MATERIAL_SYMBOL_NAMES = [
   "dark_mode",
   "contrast",
   "question_mark",
-  "history"
+  "history",
+  "open_in_full",
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];
