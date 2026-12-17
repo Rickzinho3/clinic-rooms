@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.4",
+    date: "2026-12-17",
+    items: [
+      "Foto escolhida na galeria da folha do clip volta a abrir para envio no app instalado, em vez de mostrar erro ao ler a foto.",
+    ],
+  },
+  {
     version: "1.15.3",
     date: "2026-12-17",
     items: [

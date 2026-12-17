@@ -2073,11 +2073,31 @@ export default function Chat() {
         return;
       }
       const MediaLibrary = await import("expo-media-library/legacy");
-      const info = await MediaLibrary.getAssetInfoAsync(photo.id);
-      const uri = info.localUri ?? photo.uri;
-      const { File } = await import("expo-file-system");
-      const file = new File(uri);
-      if ((file.size ?? 0) > CHAT_PHOTO_MAX_BYTES) {
+      // No Android atual, asset.uri/localUri é o caminho bruto da
+      // foto (file:///storage/...). A permissão da galeria libera a
+      // leitura pelo MediaStore, não abrir esse caminho direto:
+      // new File(uri).size e o FormData falham em produção mesmo
+      // com a miniatura aparecendo. A URI content:// é a que o
+      // sistema autoriza (inclusive no acesso limitado) e a rede
+      // nativa do FormData lê por ela. No iOS, localUri continua.
+      const uri =
+        Platform.OS === "android"
+          ? await MediaLibrary.getAssetContentUriAsync(photo.id)
+          : ((await MediaLibrary.getAssetInfoAsync(photo.id)).localUri ??
+            photo.uri);
+      // Tamanho é só conferência antecipada do limite: se o
+      // aparelho não informar (content:// pode não responder ao
+      // getInfoAsync), não bloqueia a foto — o bucket impõe os
+      // 25 MB no upload e o erro volta com a etapa.
+      let size = 0;
+      try {
+        const FileSystem = await import("expo-file-system/legacy");
+        const info = await FileSystem.getInfoAsync(uri);
+        size = info.exists && !info.isDirectory ? info.size : 0;
+      } catch {
+        size = 0;
+      }
+      if (size > CHAT_PHOTO_MAX_BYTES) {
         toast("Foto muito grande", {
           description: "O limite é 25 MB por foto no chat.",
           status: "error",
@@ -2088,7 +2108,7 @@ export default function Chat() {
       setPendingPhoto({
         uri,
         mimeType,
-        size: file.size ?? 0,
+        size,
         width: photo.width,
         height: photo.height,
       });
@@ -2096,9 +2116,10 @@ export default function Chat() {
       // Abre a tela própria da foto, com legenda embaixo; a
       // citação em andamento é preservada nela.
       setCaption("");
-    } catch {
+    } catch (e) {
       toast("Não foi possível ler a foto", {
-        description: "Tente outra foto da galeria.",
+        description:
+          e instanceof Error ? e.message : "Tente outra foto da galeria.",
         status: "error",
       });
     } finally {
