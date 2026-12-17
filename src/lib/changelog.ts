@@ -16,6 +16,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.16.0",
+    date: "2026-12-17",
+    items: [
+      "Chat bem mais leve: digitar não redesenha mais a conversa inteira, só as mensagens visíveis são montadas e enviar aparece na hora, sem a animação que segurava a bolha.",
+      "Foto do chat reaproveita a imagem já baixada no aparelho, sem baixar de novo ao rolar ou reabrir a conversa.",
+      "Abrir conversa e carregar a lista fazem menos consultas ao servidor, e o cache local não regrava o histórico à toa.",
+    ],
+  },
+  {
     version: "1.15.5",
     date: "2026-12-17",
     items: [

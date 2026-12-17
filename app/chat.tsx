@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
+import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 // expo-document-picker / expo-file-system / expo-sharing entram só
 // sob demanda (import dinâmico em pickFile/openOrDownloadFile): módulo
@@ -21,6 +22,7 @@ import {
 } from "react";
 import {
   BackHandler,
+  FlatList,
   Image,
   Keyboard,
   Modal,
@@ -28,7 +30,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  type ScrollViewInstance,
   Text,
   TextInput,
   type TextInputInstance,
@@ -105,6 +106,7 @@ import {
   removeChatPhoto,
   sendChatBookingCard,
   sendChatMessage,
+  peekSignedChatPhotoUrl,
   signedChatFileUrl,
   signedChatPhotoUrl,
   subscribeChatList,
@@ -317,6 +319,49 @@ interface TypingUser {
   expiresAt: number;
 }
 
+/**
+ * Fusão sem trocar identidade (1.16.0): mensagem recarregada igual à
+ * que já está na tela mantém o objeto antigo — com o memo das bolhas,
+ * reabrir/reconectar não redesenha a conversa inteira à toa.
+ */
+function reuseIfSame(
+  existing: ChatMessageDetailed | undefined,
+  incoming: ChatMessageDetailed,
+): ChatMessageDetailed {
+  if (!existing || existing.deliveryState) return incoming;
+  const same =
+    existing.id === incoming.id &&
+    existing.body === incoming.body &&
+    existing.deleted_at === incoming.deleted_at &&
+    existing.attachment_path === incoming.attachment_path &&
+    existing.file_name === incoming.file_name &&
+    existing.file_size === incoming.file_size &&
+    existing.reply_to_id === incoming.reply_to_id &&
+    existing.senderName === incoming.senderName &&
+    existing.senderRole === incoming.senderRole &&
+    (existing.quoted?.id ?? null) === (incoming.quoted?.id ?? null) &&
+    (existing.quoted?.deleted_at ?? null) ===
+      (incoming.quoted?.deleted_at ?? null) &&
+    JSON.stringify(existing.payload ?? {}) ===
+      JSON.stringify(incoming.payload ?? {});
+  if (!same) return incoming;
+  // Identidade preservada de verdade quando nada precisa completar.
+  if (
+    (existing.clientId || !incoming.clientId) &&
+    (existing.senderAvatarPath || !incoming.senderAvatarPath) &&
+    (existing.quoted || !incoming.quoted)
+  ) {
+    return existing;
+  }
+  return {
+    ...existing,
+    clientId: existing.clientId ?? incoming.clientId,
+    senderAvatarPath:
+      existing.senderAvatarPath ?? incoming.senderAvatarPath,
+    quoted: existing.quoted ?? incoming.quoted,
+  };
+}
+
 /** Ordenação estável da conversa: horário do servidor, desempate por id. */
 function sortMessages(
   list: ChatMessageDetailed[],
@@ -431,14 +476,13 @@ export default function Chat() {
   const [participantsReadAt, setParticipantsReadAt] = useState<
     Record<string, string | null>
   >({});
-  const [draft, setDraft] = useState("");
   const [loadingChat, setLoadingChat] = useState(false);
   // Quem está digitando, por conversa (Broadcast, expira sozinho).
   const [typingByConversation, setTypingByConversation] = useState<
     Record<string, Record<string, TypingUser>>
   >({});
   const [error, setError] = useState<string | null>(null);
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const listRef = useRef<FlatList<ChatMessageDetailed>>(null);
   const promptInputRef = useRef<TextInputInstance>(null);
   const peopleById = useRef(new Map<string, ChatPerson>());
   // Corrida ao trocar de conversa rápido: só a abertura mais recente vale,
@@ -446,7 +490,6 @@ export default function Chat() {
   // por baixo da conversa selecionada.
   const openSeq = useRef(0);
   const listSeq = useRef(0);
-  const nearBottom = useRef(true);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Citação em andamento (barra acima do prompt-input) e destaque da
@@ -508,8 +551,6 @@ export default function Chat() {
   const [clearingConversation, setClearingConversation] = useState(false);
   const clearedAtRef = useRef<string | null>(null);
   const [sendingBooking, setSendingBooking] = useState(false);
-  const rowY = useRef(new Map<string, number>());
-  const groupY = useRef(0);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
@@ -618,12 +659,9 @@ export default function Chat() {
         setLastKeyboardHeight(event.endCoordinates.height);
         keyboardTopRef.current = event.endCoordinates.screenY;
         applyKeyboardPadding();
-        if (nearBottom.current) {
-          setTimeout(
-            () => scrollRef.current?.scrollToEnd({ animated: false }),
-            50,
-          );
-        }
+        // Lista invertida já nasce ancorada no fim (1.16.0): abrir o
+        // teclado encolhe a área e as últimas mensagens continuam
+        // acima do input, sem rolagem programática competindo.
       },
     );
     const hide = Keyboard.addListener(
@@ -649,16 +687,10 @@ export default function Chat() {
   // do valor atual sem recriar assinaturas a cada render.
   const messagesRef = useRef<ChatMessageDetailed[]>([]);
   const conversationIdRef = useRef<string | null>(null);
-  // Mensagens que entram com animação (só as novas com a conversa
-  // aberta; histórico e "anteriores" nunca animam).
-  const [animatedIds, setAnimatedIds] = useState<ReadonlySet<string>>(
-    new Set(),
-  );
-  const markAnimated = useCallback((id: string) => {
-    setAnimatedIds((current) =>
-      current.has(id) ? current : new Set(current).add(id),
-    );
-  }, []);
+  const participantsReadAtRef = useRef<Record<string, string | null>>({});
+  // Sem animação de entrada nas bolhas (1.16.0): a bolha nova
+  // aparecia invisível por ~240 ms e o layout animado redesenhava a
+  // lista a cada envio — enviar agora é seco, igual ao WhatsApp.
   const pendingSends = useRef(new Map<string, PendingSend>());
   const clientSeq = useRef(0);
   const typingChannels = useRef(new Map<string, ChatTypingChannel>());
@@ -680,6 +712,9 @@ export default function Chat() {
   useEffect(() => {
     summariesRef.current = summaries;
   }, [summaries]);
+  useEffect(() => {
+    participantsReadAtRef.current = participantsReadAt;
+  }, [participantsReadAt]);
 
   const myId = profile?.id ?? session?.user.id;
   const myIdRef = useRef(myId);
@@ -777,6 +812,32 @@ export default function Chat() {
       });
     },
     [],
+  );
+
+  /**
+   * Campo de texto: emite "digitando" com throttle de ~2 s. O texto
+   * mora no ChatComposer (1.16.0) — aqui só o sinal, sem estado, para
+   * digitar não redesenhar a conversa. Callback estável (refs).
+   */
+  const onDraftChange = useCallback(
+    (value: string) => {
+      const conversationId = conversationIdRef.current;
+      if (!conversationId || !myIdRef.current) return;
+      if (!value.trim()) {
+        emitTyping(false);
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTypingSentAt.current >= 2000) {
+        lastTypingSentAt.current = now;
+        emitTyping(true);
+      }
+      // Parou de digitar sem apagar: encerra o sinal depois de 3,5 s
+      // (quem recebe também expira em ~4 s).
+      if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+      typingStopTimer.current = setTimeout(() => emitTyping(false), 3500);
+    },
+    [emitTyping],
   );
 
   const loadList = useCallback(
@@ -897,14 +958,17 @@ export default function Chat() {
     if (people.length === 0 && summaries.length === 0) return;
     const timer = setTimeout(
       () => void saveChatListCache(myId, people, summaries),
-      400,
+      1200,
     );
     return () => clearTimeout(timer);
   }, [groupProfile?.name, myId, people, summaries]);
 
-  // Cache da conversa aberta: enviada reconciliada, recebida ao vivo,
-  // apagada e leitura refletem aqui. Bolha pendente/falha é filtrada
-  // na gravação (chat-cache), nunca vira mensagem confirmada.
+  // Cache da conversa aberta: enviada reconciliada, recebida ao vivo
+  // e apagada refletem aqui. Bolha pendente/falha é filtrada na
+  // gravação (chat-cache), nunca vira mensagem confirmada. Debounce
+  // de 1,5 s e assinatura de conteúdo no chat-cache (1.16.0): tick de
+  // leitura sozinho não regrava as 200 mensagens, e mudança repetida
+  // com o mesmo conteúdo não grava de novo.
   useEffect(() => {
     if (!myId || !conversationId || loadingChat) return;
     const timer = setTimeout(
@@ -913,13 +977,13 @@ export default function Chat() {
           myId,
           conversationId,
           messages,
-          participantsReadAt,
+          participantsReadAtRef.current,
           hasOlder,
         ),
-      400,
+      1500,
     );
     return () => clearTimeout(timer);
-  }, [conversationId, hasOlder, loadingChat, messages, myId, participantsReadAt]);
+  }, [conversationId, hasOlder, loadingChat, messages, myId]);
 
   // Canais de "digitando" (Broadcast): um por conversa conhecida
   // (resumos da lista + conversa aberta), para a bolha na conversa e
@@ -974,7 +1038,11 @@ export default function Chat() {
   }, []);
 
   const openConversation = useCallback(
-    async (next: Target, summary?: ChatConversationSummary | null) => {
+    async (
+      next: Target,
+      summary?: ChatConversationSummary | null,
+      preEnsuredId?: string | null,
+    ) => {
       const seq = ++openSeq.current;
       emitTyping(false);
       const summaryUnread = summary?.unreadCount ?? 0;
@@ -990,7 +1058,8 @@ export default function Chat() {
       // do aparelho na hora (sem "Abrindo a conversa…") e o servidor
       // funde em segundo plano. A leitura do AsyncStorage é rápida o
       // bastante para a transição já deslizar com a conversa pronta.
-      let cachedId: string | null = summary?.conversationId ?? null;
+      let cachedId: string | null =
+        summary?.conversationId ?? preEnsuredId ?? null;
       let cachedMessages: ChatMessageDetailed[] = [];
       let cachedHasOlder = false;
       let showedCache = false;
@@ -1029,7 +1098,6 @@ export default function Chat() {
       };
 
       setPageDirection("forward");
-      setAnimatedIds(new Set());
       setSelected(next);
       setError(null);
       setChatOffline(false);
@@ -1039,8 +1107,6 @@ export default function Chat() {
       setPendingFile(null);
       closeAttachSheet();
       setPendingBooking(null);
-      rowY.current.clear();
-      nearBottom.current = true;
       if (showedCache && cachedId) {
         conversationIdRef.current = cachedId;
         setConversationId(cachedId);
@@ -1072,35 +1138,50 @@ export default function Chat() {
         setLoadingChat(true);
       }
       try {
-        const id =
-          next.kind === "equipe"
-            ? await ensureTeamChat()
-            : await ensureDirectChat(next.person.id);
-        if (myId) {
-          const freshClearedAt = await fetchMyChatClearedAt(id, myId).catch(
-            () => clearedAt,
-          );
-          if (freshClearedAt) clearedAt = freshClearedAt;
-          clearedAtRef.current = clearedAt;
-          if (clearedAt) {
-            const mark = clearedAt;
-            updateMessages((current) =>
-              current.filter(
-                (m) => m.deliveryState || m.created_at > mark,
-              ),
-            );
-          }
-        }
+        // Consultas em paralelo onde é seguro (1.16.0): com o id já
+        // conhecido (resumo da lista ou ensure adiantado), garantir a
+        // conversa, marco de limpeza, mensagens e leitura partem
+        // juntos — antes era ensure, depois marco, só então o resto.
+        // Sem id conhecido, o ensure precisa vir primeiro.
+        const ensurePromise = preEnsuredId
+          ? Promise.resolve(preEnsuredId)
+          : next.kind === "equipe"
+            ? ensureTeamChat()
+            : ensureDirectChat(next.person.id);
+        const knownId = cachedId;
         let readAtFresh = true;
-        const [loaded, readAt] = await Promise.all([
-          fetchChatMessages(id, 200, undefined, clearedAt),
-          // Ticks: se a consulta de leitura falhar, usa o resumo da
-          // lista em vez de quebrar a abertura da conversa.
-          fetchChatParticipantsReadAt(id).catch(() => {
-            readAtFresh = false;
-            return summary?.participantsReadAt ?? {};
-          }),
-        ]);
+        const fetchRest = (id: string) =>
+          Promise.all([
+            myId
+              ? fetchMyChatClearedAt(id, myId).catch(() => clearedAt)
+              : Promise.resolve(clearedAt),
+            fetchChatMessages(id, 200, undefined, clearedAt),
+            // Ticks: se a consulta de leitura falhar, usa o resumo da
+            // lista em vez de quebrar a abertura da conversa.
+            fetchChatParticipantsReadAt(id).catch(() => {
+              readAtFresh = false;
+              return summary?.participantsReadAt ?? {};
+            }),
+          ]);
+        const [id, [freshClearedAt, loadedRaw, readAt]] = knownId
+          ? await Promise.all([ensurePromise, fetchRest(knownId)])
+          : await ensurePromise.then(async (ensuredId) => {
+              const rest = await fetchRest(ensuredId);
+              return [ensuredId, rest] as const;
+            });
+        if (freshClearedAt) clearedAt = freshClearedAt;
+        clearedAtRef.current = clearedAt;
+        // Marco mais novo que o do resumo (limpou em outro aparelho):
+        // o que foi buscado com o marco velho é filtrado aqui.
+        const loaded = clearedAt
+          ? loadedRaw.filter((m) => m.created_at > clearedAt!)
+          : loadedRaw;
+        if (clearedAt) {
+          const mark = clearedAt;
+          updateMessages((current) =>
+            current.filter((m) => m.deliveryState || m.created_at > mark),
+          );
+        }
         if (seq !== openSeq.current) return;
         // Funde servidor com o que já está na tela (cache + realtime
         // que chegou durante a busca + otimistas), sem duplicar e
@@ -1113,18 +1194,30 @@ export default function Chat() {
         );
         let merged: ChatMessageDetailed[];
         if (loaded.length < 200) {
-          merged = sortMessages([...loaded, ...pendingFor(id, loaded)]);
+          const currentById = new Map(current.map((m) => [m.id, m]));
+          merged = sortMessages([
+            ...loaded.map((message) =>
+              reuseIfSame(currentById.get(message.id), {
+                ...message,
+                clientId: currentById.get(message.id)?.clientId,
+              }),
+            ),
+            ...pendingFor(id, loaded),
+          ]);
         } else {
           const byId = new Map(current.map((m) => [m.id, m]));
           for (const message of loaded) {
             const existing = byId.get(message.id);
-            byId.set(message.id, {
-              ...message,
-              clientId: existing?.clientId,
-              senderAvatarPath:
-                existing?.senderAvatarPath ?? message.senderAvatarPath,
-              quoted: message.quoted ?? existing?.quoted ?? null,
-            });
+            byId.set(
+              message.id,
+              reuseIfSame(existing, {
+                ...message,
+                clientId: existing?.clientId,
+                senderAvatarPath:
+                  existing?.senderAvatarPath ?? message.senderAvatarPath,
+                quoted: message.quoted ?? existing?.quoted ?? null,
+              }),
+            );
           }
           const optimistic = current.filter(
             (m) =>
@@ -1199,10 +1292,15 @@ export default function Chat() {
     }
     handledPersonIdParam.current = personIdParam;
     let mounted = true;
-    void fetchChatPerson(personIdParam)
-      .then((person) => {
+    // Pessoa e conversa garantida em paralelo (1.16.0): antes a
+    // abertura só começava depois de buscar a pessoa.
+    void Promise.all([
+      fetchChatPerson(personIdParam),
+      ensureDirectChat(personIdParam).catch(() => null),
+    ])
+      .then(([person, ensuredId]) => {
         if (mounted && person) {
-          void openConversation({ kind: "direta", person });
+          void openConversation({ kind: "direta", person }, null, ensuredId);
         }
       })
       .catch(() => {
@@ -1231,7 +1329,6 @@ export default function Chat() {
     }
     conversationIdRef.current = null;
     clearedAtRef.current = null;
-    setAnimatedIds(new Set());
     setPageDirection("back");
     setSelected(null);
     setConversationId(null);
@@ -1315,7 +1412,6 @@ export default function Chat() {
         .then(mergeReadAt)
         .catch(() => {});
     };
-    let subscribedOnce = false;
     const unsubscribeMessages = subscribeChatMessages(
       conversationId,
       (message) => {
@@ -1378,7 +1474,6 @@ export default function Chat() {
               ),
             );
           }
-          markAnimated(detailed.id);
           return sortMessages([...current, detailed]);
         });
         if (message.reply_to_id) {
@@ -1403,10 +1498,6 @@ export default function Chat() {
       () => {
         // Socket (re)conectou: recarrega e funde sem duplicar, cobrindo
         // o que chegou (ou foi apagado) enquanto estava fora. Na
-        // primeira assinatura é só o histórico (sem animação); nas
-        // reconexões, o que é novo entra animado.
-        const animateFresh = subscribedOnce;
-        subscribedOnce = true;
         void fetchChatMessages(
           conversationId,
           200,
@@ -1422,14 +1513,14 @@ export default function Chat() {
                 );
                 if (existingIndex >= 0) {
                   const existing = next[existingIndex];
-                  next[existingIndex] = {
+                  next[existingIndex] = reuseIfSame(existing, {
                     ...message,
                     clientId: existing.clientId,
                     senderAvatarPath:
                       existing.senderAvatarPath ??
                       message.senderAvatarPath,
                     quoted: message.quoted ?? existing.quoted,
-                  };
+                  });
                   continue;
                 }
                 const optimistic = findOptimisticMatch(next, message);
@@ -1452,7 +1543,6 @@ export default function Chat() {
                   );
                   continue;
                 }
-                if (animateFresh) markAnimated(message.id);
                 next.push(message);
               }
               return sortMessages(next);
@@ -1512,7 +1602,7 @@ export default function Chat() {
     };
     // profile só para o nome de reserva da própria mensagem.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearTypingUser, conversationId, markAnimated, myId, updateMessages]);
+  }, [clearTypingUser, conversationId, myId, updateMessages]);
 
   const openTypingUsers = conversationId
     ? Object.entries(typingByConversation[conversationId] ?? {}).map(
@@ -1523,14 +1613,13 @@ export default function Chat() {
         }),
       )
     : [];
-  useEffect(() => {
-    if (!nearBottom.current) return;
-    const timer = setTimeout(
-      () => scrollRef.current?.scrollToEnd({ animated: true }),
-      60,
-    );
-    return () => clearTimeout(timer);
-  }, [messages.length, conversationId, openTypingUsers.length]);
+  // Uma rolagem só (1.16.0): a lista invertida fica ancorada no fim
+  // sozinha; rolagem programática só ao enviar (voltar ao fim) e ao
+  // tocar numa citação. Mensagem recebida não puxa quem está lendo
+  // o histórico.
+  const scrollToLatest = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
 
   // Linhas da lista: equipe + cada profissional ativa (mesmo sem
   // conversa ainda — ela só nasce ao abrir) + diretas existentes com
@@ -1638,6 +1727,256 @@ export default function Chat() {
     // Só quando a sessão entra.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user.id]);
+
+  // Handlers estáveis das bolhas (1.16.0): a bolha é memo e recebe
+  // sempre as mesmas funções (a mensagem vai como argumento); a
+  // implementação atual mora num ref atualizado a cada render.
+  const rowHandlersRef = useRef({
+    copy: (_message: ChatMessageDetailed) => {},
+    reply: (_message: ChatMessageDetailed) => {},
+    remove: (_message: ChatMessageDetailed) => {},
+    retry: (_message: ChatMessageDetailed) => {},
+    discard: (_message: ChatMessageDetailed) => {},
+    openFile: (_message: ChatMessageDetailed) => {},
+    downloadFile: (_message: ChatMessageDetailed) => {},
+    sender: (_message: ChatMessageDetailed) => {},
+    quote: (_quotedId: string) => {},
+  });
+  useEffect(() => {
+    rowHandlersRef.current = {
+      copy: (message) => void copyMessage(message),
+      reply: (message) => startReply(message),
+      remove: (message) => void deleteMessage(message),
+      retry: (message) => retryPending(message),
+      discard: (message) => discardPending(message),
+      openFile: (message) => void openOrDownloadFile(message, "abrir"),
+      downloadFile: (message) =>
+        void openOrDownloadFile(message, "baixar"),
+      sender: (message) => {
+        const person =
+          message.sender_id === myId
+            ? profile && myId
+              ? {
+                  id: myId,
+                  display_name: profile.display_name,
+                  role: profile.role,
+                  status: profile.status,
+                  avatar_path: profile.avatar_path,
+                }
+              : null
+            : peopleById.current.get(message.sender_id);
+        if (person) openProfile(person);
+      },
+      quote: (quotedId) => goToQuoted(quotedId),
+    };
+  });
+  const onRowCopy = useCallback(
+    (message: ChatMessageDetailed) => rowHandlersRef.current.copy(message),
+    [],
+  );
+  const onRowReply = useCallback(
+    (message: ChatMessageDetailed) => rowHandlersRef.current.reply(message),
+    [],
+  );
+  const onRowDelete = useCallback(
+    (message: ChatMessageDetailed) => rowHandlersRef.current.remove(message),
+    [],
+  );
+  const onRowRetry = useCallback(
+    (message: ChatMessageDetailed) => rowHandlersRef.current.retry(message),
+    [],
+  );
+  const onRowDiscard = useCallback(
+    (message: ChatMessageDetailed) =>
+      rowHandlersRef.current.discard(message),
+    [],
+  );
+  const onRowOpenFile = useCallback(
+    (message: ChatMessageDetailed) =>
+      rowHandlersRef.current.openFile(message),
+    [],
+  );
+  const onRowDownloadFile = useCallback(
+    (message: ChatMessageDetailed) =>
+      rowHandlersRef.current.downloadFile(message),
+    [],
+  );
+  const onRowSenderPress = useCallback(
+    (message: ChatMessageDetailed) =>
+      rowHandlersRef.current.sender(message),
+    [],
+  );
+  const onRowQuotePress = useCallback(
+    (quotedId: string) => rowHandlersRef.current.quote(quotedId),
+    [],
+  );
+
+  // Lista invertida (1.16.0): dados da mais nova para a mais antiga;
+  // só as bolhas visíveis montam (antes eram as 200 de uma vez, cada
+  // uma com gesto, menu e animações próprios, mesmo fora da tela).
+  const reversedMessages = useMemo(
+    () => [...messages].reverse(),
+    [messages],
+  );
+  const selectedKind = selected?.kind;
+  const renderMessage = useCallback(
+    ({
+      item: message,
+      index,
+    }: {
+      item: ChatMessageDetailed;
+      index: number;
+    }) => {
+      // Na lista invertida, a vizinha mais antiga é a próxima do array.
+      const older = reversedMessages[index + 1];
+      const day = dayKeyOf(new Date(message.created_at));
+      const olderDay = older
+        ? dayKeyOf(new Date(older.created_at))
+        : null;
+      const newDay = day !== olderDay;
+      const firstInRun =
+        newDay || !older || older.sender_id !== message.sender_id;
+      const mine = message.sender_id === myId;
+      const showUnreadPill =
+        unreadDivider !== null &&
+        (unreadDivider.beforeId === message.id ||
+          (!older &&
+            !messagesRef.current.some(
+              (m) => m.id === unreadDivider.beforeId,
+            )));
+      const ticks: TickState =
+        !mine || message.deleted_at
+          ? "none"
+          : message.deliveryState === "enviando"
+            ? "pending"
+            : message.deliveryState === "falhou"
+              ? "failed"
+              : tickState(participantsReadAt, myId, message.created_at);
+      return (
+        <>
+          <ChatMessageRow
+            message={message}
+            mine={mine}
+            myId={myId}
+            showSenderName={
+              selectedKind === "equipe" &&
+              firstInRun &&
+              (message.sender_id !== myId ||
+                message.senderRole === "desenvolvedor")
+            }
+            onSenderPress={onRowSenderPress}
+            firstInRun={firstInRun}
+            spacingAbove={!older || newDay ? 0 : firstInRun ? 10 : 2}
+            ticks={ticks}
+            highlighted={highlightedId === message.id}
+            onCopy={onRowCopy}
+            onReply={onRowReply}
+            onDelete={onRowDelete}
+            onQuotePress={onRowQuotePress}
+            onPhotoPress={setViewingPhoto}
+            onRetry={onRowRetry}
+            onOpenFile={onRowOpenFile}
+            onDownloadFile={onRowDownloadFile}
+            onDiscard={onRowDiscard}
+          />
+          {/* Invertida: o que vem depois no item aparece ACIMA na
+              tela — separador de data e pílula de não lidas ficam
+              sobre a mensagem, como antes. */}
+          {showUnreadPill && unreadDivider ? (
+            <UnreadPill count={unreadDivider.count} />
+          ) : null}
+          {newDay ? <DateSeparator day={day} /> : null}
+        </>
+      );
+    },
+    [
+      highlightedId,
+      myId,
+      onRowCopy,
+      onRowDelete,
+      onRowDiscard,
+      onRowDownloadFile,
+      onRowOpenFile,
+      onRowQuotePress,
+      onRowReply,
+      onRowRetry,
+      onRowSenderPress,
+      participantsReadAt,
+      reversedMessages,
+      selectedKind,
+      unreadDivider,
+    ],
+  );
+  // Citação do composer e ações do + estáveis: o composer é memo e
+  // digitar não pode remontar menu/ícone a cada tecla.
+  const composerQuote = useMemo(
+    () =>
+      replyingTo
+        ? {
+            name:
+              replyingTo.sender_id === myId
+                ? "Você"
+                : firstName(replyingTo.senderName),
+            text:
+              replyingTo.body ??
+              (() => {
+                const card = bookingCardFromMessage(replyingTo);
+                return card
+                  ? bookingCardText(card)
+                  : replyingTo.file_name
+                    ? replyingTo.file_name
+                    : replyingTo.attachment_path
+                      ? "Foto"
+                      : "";
+              })(),
+            nameColor:
+              replyingTo.sender_id === myId
+                ? wa.greenText
+                : nameColor(replyingTo.sender_id, scheme),
+            backgroundColor: scheme === "dark" ? "#182229" : "#F0F2F5",
+            barColor: wa.green,
+            onCancel: () => setReplyingTo(null),
+          }
+        : null,
+    [myId, replyingTo, scheme, wa.green, wa.greenText],
+  );
+  const composerActions = useMemo(
+    () => [
+      {
+        value: "minha-reserva",
+        label: "Minha próxima reserva",
+        description: "Confirma os dados e envia um card no chat",
+        icon: (
+          <MaterialSymbol
+            name="event_available"
+            size={20}
+            color={colors.primary}
+          />
+        ),
+      },
+    ],
+    [colors.primary],
+  );
+  const onComposerFocus = useCallback(() => {
+    applyPredictedKeyboardPadding();
+    closeAttachSheet();
+    // Sem rolagem aqui: a lista invertida mantém o fim visível
+    // quando a área encolhe com o teclado (1.16.0).
+  }, [applyPredictedKeyboardPadding]);
+  const onComposerAction = useCallback((action: string) => {
+    if (action === "minha-reserva") void openBookingConfirm();
+    // openBookingConfirm é função da tela; o callback fica estável.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onComposerClip = useCallback(() => {
+    if (attachSheetOpen) closeAttachSheet();
+    else openAttachSheet();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachSheetOpen]);
+  const onComposerCamera = useCallback(() => {
+    closeAttachSheet();
+    void pickPhoto("camera");
+  }, []);
 
   if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
   if (loading) return <BootScreen />;
@@ -1843,7 +2182,6 @@ export default function Chat() {
     text: string,
     photo: PendingPhoto | null = pendingPhoto,
     file: PendingFile | null = pendingFile,
-    clearDraft = true,
   ) {
     if (!conversationId || !myId) return;
     if (!text.trim() && !photo && !file) return;
@@ -1889,35 +2227,15 @@ export default function Chat() {
       inFlight: false,
     };
     pendingSends.current.set(clientId, pending);
-    markAnimated(clientId);
-    nearBottom.current = true;
     updateMessages((current) => sortMessages([...current, optimistic]));
-    if (clearDraft) setDraft("");
+    // Enviar volta ao fim da conversa (a única rolagem do envio).
+    scrollToLatest();
     setCaption("");
     setPendingPhoto(null);
     setPendingFile(null);
     setReplyingTo(null);
     emitTyping(false);
     void deliverPending(pending);
-  }
-
-  /** Campo de texto: emite "digitando" com throttle de ~2 s. */
-  function onDraftChange(value: string) {
-    setDraft(value);
-    if (!conversationId || !myId) return;
-    if (!value.trim()) {
-      emitTyping(false);
-      return;
-    }
-    const now = Date.now();
-    if (now - lastTypingSentAt.current >= 2000) {
-      lastTypingSentAt.current = now;
-      emitTyping(true);
-    }
-    // Parou de digitar sem apagar: encerra o sinal depois de 3,5 s
-    // (quem recebe também expira em ~4 s).
-    if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
-    typingStopTimer.current = setTimeout(() => emitTyping(false), 3500);
   }
 
   async function copyMessage(message: ChatMessageDetailed) {
@@ -2410,14 +2728,13 @@ export default function Chat() {
         sent.quoted || !quoting
           ? sent
           : { ...sent, quoted: quotedFromMessage(quoting) };
-      markAnimated(complete.id);
       updateMessages((current) =>
         current.some((m) => m.id === complete.id)
           ? current
           : sortMessages([...current, complete]),
       );
-      nearBottom.current = true;
-      setPendingBooking(null);
+      scrollToLatest();
+        setPendingBooking(null);
       setReplyingTo((current) =>
         current?.id === quoting?.id ? null : current,
       );
@@ -2429,24 +2746,19 @@ export default function Chat() {
     }
   }
 
-  function onPromptAction(action: string) {
-    // O + é só para ações do app; foto/câmera/documento moram no
-    // clip e na câmera da pílula (1.13.0).
-    if (action === "minha-reserva") void openBookingConfirm();
-  }
-
   function goToQuoted(quotedId: string) {
-    const y = rowY.current.get(quotedId);
-    if (y === undefined) {
+    // Lista invertida: índice a partir da mensagem mais nova.
+    const index = messagesRef.current.findIndex((m) => m.id === quotedId);
+    if (index < 0) {
       toast("A mensagem original não está carregada aqui", {
         description: "Use “Mensagens anteriores” para carregá-la.",
         status: "info",
       });
       return;
     }
-    nearBottom.current = false;
-    scrollRef.current?.scrollTo({
-      y: Math.max(0, groupY.current + y - 120),
+    listRef.current?.scrollToIndex({
+      index: messagesRef.current.length - 1 - index,
+      viewPosition: 0.5,
       animated: true,
     });
     setHighlightedId(quotedId);
@@ -2457,7 +2769,6 @@ export default function Chat() {
   async function loadOlder() {
     if (!conversationId || loadingOlder || messages.length === 0) return;
     setLoadingOlder(true);
-    nearBottom.current = false;
     try {
       const oldest = messages[0];
       const older = await fetchChatMessages(
@@ -2480,17 +2791,6 @@ export default function Chat() {
       setLoadingOlder(false);
     }
   }
-
-  const mePerson: ChatPerson | null =
-    profile && myId
-      ? {
-          id: myId,
-          display_name: profile.display_name,
-          role: profile.role,
-          status: profile.status,
-          avatar_path: profile.avatar_path,
-        }
-      : null;
 
   /**
    * Perfil em tela própria (1.8.0, igual ao WhatsApp): cabeçalho da
@@ -2978,33 +3278,16 @@ export default function Chat() {
           ) : null}
           <View style={{ flex: 1, minHeight: 0 }}>
             <ChatBackgroundPattern color={wa.pattern} />
-          <ScrollView
-            ref={scrollRef}
-            className="flex-1"
-            style={{ flex: 1, minHeight: 0, backgroundColor: "transparent" }}
-            contentContainerStyle={{
-              paddingHorizontal: 12,
-              paddingVertical: 12,
-            }}
-            keyboardShouldPersistTaps="handled"
-            onScroll={({ nativeEvent }) => {
-              const { contentOffset, contentSize, layoutMeasurement } =
-                nativeEvent;
-              nearBottom.current =
-                contentSize.height -
-                  contentOffset.y -
-                  layoutMeasurement.height <
-                120;
-            }}
-            scrollEventThrottle={64}
-            onContentSizeChange={() => {
-              // Só acompanha o fim quem já estava no fim; quem subiu pra
-              // ler o histórico não é puxado de volta a cada mensagem.
-              if (nearBottom.current) {
-                scrollRef.current?.scrollToEnd({ animated: false });
-              }
-            }}
-          >
+          {loadingChat || error || messages.length === 0 ? (
+            <ScrollView
+              className="flex-1"
+              style={{ flex: 1, minHeight: 0, backgroundColor: "transparent" }}
+              contentContainerStyle={{
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+              }}
+              keyboardShouldPersistTaps="handled"
+            >
             {loadingChat ? (
               <View className="items-center gap-3 pt-16">
                 <Loader
@@ -3104,9 +3387,58 @@ export default function Chat() {
                   />
                 ) : null}
               </>
-            ) : (
-              <>
-                {hasOlder ? (
+            ) : null}
+            </ScrollView>
+          ) : (
+            <FlatList
+              ref={listRef}
+              inverted
+              data={reversedMessages}
+              keyExtractor={(message) => message.clientId ?? message.id}
+              renderItem={renderMessage}
+              style={{ flex: 1, minHeight: 0, backgroundColor: "transparent" }}
+              contentContainerStyle={{
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+              }}
+              keyboardShouldPersistTaps="handled"
+              initialNumToRender={20}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              // Perto do fim, mensagem nova entra no lugar; lendo o
+              // histórico, a posição fica ancorada (não puxa de volta).
+              maintainVisibleContentPosition={{
+                minIndexForVisible: 0,
+                autoscrollToTopThreshold: 120,
+              }}
+              onScrollToIndexFailed={({ index }) => {
+                // Bolha ainda não montada (virtualizada): aproxima e
+                // tenta de novo quando ela existir.
+                listRef.current?.scrollToOffset({
+                  offset: index * 72,
+                  animated: true,
+                });
+                setTimeout(
+                  () =>
+                    listRef.current?.scrollToIndex({
+                      index,
+                      viewPosition: 0.5,
+                      animated: true,
+                    }),
+                  350,
+                );
+              }}
+              ListHeaderComponent={
+                openTypingUsers.length > 0 ? (
+                  <TypingBubble
+                    users={openTypingUsers}
+                    showNames={selected.kind === "equipe"}
+                    reducedMotion={reducedMotion}
+                  />
+                ) : undefined
+              }
+              ListFooterComponent={
+                hasOlder ? (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -3116,90 +3448,10 @@ export default function Chat() {
                   >
                     {loadingOlder ? "Carregando…" : "Mensagens anteriores"}
                   </Button>
-                ) : null}
-                <View
-                  onLayout={({ nativeEvent }) => {
-                    groupY.current = nativeEvent.layout.y;
-                  }}
-                >
-                  {messages.map((message, index) => {
-                    const previous = messages[index - 1];
-                    const day = dayKeyOf(new Date(message.created_at));
-                    const previousDay = previous
-                      ? dayKeyOf(new Date(previous.created_at))
-                      : null;
-                    const newDay = day !== previousDay;
-                    const firstInRun =
-                      newDay ||
-                      !previous ||
-                      previous.sender_id !== message.sender_id;
-                    const showUnreadPill =
-                      unreadDivider !== null &&
-                      (unreadDivider.beforeId === message.id ||
-                        (index === 0 &&
-                          !messages.some(
-                            (m) => m.id === unreadDivider.beforeId,
-                          )));
-                    return (
-                      <Fragment key={message.clientId ?? message.id}>
-                        {newDay ? <DateSeparator day={day} /> : null}
-                        {showUnreadPill && unreadDivider ? (
-                          <UnreadPill count={unreadDivider.count} />
-                        ) : null}
-                        <ChatMessageRow
-                          message={message}
-                          mine={message.sender_id === myId}
-                          myId={myId}
-                          showSenderName={
-                            selected.kind === "equipe" &&
-                            firstInRun &&
-                            (message.sender_id !== myId ||
-                              message.senderRole === "desenvolvedor")
-                          }
-                          onSenderPress={() => {
-                            const person =
-                              message.sender_id === myId
-                                ? mePerson
-                                : peopleById.current.get(message.sender_id);
-                            if (person) openProfile(person);
-                          }}
-                          firstInRun={firstInRun}
-                          marginTop={index === 0 || newDay ? 0 : firstInRun ? 10 : 2}
-                          participantsReadAt={participantsReadAt}
-                          animate={animatedIds.has(
-                            message.clientId ?? message.id,
-                          )}
-                          reducedMotion={reducedMotion}
-                          highlighted={highlightedId === message.id}
-                          onLayoutY={(y) => rowY.current.set(message.id, y)}
-                          onCopy={() => void copyMessage(message)}
-                          onReply={() => startReply(message)}
-                          onDelete={() => void deleteMessage(message)}
-                          onQuotePress={goToQuoted}
-                          onPhotoPress={setViewingPhoto}
-                          onRetry={() => retryPending(message)}
-                          onOpenFile={() =>
-                            void openOrDownloadFile(message, "abrir")
-                          }
-                          onDownloadFile={() =>
-                            void openOrDownloadFile(message, "baixar")
-                          }
-                          onDiscard={() => discardPending(message)}
-                        />
-                      </Fragment>
-                    );
-                  })}
-                </View>
-                {openTypingUsers.length > 0 ? (
-                  <TypingBubble
-                    users={openTypingUsers}
-                    showNames={selected.kind === "equipe"}
-                    reducedMotion={reducedMotion}
-                  />
-                ) : null}
-              </>
-            )}
-          </ScrollView>
+                ) : undefined
+              }
+            />
+          )}
           </View>
 
           <View
@@ -3219,75 +3471,21 @@ export default function Chat() {
           >
             <ChatComposer
               ref={promptInputRef}
-              value={draft}
-              onValueChange={onDraftChange}
-              onSend={() => onSend(draft)}
-              onFocus={() => {
-                applyPredictedKeyboardPadding();
-                closeAttachSheet();
-                // Teclado abrindo: quem estava no fim continua vendo
-                // as últimas mensagens acima do input.
-                if (nearBottom.current) {
-                  setTimeout(
-                    () => scrollRef.current?.scrollToEnd({ animated: false }),
-                    400,
-                  );
-                }
-              }}
+              draftKey={
+                selected.kind === "equipe"
+                  ? "equipe"
+                  : `direta:${selected.person.id}`
+              }
+              onDraftChange={onDraftChange}
+              onSend={(text) => onSend(text)}
+              onFocus={onComposerFocus}
               disabled={loadingChat || Boolean(error) || !conversationId}
-              quote={
-                replyingTo
-                  ? {
-                      name:
-                        replyingTo.sender_id === myId
-                          ? "Você"
-                          : firstName(replyingTo.senderName),
-                      text:
-                        replyingTo.body ??
-                        (() => {
-                          const card = bookingCardFromMessage(replyingTo);
-                          return card
-                            ? bookingCardText(card)
-                            : replyingTo.file_name
-                              ? replyingTo.file_name
-                              : replyingTo.attachment_path
-                                ? "Foto"
-                                : "";
-                        })(),
-                      nameColor:
-                        replyingTo.sender_id === myId
-                          ? wa.greenText
-                          : nameColor(replyingTo.sender_id, scheme),
-                      backgroundColor:
-                        scheme === "dark" ? "#182229" : "#F0F2F5",
-                      barColor: wa.green,
-                      onCancel: () => setReplyingTo(null),
-                    }
-                  : null
-              }
-              actions={[
-                {
-                  value: "minha-reserva",
-                  label: "Minha próxima reserva",
-                  description: "Confirma os dados e envia um card no chat",
-                  icon: (
-                    <MaterialSymbol
-                      name="event_available"
-                      size={20}
-                      color={colors.primary}
-                    />
-                  ),
-                },
-              ]}
-              onAction={onPromptAction}
+              quote={composerQuote}
+              actions={composerActions}
+              onAction={onComposerAction}
               clipActive={attachSheetOpen}
-              onClipPress={() =>
-                attachSheetOpen ? closeAttachSheet() : openAttachSheet()
-              }
-              onCameraPress={() => {
-                closeAttachSheet();
-                void pickPhoto("camera");
-              }}
+              onClipPress={onComposerClip}
+              onCameraPress={onComposerCamera}
             />
           </View>
           <View
@@ -3715,7 +3913,7 @@ export default function Chat() {
                 pendingPhoto ? "Enviar foto" : "Enviar documento"
               }
               onPress={() =>
-                onSend(caption, pendingPhoto, pendingFile, false)
+                onSend(caption, pendingPhoto, pendingFile)
               }
               android_ripple={{ color: "transparent" }}
               style={{
@@ -4567,41 +4765,11 @@ function DateSeparator({ day }: { day: DayKey }) {
 }
 
 /**
- * Entrada suave de mensagem nova (0.25.0): sobe, aparece e assenta
- * com escala leve. Reduced motion vira só um fade curto. Histórico e
- * mensagens anteriores nunca usam isto — só quem chega/envia com a
- * conversa aberta (ids marcados em animatedIds).
+ * Sem animação de entrada nas bolhas (1.16.0): a entrada suave fazia
+ * a bolha nova nascer invisível por ~240 ms e o layout animado
+ * redesenhava a lista a cada envio. Enviar/receber agora é seco,
+ * igual ao WhatsApp; só a bolha de "digitando" anima.
  */
-function messageEntering(reducedMotion: boolean) {
-  if (reducedMotion) return FadeIn.duration(120);
-  return () => {
-    "worklet";
-    return {
-      initialValues: {
-        opacity: 0,
-        transform: [{ translateY: 14 }, { scale: 0.97 }],
-      },
-      animations: {
-        opacity: withTiming(1, {
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-        }),
-        transform: [
-          {
-            translateY: withSpring(0, {
-              stiffness: 320,
-              damping: 28,
-              mass: 0.8,
-            }),
-          },
-          {
-            scale: withSpring(1, { stiffness: 320, damping: 28, mass: 0.8 }),
-          },
-        ],
-      },
-    };
-  };
-}
 
 function typingEntering(reducedMotion: boolean) {
   if (reducedMotion) return FadeIn.duration(120);
@@ -4764,18 +4932,15 @@ function fileIcon(name: string): MaterialSymbolName {
  * e card/foto têm largura em dp — nada de shrink-to-fit circular, que
  * era o que colapsava o card de reserva letra a letra.
  */
-function ChatMessageRow({
+const ChatMessageRow = memo(function ChatMessageRow({
   message,
   mine,
   myId,
   showSenderName,
   firstInRun,
-  marginTop,
-  participantsReadAt,
-  animate,
-  reducedMotion,
+  spacingAbove,
+  ticks,
   highlighted,
-  onLayoutY,
   onSenderPress,
   onCopy,
   onReply,
@@ -4792,22 +4957,21 @@ function ChatMessageRow({
   myId: string | undefined;
   showSenderName: boolean;
   firstInRun: boolean;
-  marginTop: number;
-  participantsReadAt: Record<string, string | null>;
-  animate: boolean;
-  reducedMotion: boolean;
+  /** Respiro acima da bolha (entre ela e a mensagem mais antiga). */
+  spacingAbove: number;
+  /** Tick já calculado: primitivo, para o memo não redesenhar à toa. */
+  ticks: TickState;
   highlighted: boolean;
-  onLayoutY: (y: number) => void;
-  onSenderPress: () => void;
-  onCopy: () => void;
-  onReply: () => void;
-  onDelete: () => void;
+  onSenderPress: (message: ChatMessageDetailed) => void;
+  onCopy: (message: ChatMessageDetailed) => void;
+  onReply: (message: ChatMessageDetailed) => void;
+  onDelete: (message: ChatMessageDetailed) => void;
   onQuotePress: (quotedId: string) => void;
   onPhotoPress: (url: string) => void;
-  onRetry: () => void;
-  onDiscard: () => void;
-  onOpenFile: () => void;
-  onDownloadFile: () => void;
+  onRetry: (message: ChatMessageDetailed) => void;
+  onDiscard: (message: ChatMessageDetailed) => void;
+  onOpenFile: (message: ChatMessageDetailed) => void;
+  onDownloadFile: (message: ChatMessageDetailed) => void;
 }) {
   const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
@@ -4849,13 +5013,6 @@ function ChatMessageRow({
         ? Math.min(300, maxBubbleWidth)
         : undefined;
 
-  const ticks: TickState = !mine || deleted
-    ? "none"
-    : pending
-      ? "pending"
-      : failed
-        ? "failed"
-        : tickState(participantsReadAt, myId, message.created_at);
   const meta = (
     <>
       <Text
@@ -4880,7 +5037,7 @@ function ChatMessageRow({
   const direction = mine ? -1 : 1;
   const drag = useSharedValue(0);
   const armed = useSharedValue(0);
-  const reply = () => onReply();
+  const reply = () => onReply(message);
   const swipe = Gesture.Pan()
     .enabled(!deleted && !message.deliveryState)
     .activeOffsetX(direction > 0 ? [-999, 12] : [-12, 999])
@@ -4904,12 +5061,11 @@ function ChatMessageRow({
   }));
 
   return (
-    <Animated.View
-      entering={animate ? messageEntering(reducedMotion) : undefined}
-      layout={animate && !reducedMotion ? ROW_GLIDE : undefined}
-      onLayout={({ nativeEvent }) => onLayoutY(nativeEvent.layout.y)}
+    <View
       style={{
-        marginTop,
+        // Lista invertida: o respiro acima da bolha é marginBottom
+        // no layout (a célula é espelhada na tela).
+        marginBottom: spacingAbove,
         marginHorizontal: -12,
         paddingHorizontal: 12,
         paddingVertical: 0,
@@ -4979,9 +5135,9 @@ function ChatMessageRow({
                     : [{ name: "reply", label: "Citar" }]
                 }
                 onAccessibilityAction={(event) => {
-                  if (event.nativeEvent.actionName === "reply") onReply();
+                  if (event.nativeEvent.actionName === "reply") onReply(message);
                 }}
-                onPress={failed ? onRetry : undefined}
+                onPress={failed ? () => onRetry(message) : undefined}
                 delayLongPress={250}
                 onLongPress={
                   deleted || pending ? undefined : () => setMenuOpen(true)
@@ -5017,7 +5173,7 @@ function ChatMessageRow({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Ver perfil de ${message.senderName}`}
-                    onPress={onSenderPress}
+                    onPress={() => onSenderPress(message)}
                     android_ripple={{ color: "transparent" }}
                     hitSlop={4}
                     style={{
@@ -5159,10 +5315,11 @@ function ChatMessageRow({
                           opacity: pending ? 0.75 : 1,
                         }}
                       >
-                        <Image
+                        <ExpoImage
                           source={{ uri: message.localPhotoUri }}
                           accessibilityLabel="Foto enviada no chat"
-                          resizeMode="cover"
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
                           style={{ width: "100%", height: "100%" }}
                         />
                         {pending || failed ? (
@@ -5229,7 +5386,7 @@ function ChatMessageRow({
                         accessibilityRole="button"
                         accessibilityLabel={`Arquivo ${message.file_name}. Toque para abrir`}
                         accessibilityHint="Segure para abrir, baixar, citar ou deletar"
-                        onPress={pending || failed ? undefined : onOpenFile}
+                        onPress={pending || failed ? undefined : () => onOpenFile(message)}
                         delayLongPress={250}
                         onLongPress={
                           pending ? undefined : () => setMenuOpen(true)
@@ -5436,7 +5593,7 @@ function ChatMessageRow({
                     color={colors.muted}
                   />
                 }
-                onSelect={onRetry}
+                onSelect={() => onRetry(message)}
               >
                 Tentar de novo
               </MenuItem>
@@ -5449,7 +5606,7 @@ function ChatMessageRow({
                       color={colors.muted}
                     />
                   }
-                  onSelect={onCopy}
+                  onSelect={() => onCopy(message)}
                 >
                   Copiar
                 </MenuItem>
@@ -5463,7 +5620,7 @@ function ChatMessageRow({
                     color={colors.destructive}
                   />
                 }
-                onSelect={onDiscard}
+                onSelect={() => onDiscard(message)}
               >
                 Descartar
               </MenuItem>
@@ -5480,7 +5637,7 @@ function ChatMessageRow({
                         color={colors.muted}
                       />
                     }
-                    onSelect={onOpenFile}
+                    onSelect={() => onOpenFile(message)}
                   >
                     Abrir
                   </MenuItem>
@@ -5492,7 +5649,7 @@ function ChatMessageRow({
                         color={colors.muted}
                       />
                     }
-                    onSelect={onDownloadFile}
+                    onSelect={() => onDownloadFile(message)}
                   >
                     Baixar
                   </MenuItem>
@@ -5507,7 +5664,7 @@ function ChatMessageRow({
                       color={colors.muted}
                     />
                   }
-                  onSelect={onCopy}
+                  onSelect={() => onCopy(message)}
                 >
                   Copiar
                 </MenuItem>
@@ -5520,7 +5677,7 @@ function ChatMessageRow({
                     color={colors.muted}
                   />
                 }
-                onSelect={onReply}
+                onSelect={() => onReply(message)}
               >
                 Citar
               </MenuItem>
@@ -5534,7 +5691,7 @@ function ChatMessageRow({
                       color={colors.destructive}
                     />
                   }
-                  onSelect={onDelete}
+                  onSelect={() => onDelete(message)}
                 >
                   Deletar
                 </MenuItem>
@@ -5543,9 +5700,9 @@ function ChatMessageRow({
           )}
         </MenuContent>
       </Menu>
-    </Animated.View>
+    </View>
   );
-}
+});
 
 /**
  * Card de agendamento: nome da profissional, sala, modalidade, dia e
@@ -5692,7 +5849,7 @@ function BookingCardRow({
  * em dp e proporção real (limitada para não esticar a bolha), toque
  * amplia e segurar abre o mesmo menu da mensagem.
  */
-function ChatPhoto({
+const ChatPhoto = memo(function ChatPhoto({
   path,
   width,
   attachmentWidth,
@@ -5711,9 +5868,14 @@ function ChatPhoto({
 }) {
   const { colors, scheme } = useAppTheme();
   const wa = WA[scheme];
-  const [url, setUrl] = useState<string | null>(null);
+  // URL já assinada entra no primeiro render (1.16.0): remontar a
+  // bolha na lista virtualizada não pisca o ícone nem reassina.
+  const [url, setUrl] = useState<string | null>(() =>
+    peekSignedChatPhotoUrl(path),
+  );
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (url) return;
     let active = true;
     void signedChatPhotoUrl(path).then((signed) => {
       if (!active) return;
@@ -5723,7 +5885,7 @@ function ChatPhoto({
     return () => {
       active = false;
     };
-  }, [path]);
+  }, [path, url]);
   const ratio =
     attachmentWidth && attachmentHeight
       ? Math.min(1.6, Math.max(0.6, attachmentWidth / attachmentHeight))
@@ -5750,10 +5912,15 @@ function ChatPhoto({
       }}
     >
       {url ? (
-        <Image
-          source={{ uri: url }}
+        <ExpoImage
+          // cacheKey pelo caminho (1.16.0): a foto baixada é
+          // reaproveitada do disco mesmo quando a URL assinada
+          // muda ao expirar — sem baixar de novo a cada montagem.
+          source={{ uri: url, cacheKey: path }}
           accessibilityLabel="Foto enviada no chat"
-          resizeMode="cover"
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={path}
           style={{ width: "100%", height: "100%" }}
           onError={() => setFailed(true)}
         />
@@ -5766,7 +5933,7 @@ function ChatPhoto({
       )}
     </Pressable>
   );
-}
+});
 
 function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;

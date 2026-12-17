@@ -10,18 +10,44 @@ import { supabase } from "./supabase";
 
 export const AVATARS_BUCKET = "avatars";
 
-/** Mapa id da profissional -> caminho da foto (ou null). */
-export async function fetchAvatarPaths(): Promise<Map<string, string | null>> {
-  const map = new Map<string, string | null>();
-  if (!supabase) return map;
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, avatar_path");
-  if (error || !data) return map;
-  for (const row of data as { id: string; avatar_path: string | null }[]) {
-    map.set(row.id, row.avatar_path ?? null);
+let avatarPathsCache: {
+  map: Map<string, string | null>;
+  expiresAt: number;
+} | null = null;
+let avatarPathsPending: Promise<Map<string, string | null>> | null = null;
+
+/**
+ * Mapa id da profissional -> caminho da foto (ou null), com cache de
+ * 60 s e uma consulta só por vez (1.16.0): abrir conversa, lista e
+ * perfil pediam o mapa inteiro em sequência a cada vez. Foto trocada
+ * aparece em até 1 min — a tela de perfil busca a pessoa de novo.
+ */
+export async function fetchAvatarPaths(): Promise<
+  Map<string, string | null>
+> {
+  if (avatarPathsCache && avatarPathsCache.expiresAt > Date.now()) {
+    return avatarPathsCache.map;
   }
-  return map;
+  if (avatarPathsPending) return avatarPathsPending;
+  const request = (async () => {
+    const map = new Map<string, string | null>();
+    if (!supabase) return map;
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, avatar_path");
+    if (error || !data) return map;
+    for (const row of data as { id: string; avatar_path: string | null }[]) {
+      map.set(row.id, row.avatar_path ?? null);
+    }
+    avatarPathsCache = { map, expiresAt: Date.now() + 60_000 };
+    return map;
+  })();
+  avatarPathsPending = request;
+  try {
+    return await request;
+  } finally {
+    avatarPathsPending = null;
+  }
 }
 
 const signedCache = new Map<string, { url: string; expiresAt: number }>();

@@ -1,0 +1,116 @@
+-- ============================================================================
+-- Superar — Chat: resumo da lista de conversas numa consulta só (1.16.0)
+-- ----------------------------------------------------------------------------
+-- Rodar DEPOIS das migrations anteriores do chat (em especial
+-- 20261214111500 citações/apagar, 20261214123000 fotos, 20261214231500
+-- arquivos e 20261215003000 limpar conversa — esta função lê
+-- deleted_at, attachment_path, file_name e cleared_at). Idempotente:
+-- pode rodar de novo sem duplicar nada.
+-- NÃO rode migrations antigas do chat depois desta.
+--
+-- Antes: a lista fazia participações + conversas + participantes e,
+-- por conversa, mais 2 consultas (última mensagem e contagem de não
+-- lidas) — recarregado a cada mensagem que chegava. Agora a RPC
+-- chat_conversation_summaries devolve tudo de uma vez, só das
+-- conversas de quem chama (auth.uid()), com as mesmas regras do app:
+-- prévia respeita o marco de limpar conversa, não lidas são as dos
+-- outros, não apagadas, depois da leitura e do marco.
+--
+-- Sem esta migration rodada, o app cai para o caminho antigo sem
+-- quebrar a lista (fallback em src/lib/chat.ts). Nenhum dado de
+-- paciente: só profissional, sala, modalidade e horário.
+-- ============================================================================
+
+-- Última mensagem e não lidas leem por (conversa, horário, id): o
+-- índice antigo (conversation_id, created_at) ganha o desempate por
+-- id que a ordenação da prévia usa.
+create index if not exists chat_messages_conversation_created_id_idx
+  on public.chat_messages (conversation_id, created_at desc, id desc);
+
+create or replace function public.chat_conversation_summaries()
+returns table (
+  conversation_id uuid,
+  kind text,
+  other_person_id uuid,
+  cleared_at timestamptz,
+  unread_count bigint,
+  participants_read_at jsonb,
+  last_message jsonb
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_active_user() then
+    raise exception 'É preciso estar ativa para usar o chat.'
+      using errcode = '42501';
+  end if;
+
+  return query
+  select
+    c.id,
+    c.kind,
+    case
+      when c.kind = 'direta' then (
+        select cp2.user_id
+        from public.chat_participants cp2
+        where cp2.conversation_id = c.id
+          and cp2.user_id <> auth.uid()
+        limit 1
+      )
+    end,
+    mine.cleared_at,
+    (
+      select count(*)
+      from public.chat_messages m
+      where m.conversation_id = c.id
+        and m.sender_id <> auth.uid()
+        and m.deleted_at is null
+        and (
+          greatest(mine.last_read_at, mine.cleared_at) is null
+          or m.created_at > greatest(mine.last_read_at, mine.cleared_at)
+        )
+    ),
+    (
+      select coalesce(
+        jsonb_object_agg(cp3.user_id::text, cp3.last_read_at),
+        '{}'::jsonb
+      )
+      from public.chat_participants cp3
+      where cp3.conversation_id = c.id
+    ),
+    (
+      select jsonb_build_object(
+        'id', m.id,
+        'sender_id', m.sender_id,
+        'sender_name', p.display_name,
+        'sender_role', p.role,
+        'kind', m.kind,
+        'body', m.body,
+        'deleted_at', m.deleted_at,
+        'attachment_path', m.attachment_path,
+        'file_name', m.file_name,
+        'payload', m.payload,
+        'created_at', m.created_at
+      )
+      from public.chat_messages m
+      left join public.profiles p on p.id = m.sender_id
+      where m.conversation_id = c.id
+        and (mine.cleared_at is null or m.created_at > mine.cleared_at)
+      order by m.created_at desc, m.id desc
+      limit 1
+    )
+  from public.chat_participants mine
+  join public.chat_conversations c on c.id = mine.conversation_id
+  where mine.user_id = auth.uid();
+end;
+$$;
+
+revoke execute on function public.chat_conversation_summaries()
+  from public, anon;
+grant execute on function public.chat_conversation_summaries()
+  to authenticated;
+
+notify pgrst, 'reload schema';

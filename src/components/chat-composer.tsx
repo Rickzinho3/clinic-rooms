@@ -1,4 +1,5 @@
 import {
+  memo,
   type ReactNode,
   type Ref,
   useEffect,
@@ -35,7 +36,18 @@ import { useAppTheme } from "../lib/theme-provider";
  * lateral, nome, texto e X), igual à referência do WhatsApp.
  * Foto/documento não viram attachment aqui: selecionar abre a tela
  * própria de legenda (app/chat.tsx).
+ *
+ * Performance (1.16.0): o texto digitado (draft) mora AQUI dentro,
+ * não no componente principal do chat — cada tecla redesenha só o
+ * composer, não as 200 bolhas da conversa. O pai só recebe o texto
+ * no envio (onSend) e um aviso leve a cada mudança para o sinal de
+ * "digitando" (onDraftChange, sem estado no pai). O rascunho de
+ * cada conversa fica guardado por draftKey neste módulo, então
+ * sair e voltar para a mesma conversa não apaga o que foi digitado.
  */
+
+/** Rascunho por conversa, fora do React: sobrevive à troca de conversa. */
+const draftsByKey = new Map<string, string>();
 
 const PILL_HEIGHT = 56;
 const LINE_HEIGHT = 20;
@@ -63,9 +75,9 @@ export interface ChatComposerAction {
   icon: ReactNode;
 }
 
-export function ChatComposer({
-  value,
-  onValueChange,
+export const ChatComposer = memo(function ChatComposer({
+  draftKey,
+  onDraftChange,
   onSend,
   onFocus,
   disabled = false,
@@ -77,9 +89,12 @@ export function ChatComposer({
   onCameraPress,
   ref,
 }: {
-  value: string;
-  onValueChange: (value: string) => void;
-  onSend: () => void;
+  /** Identidade da conversa aberta: separa o rascunho de cada uma. */
+  draftKey: string;
+  /** Aviso leve a cada tecla (sinal de "digitando"); sem estado no pai. */
+  onDraftChange?: (value: string) => void;
+  /** Recebe o texto e o campo já limpa aqui dentro. */
+  onSend: (text: string) => void;
   onFocus?: () => void;
   disabled?: boolean;
   quote?: ChatComposerQuote | null;
@@ -92,6 +107,27 @@ export function ChatComposer({
 }) {
   const { colors } = useAppTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [value, setValue] = useState(
+    () => draftsByKey.get(draftKey) ?? "",
+  );
+  // Trocou de conversa sem remontar: restaura o rascunho dela.
+  const [valueKey, setValueKey] = useState(draftKey);
+  if (valueKey !== draftKey) {
+    setValueKey(draftKey);
+    setValue(draftsByKey.get(draftKey) ?? "");
+  }
+  function onValueChange(next: string) {
+    setValue(next);
+    if (next) draftsByKey.set(draftKey, next);
+    else draftsByKey.delete(draftKey);
+    onDraftChange?.(next);
+  }
+  function handleSend() {
+    const text = value;
+    if (!text.trim() || disabled) return;
+    onValueChange("");
+    onSend(text);
+  }
   // Altura do campo: cresce com as quebras de linha numa transition
   // curta e seca (sem spring), até o teto; depois rola por dentro.
   const fieldHeight = useSharedValue(FIELD_MIN);
@@ -327,7 +363,7 @@ export function ChatComposer({
           accessibilityLabel="Enviar mensagem"
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
-          onPress={onSend}
+          onPress={handleSend}
           android_ripple={{ color: "transparent" }}
           style={{
             height: PILL_HEIGHT,
@@ -348,4 +384,4 @@ export function ChatComposer({
       </View>
     </View>
   );
-}
+});
