@@ -3203,24 +3203,26 @@ export default function Chat() {
               }}
             />
             {attachSheetOpen ? (
-              <View
-                style={{
-                  marginTop: 8,
-                  height: 340,
-                  borderRadius: 24,
-                  overflow: "hidden",
-                  backgroundColor: wa.header,
-                }}
+              <BottomSheet
+                // style={{
+                //   marginTop: 8,
+                //   height: 340,
+                //   borderRadius: 24,
+                //   overflow: "hidden",
+                //   backgroundColor: wa.header,
+                // }}
+                open={attachSheetOpen}
+                onClose={() => setAttachSheetOpen(false)}
               >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 18,
-                    paddingHorizontal: 18,
-                    paddingTop: 14,
-                    paddingBottom: 10,
-                  }}
+                <BottomSheetScrollView
+                  // style={{
+                  //   flexDirection: "row",
+                  //   alignItems: "center",
+                  //   gap: 18,
+                  //   paddingHorizontal: 18,
+                  //   paddingTop: 14,
+                  //   paddingBottom: 10,
+                  // }}
                 >
                   <Pressable
                     accessibilityRole="button"
@@ -3251,7 +3253,7 @@ export default function Chat() {
                       Documento
                     </Text>
                   </Pressable>
-                </View>
+                </BottomSheetScrollView>
                 {galleryDenied ? (
                   <View
                     style={{
@@ -3274,12 +3276,13 @@ export default function Chat() {
                       para escolher uma foto aqui.
                     </Text>
                     <Button
-                      size="sm"
+                      size="md"
+                      className="mx-auto mt-5"
                       onPress={() => void loadGalleryPhotos(true)}
                     >
                       Permitir acesso
                     </Button>
-                    <Button
+                    {/* <Button
                       size="sm"
                       variant="ghost"
                       onPress={() => {
@@ -3288,7 +3291,7 @@ export default function Chat() {
                       }}
                     >
                       Escolher foto pelo sistema
-                    </Button>
+                    </Button> */}
                   </View>
                 ) : galleryLoading && galleryPhotos.length === 0 ? (
                   <View
@@ -3356,7 +3359,7 @@ export default function Chat() {
                     )}
                   />
                 )}
-              </View>
+              </BottomSheet>
             ) : null}
           </View>
         </View>
