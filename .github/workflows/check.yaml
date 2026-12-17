@@ -24,7 +24,7 @@ jobs:
       - name: Informações da execução
         run: | 
           echo "Evento: ${{ github.event_name }}"
-          echo "Tipo: ${{ github.dispatch_type }}"
+          echo "Tipo: ${{ inputs.dispatch_type }}"
           echo "Branch: ${{ github.ref_name }}"
           echo "Autor: ${{ github.actor }}"
     
