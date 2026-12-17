@@ -222,6 +222,17 @@ export function BottomSheet({
   if (open && !present) setPresent(true);
   const closing = present && !open;
 
+  // Keep the last open content through the exit: parents often clear
+  // their data in the same commit that closes, and an emptied sheet
+  // would collapse instead of sliding down with what was in it.
+  const lastContent = useRef<{ children: ReactNode; footer?: ReactNode }>({
+    children,
+    footer,
+  });
+  if (open) lastContent.current = { children, footer };
+  const shownChildren = open ? children : lastContent.current.children;
+  const shownFooter = open ? footer : lastContent.current.footer;
+
   // The laid-out height: the tallest snap point, or the content's height.
   const [sheetHeight, setSheetHeight] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
@@ -320,15 +331,27 @@ export function BottomSheet({
     }
   }, [open, ready]);
 
-    // Snap heights can change while open (the window resizing as the keyboard
-  // leaves). y is measured from the tallest point, so put the sheet back on
-  // its current snap point, or it grows along with the change.
+  // Snap heights can change while open when the window itself resizes
+  // (the keyboard leaving under the embedded clip sheet). y is measured
+  // from the tallest point, so put the sheet back on its current snap
+  // point at once, or it grows along with the change and pushes the
+  // composer. Only that case re-anchors instantly: this effect also
+  // runs in the commit that opens the sheet (and when fit content is
+  // first measured), and snapping there would cancel the opening
+  // spring, making every sheet just appear.
+  const openReadyRef = useRef(false);
+  const windowHeightRef = useRef(window.height);
   useEffect(() => {
+    const wasOpenReady = openReadyRef.current;
+    const windowResized = windowHeightRef.current !== window.height;
+    openReadyRef.current = open && ready;
+    windowHeightRef.current = window.height;
     if (!ready || !open || current.current < 0) return;
+    if (!wasOpenReady || !windowResized) return;
     const target = height - (snapHeights[current.current] ?? height);
     resting.value = target;
     y.value = target;
-  }, [height, snapSignature]);
+  }, [height, open, ready, snapSignature, window.height]);
 
   const snapTo = useCallback(
     (index: number) => {
@@ -350,7 +373,11 @@ export function BottomSheet({
   measured.current = sheetHeight;
   const onSheetLayout = useCallback(
     (event: LayoutChangeEvent) => {
-      if (!fit) return;
+      // While closing, keep the height it opened at: parents often
+      // clear the content in the same commit, and measuring that
+      // collapse would shrink the sheet instead of letting it slide
+      // down. hide() resets the measurement for the next open.
+      if (!fit || !open) return;
       const next = Math.round(event.nativeEvent.layout.height);
       const previous = measured.current;
       if (next === previous) return;
@@ -529,7 +556,7 @@ export function BottomSheet({
     ],
   }));
 
-  const bodyPadding = footer ? footerHeight : bottomInset;
+  const bodyPadding = shownFooter ? footerHeight : bottomInset;
   const context = useMemo<SheetContextValue>(
     () => ({
       close,
@@ -609,10 +636,10 @@ export function BottomSheet({
                   { paddingBottom: bodyPadding },
                 ]}
               >
-                {children}
+                {shownChildren}
               </View>
             </SheetContext.Provider>
-            {footer ? (
+            {shownFooter ? (
               <Animated.View
                 onLayout={(e) =>
                   setFooterHeight(Math.round(e.nativeEvent.layout.height))
@@ -624,7 +651,7 @@ export function BottomSheet({
                 ]}
                 className="border-t border-border bg-background px-4 pt-3"
               >
-                {footer}
+                {shownFooter}
               </Animated.View>
             ) : null}
         </Animated.View>
@@ -686,10 +713,10 @@ export function BottomSheet({
                   { paddingBottom: bodyPadding },
                 ]}
               >
-                {children}
+                {shownChildren}
               </View>
             </SheetContext.Provider>
-            {footer ? (
+            {shownFooter ? (
               <Animated.View
                 onLayout={(e) =>
                   setFooterHeight(Math.round(e.nativeEvent.layout.height))
@@ -701,7 +728,7 @@ export function BottomSheet({
                 ]}
                 className="border-t border-border bg-background px-4 pt-3"
               >
-                {footer}
+                {shownFooter}
               </Animated.View>
             ) : null}
             <View

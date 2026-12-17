@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.1",
+    date: "2026-12-17",
+    items: [
+      "Folhas de baixo voltam a subir e descer animadas em todo o app, em vez de só aparecer e sumir; a folha do clip continua trocando com o teclado sem mexer o campo de mensagem.",
+    ],
+  },
+  {
     version: "1.15.0",
     date: "2026-12-17",
     items: [
