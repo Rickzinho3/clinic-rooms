@@ -1943,29 +1943,47 @@ export default function Chat() {
   // Respiro entre bolhas como separador da lista (1.17.0), não como
   // margem da bolha: na lista invertida a margem saía irregular
   // (sequência da mesma pessoa com respiro grande e troca de pessoa
-  // colada). O separador fica entre o par (mais nova = leading,
-  // mais antiga = trailing) e a altura é decidida pelo par: mesma
-  // pessoa 2, troca de pessoa 10, virada de dia 0 (a pílula de data
-  // já traz o respiro dela).
+  // colada). A altura é decidida pelo par: mesma pessoa 2, troca de
+  // pessoa 10, virada de dia 0 (a pílula de data já traz o respiro
+  // dela).
+  //
+  // Correção 1.17.1: na FlatList, o ItemSeparatorComponent recebe só
+  // highlighted e leadingItem. trailingItem existe na SectionList,
+  // não aqui — ler trailingItem.created_at derrubava o app ao abrir
+  // qualquer conversa com mais de uma mensagem. Por isso a altura de
+  // cada par é calculada antes, a partir da lista invertida (a
+  // vizinha mais antiga é a próxima do array), e o separador só lê o
+  // leadingItem que a FlatList realmente entrega.
+  const messageSeparatorHeights = useMemo(() => {
+    const heights = new Map<string, number>();
+    for (let index = 0; index < reversedMessages.length - 1; index += 1) {
+      const message = reversedMessages[index];
+      const older = reversedMessages[index + 1];
+      if (!message || !older) continue;
+      const newDay =
+        dayKeyOf(new Date(message.created_at)) !==
+        dayKeyOf(new Date(older.created_at));
+      heights.set(
+        message.clientId ?? message.id,
+        newDay ? 0 : message.sender_id === older.sender_id ? 2 : 10,
+      );
+    }
+    return heights;
+  }, [reversedMessages]);
   const renderMessageSeparator = useCallback(
     ({
       leadingItem,
-      trailingItem,
     }: {
-      leadingItem: ChatMessageDetailed;
-      trailingItem: ChatMessageDetailed;
+      leadingItem?: ChatMessageDetailed | null;
     }) => {
-      const newDay =
-        dayKeyOf(new Date(leadingItem.created_at)) !==
-        dayKeyOf(new Date(trailingItem.created_at));
-      const height = newDay
-        ? 0
-        : leadingItem.sender_id === trailingItem.sender_id
-          ? 2
-          : 10;
+      const height = leadingItem
+        ? (messageSeparatorHeights.get(
+            leadingItem.clientId ?? leadingItem.id,
+          ) ?? 0)
+        : 0;
       return <View style={{ height }} />;
     },
-    [],
+    [messageSeparatorHeights],
   );
   // Citação do composer e ações do + estáveis: o composer é memo e
   // digitar não pode remontar menu/ícone a cada tecla.

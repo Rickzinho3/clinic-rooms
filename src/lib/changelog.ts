@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.17.1",
+    date: "2026-12-17",
+    items: [
+      "Correção urgente: abrir uma conversa não fecha mais o app. O espaçamento entre mensagens agora é calculado sem ler um dado que a lista não entrega.",
+    ],
+  },
+  {
     version: "1.17.0",
     date: "2026-12-17",
     items: [
