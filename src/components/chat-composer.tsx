@@ -236,12 +236,32 @@ export function ChatComposer({
                   paddingVertical: 10,
                 }}
               >
-                {action.icon}
-                <View style={{ flex: 1, minWidth: 0 }}>
+                {/* Caixa fixa centrada: o glifo da fonte de ícones
+                    tem respiro próprio e desalinhava do texto. */}
+                <View
+                  style={{
+                    height: 24,
+                    width: 24,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {action.icon}
+                </View>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    justifyContent: "center",
+                  }}
+                >
                   <Text
                     style={{
                       fontSize: 15,
+                      lineHeight: 20,
                       fontWeight: "600",
+                      includeFontPadding: false,
+                      textAlignVertical: "center",
                       color: colors.foreground,
                     }}
                   >
@@ -252,6 +272,8 @@ export function ChatComposer({
                       style={{
                         fontSize: 12.5,
                         lineHeight: 16,
+                        includeFontPadding: false,
+                        textAlignVertical: "center",
                         color: colors.muted,
                       }}
                     >

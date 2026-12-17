@@ -274,8 +274,8 @@ interface GalleryPhoto {
 }
 interface PendingPhoto {
   uri: string;
-  base64: string;
   mimeType: string;
+  size?: number;
   width: number;
   height: number;
 }
@@ -1613,7 +1613,18 @@ export default function Chat() {
   async function deliverPending(pending: PendingSend) {
     if (pending.inFlight || !myId) return;
     pending.inFlight = true;
-    patchPendingMessage(pending, { deliveryState: "enviando" });
+    patchPendingMessage(pending, {
+      deliveryState: "enviando",
+      uploadProgress: pending.photo || pending.file ? 0 : undefined,
+    });
+    // Progresso do upload na bolha, sem re-render a cada evento
+    // da rede: só quando o percentual inteiro muda.
+    let lastPercent = -1;
+    const onUploadProgress = (percent: number) => {
+      if (percent === lastPercent) return;
+      lastPercent = percent;
+      patchPendingMessage(pending, { uploadProgress: percent });
+    };
     let uploadedNow: string | null = null;
     let uploadedFileSize: number | null = null;
     try {
@@ -1624,8 +1635,10 @@ export default function Chat() {
               (uploadedNow = await uploadChatPhoto(
                 pending.conversationId,
                 myId,
-                pending.photo.base64,
+                pending.photo.uri,
                 pending.photo.mimeType,
+                pending.photo.size ?? 0,
+                onUploadProgress,
               )),
             width: pending.photo.width,
             height: pending.photo.height,
@@ -1641,6 +1654,7 @@ export default function Chat() {
                   file.name,
                   file.mimeType,
                   file.size,
+                  onUploadProgress,
                 );
                 uploadedNow = uploaded.path;
                 uploadedFileSize = uploaded.size;
@@ -1669,7 +1683,7 @@ export default function Chat() {
       ).catch((e: unknown) => {
         // Etapa distinguível no toast (0.29.3): o arquivo já subiu,
         // quem falhou foi o registro da mensagem no banco.
-        if (attachment && !("width" in attachment)) {
+        if (attachment) {
           throw new Error(
             `registrar mensagem: o arquivo subiu, mas a mensagem não foi gravada (${e instanceof Error ? e.message : "erro desconhecido"})`,
           );
@@ -1728,10 +1742,13 @@ export default function Chat() {
         pending.uploadedPath = null;
         patchPendingMessage(pending, { attachment_path: null });
       }
-      patchPendingMessage(pending, { deliveryState: "falhou" });
+      patchPendingMessage(pending, {
+        deliveryState: "falhou",
+        uploadProgress: undefined,
+      });
       const stageDetail =
         e instanceof Error &&
-        /^(preparar arquivo|subir arquivo|registrar mensagem):/.test(e.message)
+        /^(preparar arquivo|subir arquivo|preparar foto|subir foto|registrar mensagem):/.test(e.message)
           ? `${e.message}.`
           : traduzErroChat(e);
       toast("Mensagem não enviada", {
@@ -1803,6 +1820,7 @@ export default function Chat() {
       quoted: quoting ? quotedFromMessage(quoting) : null,
       deliveryState: "enviando",
       localPhotoUri: photo?.uri,
+      uploadProgress: photo || file ? 0 : undefined,
     };
     const pending: PendingSend = {
       clientId,
@@ -2066,19 +2084,11 @@ export default function Chat() {
         });
         return;
       }
-      const base64 = await file.base64();
-      if (Math.floor((base64.length * 3) / 4) > CHAT_PHOTO_MAX_BYTES) {
-        toast("Foto muito grande", {
-          description: "O limite é 25 MB por foto no chat.",
-          status: "error",
-        });
-        return;
-      }
       setPendingFile(null);
       setPendingPhoto({
         uri,
-        base64,
         mimeType,
+        size: file.size ?? 0,
         width: photo.width,
         height: photo.height,
       });
@@ -2114,10 +2124,12 @@ export default function Chat() {
       );
       return;
     }
+    // Sem base64 (1.15.0): codificar a foto inteira em JS era a
+    // demora entre tirar/escolher e a tela de legenda aparecer.
+    // A bolha usa o uri local e o upload lê do disco nativamente.
     const options: ImagePicker.ImagePickerOptions = {
       mediaTypes: ["images"],
       quality: 0.8,
-      base64: true,
     };
     const result =
       source === "camera"
@@ -2133,12 +2145,7 @@ export default function Chat() {
       });
       return;
     }
-    if (!asset.base64) {
-      toast("Não foi possível ler a foto", { status: "error" });
-      return;
-    }
-    const approxBytes = Math.floor((asset.base64.length * 3) / 4);
-    if ((asset.fileSize ?? approxBytes) > CHAT_PHOTO_MAX_BYTES) {
+    if ((asset.fileSize ?? 0) > CHAT_PHOTO_MAX_BYTES) {
       toast("Foto muito grande", {
         description: "O limite é 25 MB por foto no chat.",
         status: "error",
@@ -2149,8 +2156,8 @@ export default function Chat() {
     setPendingFile(null);
     setPendingPhoto({
       uri: asset.uri,
-      base64: asset.base64,
       mimeType,
+      size: asset.fileSize ?? 0,
       width: asset.width,
       height: asset.height,
     });
@@ -4964,6 +4971,53 @@ function ChatMessageRow({
                           resizeMode="cover"
                           style={{ width: "100%", height: "100%" }}
                         />
+                        {pending || failed ? (
+                          <View
+                            pointerEvents="none"
+                            style={{
+                              position: "absolute",
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              bottom: 0,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 6,
+                                paddingHorizontal: 12,
+                                paddingVertical: 7,
+                                borderRadius: 999,
+                                backgroundColor: "rgba(0,0,0,0.55)",
+                              }}
+                            >
+                              <MaterialSymbol
+                                name={failed ? "error" : "schedule"}
+                                size={16}
+                                color="#FFFFFF"
+                              />
+                              <Text
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: "600",
+                                  color: "#FFFFFF",
+                                  fontVariant: ["tabular-nums"],
+                                }}
+                              >
+                                {failed
+                                  ? "Não enviada · segure para tentar de novo"
+                                  : message.uploadProgress != null &&
+                                      message.uploadProgress > 0
+                                    ? `Enviando ${message.uploadProgress}%`
+                                    : "Enviando…"}
+                              </Text>
+                            </View>
+                          </View>
+                        ) : null}
                       </Pressable>
                     ) : hasPhoto && message.attachment_path ? (
                       <ChatPhoto
@@ -5025,13 +5079,28 @@ function ChatMessageRow({
                           >
                             {message.file_name}
                           </Text>
-                          <Text style={{ fontSize: 12, color: wa.muted }}>
-                            {[
-                              formatFileSize(message.file_size),
-                              chatFileExtension(message.file_name!).toUpperCase(),
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: failed ? colors.destructive : wa.muted,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {pending
+                              ? message.uploadProgress != null &&
+                                message.uploadProgress > 0
+                                ? `Enviando ${message.uploadProgress}%`
+                                : "Enviando…"
+                              : failed
+                                ? "Não enviado · segure para tentar de novo"
+                                : [
+                                    formatFileSize(message.file_size),
+                                    chatFileExtension(
+                                      message.file_name!,
+                                    ).toUpperCase(),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                           </Text>
                         </View>
                         <MaterialSymbol

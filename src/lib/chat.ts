@@ -72,6 +72,8 @@ export interface ChatMessageDetailed extends ChatMessage {
   deliveryState?: "enviando" | "falhou";
   /** URI local da foto ainda não confirmada pelo servidor. */
   localPhotoUri?: string;
+  /** Progresso do upload do anexo (0–100), só enquanto envia. */
+  uploadProgress?: number;
 }
 
 /** Dados do card de reserva (payload montado no banco, 0.15.0). */
@@ -567,37 +569,42 @@ export async function deleteChatMessage(
   return data as string;
 }
 
-/** Base64 -> bytes, sem depender de pacote novo. */
-function decodeBase64(base64: string): Uint8Array {
-  const alphabet =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const clean = base64.replace(/[^A-Za-z0-9+/=]/g, "");
-  const bytes: number[] = [];
-  for (let i = 0; i < clean.length; i += 4) {
-    const a = alphabet.indexOf(clean[i]);
-    const b = alphabet.indexOf(clean[i + 1]);
-    const c = clean[i + 2] === "=" ? -1 : alphabet.indexOf(clean[i + 2]);
-    const d = clean[i + 3] === "=" ? -1 : alphabet.indexOf(clean[i + 3]);
-    bytes.push((a << 2) | (b >> 4));
-    if (c >= 0) bytes.push(((b & 15) << 4) | (c >> 2));
-    if (d >= 0) bytes.push(((c & 3) << 6) | d);
-  }
-  return new Uint8Array(bytes);
-}
-
 /**
  * Sobe a foto para o bucket privado, na pasta da conversa e da
  * autora (<conversa>/<uid>/arquivo) — a RLS do Storage só aceita
  * esse formato de quem participa da conversa, e a leitura exige
  * uma mensagem viva apontando para o caminho.
+ *
+ * Sem base64 em JS (1.15.0): a bolha já aparece na hora com o
+ * arquivo local e quem lê do disco é a rede nativa (FormData
+ * { uri, name, type } por XHR PUT na URL assinada), igual ao
+ * documento. Antes o picker codificava a foto inteira em base64,
+ * a galeria lia o arquivo em base64 e o upload decodificava byte
+ * a byte em JS — era essa a demora entre tirar a foto e ela
+ * aparecer/enviar, não o aparelho. onProgress recebe 0–100.
  */
 export async function uploadChatPhoto(
   conversationId: string,
   senderId: string,
-  base64: string,
+  uri: string,
   mimeType: string,
+  knownSize = 0,
+  onProgress?: (percent: number) => void,
 ): Promise<string> {
   const client = requireSupabase();
+  let size = knownSize;
+  if (!size || size <= 0) {
+    try {
+      const FileSystem = await import("expo-file-system/legacy");
+      const info = await FileSystem.getInfoAsync(uri);
+      size = info.exists && !info.isDirectory ? info.size : 0;
+    } catch {
+      size = 0;
+    }
+  }
+  if (size > CHAT_PHOTO_MAX_BYTES) {
+    throw new Error("preparar foto: a foto passa do limite de 25 MB do chat");
+  }
   const ext =
     mimeType === "image/png"
       ? "png"
@@ -607,13 +614,22 @@ export async function uploadChatPhoto(
   const path = `${conversationId}/${senderId}/${Date.now()}-${Math.random()
     .toString(36)
     .slice(2, 10)}.${ext}`;
-  const { error } = await client.storage
+  const { data, error } = await client.storage
     .from(CHAT_PHOTOS_BUCKET)
-    .upload(path, decodeBase64(base64), {
-      contentType: mimeType,
-      upsert: false,
-    });
-  if (error) throw error;
+    .createSignedUploadUrl(path);
+  if (error || !data?.signedUrl) {
+    throw new Error(
+      `subir foto: não deu para autorizar o upload (${error?.message ?? "sem URL assinada"})`,
+    );
+  }
+  await putFileFormData(
+    data.signedUrl,
+    uri,
+    `foto.${ext}`,
+    mimeType,
+    "subir foto",
+    onProgress,
+  );
   return path;
 }
 
@@ -670,6 +686,7 @@ export async function uploadChatFile(
   name: string,
   mimeType: string,
   knownSize = 0,
+  onProgress?: (percent: number) => void,
 ): Promise<{ path: string; size: number }> {
   const client = requireSupabase();
   // file_size: tamanho do seletor; se ele não informar, só o
@@ -705,7 +722,7 @@ export async function uploadChatFile(
       `subir arquivo: não deu para autorizar o upload (${error?.message ?? "sem URL assinada"})`,
     );
   }
-  await putFileFormData(data.signedUrl, uri, name, mimeType);
+  await putFileFormData(data.signedUrl, uri, name, mimeType, "subir arquivo", onProgress);
   return { path, size };
 }
 
@@ -715,6 +732,8 @@ function putFileFormData(
   uri: string,
   name: string,
   mimeType: string,
+  stage = "subir arquivo",
+  onProgress?: (percent: number) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
@@ -729,6 +748,15 @@ function putFileFormData(
     const request = new XMLHttpRequest();
     request.open("PUT", signedUrl, true);
     request.setRequestHeader("x-upsert", "false");
+    if (onProgress && request.upload) {
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(
+            Math.min(100, Math.round((event.loaded / event.total) * 100)),
+          );
+        }
+      };
+    }
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) {
         resolve();
@@ -737,18 +765,18 @@ function putFileFormData(
       const body = (request.responseText ?? "").slice(0, 160);
       reject(
         new Error(
-          `subir arquivo: o servidor recusou o upload (HTTP ${request.status}${body ? ` — ${body}` : ""})`,
+          `${stage}: o servidor recusou o upload (HTTP ${request.status}${body ? ` — ${body}` : ""})`,
         ),
       );
     };
     request.onerror = () =>
       reject(
         new Error(
-          "subir arquivo: falha de rede ao enviar o arquivo do aparelho",
+          `${stage}: falha de rede ao enviar do aparelho`,
         ),
       );
     request.ontimeout = () =>
-      reject(new Error("subir arquivo: o upload demorou demais e expirou"));
+      reject(new Error(`${stage}: o upload demorou demais e expirou`));
     request.send(form);
   });
 }

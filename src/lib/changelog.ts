@@ -16,6 +16,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.0",
+    date: "2026-12-17",
+    items: [
+      "Foto do chat aparece na hora na conversa, com o progresso do envio na própria foto, igual ao WhatsApp: tirar ou escolher a foto não trava mais esperando ela ser preparada.",
+      "Documento também mostra o progresso do envio; se falhar, a mensagem fica marcada para tentar de novo sem perder a legenda.",
+      "Menu de ações do campo de mensagem com ícone e textos alinhados no centro.",
+    ],
+  },
+  {
     version: "1.14.3",
     date: "2026-12-17",
     items: [
