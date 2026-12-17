@@ -1256,6 +1256,19 @@ export default function Chat() {
     });
     return () => sub.remove();
   }, [selected]);
+  // Tela de legenda sem Modal (1.14.2): o voltar do Android fecha
+  // só ela, sem onRequestClose. Registrado depois do voltar da
+  // conversa, então é chamado antes dele.
+  useEffect(() => {
+    if (!pendingPhoto && !pendingFile) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setPendingPhoto(null);
+      setPendingFile(null);
+      setCaption("");
+      return true;
+    });
+    return () => sub.remove();
+  }, [pendingPhoto, pendingFile]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -3345,24 +3358,24 @@ export default function Chat() {
       {/* Tela própria de foto/documento (1.14.0): selecionar não
           vira attachment no input. Abre esta tela, com a legenda
           embaixo e a citação em andamento preservada. */}
-      <Modal
-        visible={Boolean(pendingPhoto || pendingFile)}
-        animationType="none"
-        onRequestClose={() => {
-          setPendingPhoto(null);
-          setPendingFile(null);
-          setCaption("");
-        }}
-      >
+      {pendingPhoto || pendingFile ? (
         <View
           style={{
-            flex: 1,
+            // Mesma janela da conversa (1.14.2): Modal era janela
+            // separada com adjustResize proprio, entao a altura do
+            // teclado contava duas vezes e os eventos/medicao da
+            // conversa nao valiam pra legenda. Absolute em tela
+            // cheia reaproveita o mesmo keyboardPadding, sem
+            // previsao no foco e sem animacao em etapas.
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 50,
+            elevation: 50,
             backgroundColor: wa.bg,
             paddingTop: insets.top,
-            // Modal e janela separada: sem o padding do teclado
-            // aqui, a legenda ficava atras/no topo com o teclado
-            // aberto. Mesmo padding da conversa (ja desconta o
-            // encolhimento da janela no Expo Go).
             paddingBottom: insets.bottom + 12 + keyboardPadding,
           }}
         >
@@ -3561,7 +3574,6 @@ export default function Chat() {
               <TextInput
                 value={caption}
                 onChangeText={setCaption}
-                onFocus={applyPredictedKeyboardPadding}
                 placeholder="Adicionar legenda"
                 accessibilityLabel="Legenda"
                 placeholderTextColor={colors.muted}
@@ -3607,7 +3619,7 @@ export default function Chat() {
             </Pressable>
           </View>
         </View>
-      </Modal>
+      ) : null}
       <Modal
         visible={Boolean(pendingBooking)}
         transparent

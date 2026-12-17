@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.14.2",
+    date: "2026-12-17",
+    items: [
+      "Legenda de foto e documento sem contar a altura do teclado duas vezes: o campo fica embaixo, acima do teclado, sem subir em etapas.",
+    ],
+  },
+  {
     version: "1.14.1",
     date: "2026-12-17",
     items: [
