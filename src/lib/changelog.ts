@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.19.2",
+    date: "2026-12-18",
+    items: [
+      "Cadastro de profissional pela administração corrigido no servidor: a função criar-profissional usa só as colunas reais do perfil (sem a coluna cor, que não existe) e aceita admin ou desenvolvedor ativo. Sem rebuild: vale ao reimplantar a função no Supabase.",
+    ],
+  },
+  {
     version: "1.19.1",
     date: "2026-12-17",
     items: [

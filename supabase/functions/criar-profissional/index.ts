@@ -3,7 +3,15 @@
 // Segurança: a chave secreta (service_role) só existe aqui, no servidor do
 // Supabase (variáveis automáticas das Edge Functions). Antes de criar
 // qualquer conta, validamos o JWT de quem chama e conferimos no banco que
-// é uma admin ATIVA. Sem isso, 401/403 e nada é criado.
+// é administração ATIVA (admin ou desenvolvedor). Sem isso, 401/403 e
+// nada é criado.
+//
+// Schema real de public.profiles (fundação + perfil_foto): id,
+// display_name, email, role, status, avatar_path, created_at,
+// updated_at. NÃO existe coluna `cor` (cor é de rooms.color) e esta
+// função NÃO insere em profiles: quem cria o perfil é o trigger
+// handle_new_user. Qualquer insert manual aqui com coluna inventada
+// quebra o cadastro com erro de schema cache.
 //
 // Implantação (uma vez, pelo Henrique): ver docs/backend.md, seção
 // "Cadastro de profissionais pelo app".
@@ -173,7 +181,9 @@ Deno.serve(async (req: Request) => {
 
   const { data: profile, error: fetchError } = await admin
     .from("profiles")
-    .select("*")
+    .select(
+      "id, display_name, email, role, status, avatar_path, created_at, updated_at",
+    )
     .eq("id", created.user.id)
     .maybeSingle();
   if (fetchError || !profile) {
