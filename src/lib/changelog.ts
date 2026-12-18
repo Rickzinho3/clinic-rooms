@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.19.3",
+    date: "2026-12-18",
+    items: [
+      "Cadastro de profissional: a conferência de permissão no servidor agora lê o próprio perfil com a sessão de quem chama e usa as chaves novas do Supabase, sem depender das chaves legadas desativadas. Sem rebuild: vale ao reimplantar a função criar-profissional.",
+    ],
+  },
+  {
     version: "1.19.2",
     date: "2026-12-18",
     items: [

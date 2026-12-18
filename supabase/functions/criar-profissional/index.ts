@@ -24,6 +24,28 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// Chaves novas do Supabase chegam como JSON ({ "default": "sb_..." }) em
+// SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS. As variáveis legadas
+// SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY podem continuar existindo
+// mesmo com as chaves legadas desativadas — usar só elas faz o PostgREST
+// recusar a consulta (foi o erro "conferir sua permissão"). Preferimos as
+// novas e caímos para as legadas em projetos antigos.
+function envKey(jsonName: string, legacyName: string): string | undefined {
+  const raw = Deno.env.get(jsonName);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const value = parsed.default ??
+        Object.values(parsed).find((v) => typeof v === "string");
+      if (typeof value === "string" && value) return value;
+    } catch {
+      // Valor não-JSON: trata como a própria chave.
+      return raw;
+    }
+  }
+  return Deno.env.get(legacyName) || undefined;
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -40,8 +62,11 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = envKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+  const serviceKey = envKey(
+    "SUPABASE_SECRET_KEYS",
+    "SUPABASE_SERVICE_ROLE_KEY",
+  );
   if (!supabaseUrl || !anonKey || !serviceKey) {
     return json(
       { error: "Função de cadastro mal configurada no servidor." },
@@ -68,15 +93,22 @@ Deno.serve(async (req: Request) => {
   });
 
   // Só administração ativa (admin ou desenvolvedor) cadastra.
-  // Conferido no banco, não no que o app afirma.
-  const { data: callerProfile, error: profileError } = await admin
+  // Conferido no banco, não no que o app afirma. A leitura do PRÓPRIO
+  // perfil vai com o JWT de quem chama: a policy profiles_select libera
+  // id = auth.uid(), então a conferência não depende da chave secreta
+  // (que fica só para criar a conta). RLS aqui é aliada, não obstáculo.
+  const { data: callerProfile, error: profileError } = await caller
     .from("profiles")
     .select("role, status")
     .eq("id", userData.user.id)
     .maybeSingle();
   if (profileError) {
+    console.error("criar-profissional: conferir permissão", profileError);
     return json(
-      { error: "Não foi possível conferir sua permissão agora." },
+      {
+        error:
+          `Não foi possível conferir sua permissão agora. (${profileError.code}: ${profileError.message})`,
+      },
       500,
     );
   }
