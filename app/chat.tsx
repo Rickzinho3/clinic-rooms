@@ -591,7 +591,12 @@ export default function Chat() {
   const { height: windowHeight, width: windowWidth } =
     useWindowDimensions();
   const windowWidthRef = useRef(windowWidth);
-  windowWidthRef.current = windowWidth;
+  // Latest ref em efeito (1.19.4): atualizar ref durante o render
+  // é o que a regra react-hooks/refs reprova; o valor só é lido
+  // em evento de teclado, depois do efeito rodar.
+  useEffect(() => {
+    windowWidthRef.current = windowWidth;
+  });
   // Teclado (1.11.9): no Android, nada de screenY. Com
   // adjustResize o React Native reporta screenY como o fundo
   // do frame visivel da janela, nao como o topo do teclado;
@@ -1799,44 +1804,6 @@ export default function Chat() {
     });
   }, [myId, people, summaries]);
 
-  // Aquece a galeria ao abrir o chat (1.15.5): hidrata do cache
-  // persistido e, se a permissão já estiver liberada, atualiza por
-  // trás sem pedir nada — tocar no clip encontra as fotos prontas.
-  useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    void (async () => {
-      if (galleryMemoryCache.length === 0) {
-        try {
-          const raw = await AsyncStorage.getItem(GALLERY_CACHE_KEY);
-          if (!cancelled && raw) {
-            const cached = JSON.parse(raw) as GalleryPhoto[];
-            if (Array.isArray(cached) && cached.length > 0) {
-              galleryMemoryCache = cached;
-              setGalleryPhotos((current) =>
-                current.length > 0 ? current : cached,
-              );
-            }
-          }
-        } catch {
-          // Cache ilegível: a leitura normal resolve.
-        }
-      }
-      if (!cancelled) {
-        setTimeout(() => {
-          if (!cancelled) {
-            void loadGalleryPhotos(true, { silent: true });
-          }
-        }, 600);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // Só quando a sessão entra.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.user.id]);
-
   // Handlers estáveis das bolhas (1.16.0): a bolha é memo e recebe
   // sempre as mesmas funções (a mensagem vai como argumento); a
   // implementação atual mora num ref atualizado a cada render.
@@ -1850,34 +1817,6 @@ export default function Chat() {
     downloadFile: (_message: ChatMessageDetailed) => {},
     sender: (_message: ChatMessageDetailed) => {},
     quote: (_quotedId: string) => {},
-  });
-  useEffect(() => {
-    rowHandlersRef.current = {
-      copy: (message) => void copyMessage(message),
-      reply: (message) => startReply(message),
-      remove: (message) => void deleteMessage(message),
-      retry: (message) => retryPending(message),
-      discard: (message) => discardPending(message),
-      openFile: (message) => void openOrDownloadFile(message, "abrir"),
-      downloadFile: (message) =>
-        void openOrDownloadFile(message, "baixar"),
-      sender: (message) => {
-        const person =
-          message.sender_id === myId
-            ? profile && myId
-              ? {
-                  id: myId,
-                  display_name: profile.display_name,
-                  role: profile.role,
-                  status: profile.status,
-                  avatar_path: profile.avatar_path,
-                }
-              : null
-            : peopleById.current.get(message.sender_id);
-        if (person) openProfile(person);
-      },
-      quote: (quotedId) => goToQuoted(quotedId),
-    };
   });
   const onRowCopy = useCallback(
     (message: ChatMessageDetailed) => rowHandlersRef.current.copy(message),
@@ -2121,40 +2060,20 @@ export default function Chat() {
     // Sem rolagem aqui: a lista invertida mantém o fim visível
     // quando a área encolhe com o teclado (1.16.0).
   }, [applyPredictedKeyboardPadding]);
-  const onComposerAction = useCallback((action: string) => {
-    if (action === "minha-reserva") void openBookingConfirm();
-    // openBookingConfirm é função da tela; o callback fica estável.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const onComposerClip = useCallback(() => {
     bottomPanelRef.current?.toggleClip();
-  }, []);
-  const onComposerCamera = useCallback(() => {
-    bottomPanelRef.current?.close();
-    void pickPhoto("camera");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Callbacks estáveis da galeria (1.18.0): a folha é memo e a grade
   // virtualizada; página nova não redesenha a conversa nem as
   // miniaturas que já estavam. A implementação atual mora no ref,
-  // atualizado a cada render logo abaixo.
+  // atualizado a cada render, em efeito depois das declarações
+  // das funções da tela (1.19.4).
   const galleryActionsRef = useRef({
     document: () => {},
     permit: () => {},
     select: (_photo: GalleryPhoto) => {},
     endReached: () => {},
   });
-  galleryActionsRef.current = {
-    document: () => {
-      bottomPanelRef.current?.close();
-      void pickFile();
-    },
-    permit: () => void loadGalleryPhotos(true, { force: true }),
-    select: (photo) => void selectGalleryPhoto(photo),
-    endReached: () => {
-      if (galleryHasNext) void loadGalleryPhotos(false);
-    },
-  };
   const onGalleryDocument = useCallback(
     () => galleryActionsRef.current.document(),
     [],
@@ -2188,11 +2107,6 @@ export default function Chat() {
   const onBlurComposerInput = useCallback(() => {
     promptInputRef.current?.blur();
   }, []);
-
-
-  if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
-  if (loading) return <BootScreen />;
-  if (!session) return <Redirect href="/(auth)/login" />;
 
   /** Atualiza a bolha otimista guardada e, se a conversa está aberta, a tela. */
   function patchPendingMessage(
@@ -3065,6 +2979,112 @@ export default function Chat() {
       setClearingConversation(false);
     }
   }
+
+  // Registros depois das declarações (1.19.4): as regras novas do
+  // React Compiler (react-hooks/immutability e refs) não aceitam
+  // efeito/callback referenciando função declarada mais abaixo nem
+  // ref atualizado durante o render, mesmo com o hoisting fazendo
+  // o código funcionar. Os callbacks estáveis que as bolhas e a
+  // folha memoizadas recebem continuam onde estavam, lendo os refs;
+  // só a implementação atual é registrada aqui, depois das funções
+  // da tela. Os retornos antecipados também desceram pra depois
+  // dos hooks: durante o carregamento o componente só declara
+  // funções, sem chamá-las, e retorna igual.
+  // Aquece a galeria ao abrir o chat (1.15.5): hidrata do cache
+  // persistido e, se a permissão já estiver liberada, atualiza por
+  // trás sem pedir nada — tocar no clip encontra as fotos prontas.
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    void (async () => {
+      if (galleryMemoryCache.length === 0) {
+        try {
+          const raw = await AsyncStorage.getItem(GALLERY_CACHE_KEY);
+          if (!cancelled && raw) {
+            const cached = JSON.parse(raw) as GalleryPhoto[];
+            if (Array.isArray(cached) && cached.length > 0) {
+              galleryMemoryCache = cached;
+              setGalleryPhotos((current) =>
+                current.length > 0 ? current : cached,
+              );
+            }
+          }
+        } catch {
+          // Cache ilegível: a leitura normal resolve.
+        }
+      }
+      if (!cancelled) {
+        setTimeout(() => {
+          if (!cancelled) {
+            void loadGalleryPhotos(true, { silent: true });
+          }
+        }, 600);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Só quando a sessão entra.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    rowHandlersRef.current = {
+      copy: (message) => void copyMessage(message),
+      reply: (message) => startReply(message),
+      remove: (message) => void deleteMessage(message),
+      retry: (message) => retryPending(message),
+      discard: (message) => discardPending(message),
+      openFile: (message) => void openOrDownloadFile(message, "abrir"),
+      downloadFile: (message) =>
+        void openOrDownloadFile(message, "baixar"),
+      sender: (message) => {
+        const person =
+          message.sender_id === myId
+            ? profile && myId
+              ? {
+                  id: myId,
+                  display_name: profile.display_name,
+                  role: profile.role,
+                  status: profile.status,
+                  avatar_path: profile.avatar_path,
+                }
+              : null
+            : peopleById.current.get(message.sender_id);
+        if (person) openProfile(person);
+      },
+      quote: (quotedId) => goToQuoted(quotedId),
+    };
+  });
+
+  const onComposerAction = useCallback((action: string) => {
+    if (action === "minha-reserva") void openBookingConfirm();
+    // openBookingConfirm é função da tela; o callback fica estável.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onComposerCamera = useCallback(() => {
+    bottomPanelRef.current?.close();
+    void pickPhoto("camera");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    galleryActionsRef.current = {
+      document: () => {
+        bottomPanelRef.current?.close();
+        void pickFile();
+      },
+      permit: () => void loadGalleryPhotos(true, { force: true }),
+      select: (photo) => void selectGalleryPhoto(photo),
+      endReached: () => {
+        if (galleryHasNext) void loadGalleryPhotos(false);
+      },
+    };
+  });
+
+  if (!isSupabaseConfigured) return <Redirect href="/configuracao" />;
+  if (loading) return <BootScreen />;
+  if (!session) return <Redirect href="/(auth)/login" />;
 
   const selectedLabel =
     selected?.kind === "equipe"

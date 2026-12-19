@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.19.4",
+    date: "2026-12-19",
+    items: [
+      "Chat reorganizado por dentro, sem mudar o comportamento: os registros de ações das mensagens e da galeria agora acontecem depois das funções da tela, do jeito que as regras novas do React pedem. É a correção que deixa a verificação automática de código (lint) verde de novo.",
+    ],
+  },
+  {
     version: "1.19.3",
     date: "2026-12-18",
     items: [

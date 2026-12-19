@@ -1,6 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
+// Import nomeado (1.19.4): o enum existe no pacote, mas o
+// plugin de import do lint não enxerga através do export *
+// e reprovava Notifications.AndroidImportance.
+import { AndroidImportance } from "expo-notifications";
 import { AppState, Platform } from "react-native";
 
 import { APP_VERSION } from "./config";
@@ -106,7 +110,7 @@ export async function setupPushNotifications(): Promise<void> {
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
       name: "Superar",
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
     });
   }
