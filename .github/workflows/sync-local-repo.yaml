@@ -1,0 +1,98 @@
+
+name: Superar - Local Sync
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+concurrency:
+  group: superar-local-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync Local Project
+    runs-on: self-hosted
+
+    steps:
+      - name: Check local repository
+        shell: powershell
+        run: |
+          $repo = "C:\Users\henri\Documents\clinic-rooms"
+
+          if (-not (Test-Path $repo)) {
+            throw "Repository directory not found!"
+          }
+
+          $branch = git -C $repo branch --show-current
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not identify Git branch."
+          }
+
+          if ($branch -ne "main") {
+            throw "Local repository is not on main."
+          }
+
+          $changes = git -C $repo status --porcelain
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not check repository status."
+          }
+
+          if ($changes) {
+            Write-Host $changes
+            throw "Local changes detected. Sync cancelled."
+          }
+
+          Write-Host "Repository is clean and ready!"
+
+      - name: Pull latest changes
+        shell: powershell
+        run: |
+          $repo = "C:\Users\henri\Documents\clinic-rooms"
+
+          git -C $repo pull --ff-only origin main
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Git synchronization failed."
+          }
+
+          Write-Host "Repository synchronized!"
+
+      - name: Install dependencies
+        shell: powershell
+        run: |
+          $repo = "C:\Users\henri\Documents\clinic-rooms"
+
+          Set-Location $repo
+          npm ci
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Dependency installation failed."
+          }
+
+      - name: TypeScript check
+        shell: powershell
+        run: |
+          Set-Location "C:\Users\henri\Documents\clinic-rooms"
+
+          npm run typecheck
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "TypeScript validation failed."
+          }
+
+      - name: ESLint check
+        shell: powershell
+        run: |
+          Set-Location "C:\Users\henri\Documents\clinic-rooms"
+
+          npm run lint
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "ESLint validation failed."
+          }
