@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -11,6 +11,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
+import { useKeyboardHeight } from "../hooks/use-keyboard-height";
 import { useAppTheme } from "../lib/theme-provider";
 import { MaterialSymbol } from "./MaterialSymbol";
 import { Divider } from "./divider/Divider";
@@ -59,9 +60,34 @@ export function Screen({
   const bottomPadding = dockClearance
     ? 32 + Math.max(insets.bottom, 12) + 56
     : 32 + insets.bottom;
+  // Teclado (1.15.5): no app instalado (edge-to-edge) a janela não
+  // encolhe com o teclado, então sem isto ele fica por cima dos
+  // inputs dos formulários. A área rolável encolhe pela altura
+  // reportada, descontando o quanto a janela já encolheu sozinha
+  // (Expo Go/adjustResize), pra não contar duas vezes — mesma conta
+  // do chat (1.11.9). Encolhimento pequeno é mudança de inset, não
+  // resize: ignorar.
+  const keyboardHeight = useKeyboardHeight();
+  const [layoutHeight, setLayoutHeight] = useState(0);
+  const [layoutBaseline, setLayoutBaseline] = useState(0);
+  const shrink = Math.max(0, layoutBaseline - layoutHeight);
+  const effectiveShrink =
+    keyboardHeight > 0 && shrink >= keyboardHeight * 0.5 ? shrink : 0;
+  const keyboardPadding = Math.max(0, keyboardHeight - effectiveShrink);
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+    <SafeAreaView
+      className="flex-1 bg-background"
+      edges={["top"]}
+      style={{ paddingBottom: keyboardPadding }}
+      onLayout={({ nativeEvent }) => {
+        setLayoutHeight(nativeEvent.layout.height);
+        if (keyboardHeight <= 0) {
+          setLayoutBaseline(nativeEvent.layout.height);
+        }
+      }}
+    >
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         contentContainerClassName="px-5 pt-[116px]"
         contentContainerStyle={{ paddingBottom: bottomPadding }}
         keyboardShouldPersistTaps="handled"

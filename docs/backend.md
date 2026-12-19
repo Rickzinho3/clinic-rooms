@@ -111,8 +111,10 @@ nasce com e-mail confirmado e o trigger cria o perfil.
 2. Nome exatamente `criar-profissional`; apague o código de exemplo e cole
    o conteúdo de `supabase/functions/criar-profissional/index.ts`.
 3. **Deploy**. Não precisa configurar segredo nenhum: `SUPABASE_URL`,
-   `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem nas Edge
-   Functions. Mantenha **Verify JWT** ligado (padrão).
+   `SUPABASE_PUBLISHABLE_KEYS` e `SUPABASE_SECRET_KEYS` (JSON com a chave
+   `default`) já existem nas Edge Functions; a função lê essas primeiro e
+   só cai para as legadas `SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY`
+   em projeto antigo. Mantenha **Verify JWT** ligado (padrão).
 
 Sem a função implantada, o app avisa esse passo e nada é criado. O cadastro
 público continua desligado.

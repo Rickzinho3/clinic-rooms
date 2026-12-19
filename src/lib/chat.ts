@@ -207,13 +207,17 @@ export function traduzErroChat(error: unknown): string {
 
 export async function fetchChatPeople(): Promise<ChatPerson[]> {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from("profiles")
-    .select("id, display_name, role, status")
-    .eq("status", "ativo")
-    .order("display_name");
+  // Pessoas e caminhos de foto em paralelo (1.16.0): antes a segunda
+  // consulta só começava quando a primeira terminava.
+  const [{ data, error }, avatarPaths] = await Promise.all([
+    client
+      .from("profiles")
+      .select("id, display_name, role, status")
+      .eq("status", "ativo")
+      .order("display_name"),
+    fetchAvatarPaths(),
+  ]);
   if (error) throw error;
-  const avatarPaths = await fetchAvatarPaths();
   return ((data as ChatPerson[] | null) ?? []).map((person) => ({
     ...person,
     avatar_path: avatarPaths.get(person.id) ?? null,
@@ -225,14 +229,16 @@ export async function fetchChatPerson(
   personId: string,
 ): Promise<ChatPerson | null> {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from("profiles")
-    .select("id, display_name, role, status")
-    .eq("id", personId)
-    .maybeSingle();
+  const [{ data, error }, avatarPaths] = await Promise.all([
+    client
+      .from("profiles")
+      .select("id, display_name, role, status")
+      .eq("id", personId)
+      .maybeSingle(),
+    fetchAvatarPaths(),
+  ]);
   if (error) throw error;
   if (!data) return null;
-  const avatarPaths = await fetchAvatarPaths();
   const person = data as Omit<ChatPerson, "avatar_path">;
   return { ...person, avatar_path: avatarPaths.get(person.id) ?? null };
 }
@@ -246,14 +252,16 @@ export async function fetchChatPersonProfile(
   personId: string,
 ): Promise<ChatPersonProfile | null> {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from("profiles")
-    .select("id, display_name, email, role, status")
-    .eq("id", personId)
-    .maybeSingle();
+  const [{ data, error }, avatarPaths] = await Promise.all([
+    client
+      .from("profiles")
+      .select("id, display_name, email, role, status")
+      .eq("id", personId)
+      .maybeSingle(),
+    fetchAvatarPaths(),
+  ]);
   if (error) throw error;
   if (!data) return null;
-  const avatarPaths = await fetchAvatarPaths();
   const person = data as Omit<ChatPersonProfile, "avatar_path">;
   return { ...person, avatar_path: avatarPaths.get(person.id) ?? null };
 }
@@ -452,6 +460,9 @@ export async function fetchChatMessages(
       .order("id", { ascending: false })
       .limit(limit);
   };
+  // Mensagens e caminhos de foto ao mesmo tempo (1.16.0): abrir a
+  // conversa não espera uma consulta terminar para começar a outra.
+  const avatarPathsPromise = fetchAvatarPaths();
   let { data, error } = await run(MESSAGE_SELECT);
   if (error && isChatMigrationMissing(error)) {
     // Migration das citações ainda não rodou: o chat abre sem citação
@@ -459,7 +470,7 @@ export async function fetchChatMessages(
     ({ data, error } = await run(MESSAGE_SELECT_SEM_CITACAO));
   }
   if (error) throw error;
-  const avatarPaths = await fetchAvatarPaths();
+  const avatarPaths = await avatarPathsPromise;
   const messages = ((data as MessageRow[] | null) ?? [])
     .map((row) => detailed(row, avatarPaths))
     .reverse();
@@ -480,14 +491,16 @@ export async function fetchChatMessage(
   messageId: string,
 ): Promise<ChatMessageDetailed | null> {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from("chat_messages")
-    .select(MESSAGE_SELECT)
-    .eq("id", messageId)
-    .maybeSingle();
+  const [{ data, error }, avatarPaths] = await Promise.all([
+    client
+      .from("chat_messages")
+      .select(MESSAGE_SELECT)
+      .eq("id", messageId)
+      .maybeSingle(),
+    fetchAvatarPaths(),
+  ]);
   if (error) throw error;
   if (!data) return null;
-  const avatarPaths = await fetchAvatarPaths();
   return detailed(data as unknown as MessageRow, avatarPaths);
 }
 
@@ -640,23 +653,52 @@ export async function removeChatPhoto(path: string): Promise<void> {
 }
 
 const photoUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const photoUrlPending = new Map<string, Promise<string | null>>();
 
-/** URL assinada (1 h) da foto da mensagem, com cache por caminho. */
+/**
+ * URL já assinada e ainda válida, sem esperar rede (1.16.0): a bolha
+ * remontada (lista virtualizada) já nasce com a foto, sem piscar o
+ * ícone enquanto uma promessa resolve. null = precisa assinar.
+ */
+export function peekSignedChatPhotoUrl(path: string): string | null {
+  const cached = photoUrlCache.get(path);
+  return cached && cached.expiresAt > Date.now() + 60_000
+    ? cached.url
+    : null;
+}
+
+/**
+ * URL assinada (1 h) da foto da mensagem, com cache por caminho e
+ * uma assinatura só por caminho mesmo com várias bolhas pedindo ao
+ * mesmo tempo. A URL estável é o que deixa o cache de imagem do
+ * aparelho (expo-image) reaproveitar a foto já baixada.
+ */
 export async function signedChatPhotoUrl(
   path: string,
 ): Promise<string | null> {
-  const cached = photoUrlCache.get(path);
-  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
+  const cached = peekSignedChatPhotoUrl(path);
+  if (cached) return cached;
+  const inFlight = photoUrlPending.get(path);
+  if (inFlight) return inFlight;
   if (!supabase) return null;
-  const { data, error } = await supabase.storage
-    .from(CHAT_PHOTOS_BUCKET)
-    .createSignedUrl(path, 3600);
-  if (error || !data?.signedUrl) return null;
-  photoUrlCache.set(path, {
-    url: data.signedUrl,
-    expiresAt: Date.now() + 3600_000,
-  });
-  return data.signedUrl;
+  const client = supabase;
+  const request = (async () => {
+    const { data, error } = await client.storage
+      .from(CHAT_PHOTOS_BUCKET)
+      .createSignedUrl(path, 3600);
+    if (error || !data?.signedUrl) return null;
+    photoUrlCache.set(path, {
+      url: data.signedUrl,
+      expiresAt: Date.now() + 3600_000,
+    });
+    return data.signedUrl;
+  })();
+  photoUrlPending.set(path, request);
+  try {
+    return await request;
+  } finally {
+    photoUrlPending.delete(path);
+  }
 }
 
 /** Extensão segura para o path (nome original fica só no metadado). */
@@ -786,16 +828,36 @@ export async function removeChatFile(path: string): Promise<void> {
   await supabase.storage.from(CHAT_FILES_BUCKET).remove([path]);
 }
 
-/** URL assinada curta (10 min) para baixar/abrir o arquivo. */
+const fileUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const fileUrlPending = new Map<string, Promise<string | null>>();
+
+/** URL assinada curta (10 min) para baixar/abrir, com cache (1.16.0). */
 export async function signedChatFileUrl(
   path: string,
 ): Promise<string | null> {
+  const cached = fileUrlCache.get(path);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
+  const inFlight = fileUrlPending.get(path);
+  if (inFlight) return inFlight;
   if (!supabase) return null;
-  const { data, error } = await supabase.storage
-    .from(CHAT_FILES_BUCKET)
-    .createSignedUrl(path, 600);
-  if (error || !data?.signedUrl) return null;
-  return data.signedUrl;
+  const client = supabase;
+  const request = (async () => {
+    const { data, error } = await client.storage
+      .from(CHAT_FILES_BUCKET)
+      .createSignedUrl(path, 600);
+    if (error || !data?.signedUrl) return null;
+    fileUrlCache.set(path, {
+      url: data.signedUrl,
+      expiresAt: Date.now() + 600_000,
+    });
+    return data.signedUrl;
+  })();
+  fileUrlPending.set(path, request);
+  try {
+    return await request;
+  } finally {
+    fileUrlPending.delete(path);
+  }
 }
 
 /**
@@ -987,6 +1049,8 @@ export interface ChatLastMessage {
   sender_id: string;
   senderName: string;
   senderRole: Profile["role"];
+  /** Caminho da foto (profiles.avatar_path); null/ausente = sem foto. */
+  senderAvatarPath?: string | null;
   kind: ChatMessage["kind"];
   body: string | null;
   deleted_at: string | null;
@@ -1071,7 +1135,106 @@ async function countUnreadInConversation(
   return count ?? 0;
 }
 
+/**
+ * Resumo da lista numa consulta só (1.16.0, migration
+ * 20261217160000_chat_resumo_lista): a RPC
+ * chat_conversation_summaries devolve, por conversa minha, última
+ * mensagem, não lidas, marco de limpeza e last_read_at de todas —
+ * antes eram 2 consultas por conversa (última + não lidas) além das
+ * de participações/conversas/participantes, recarregadas a cada
+ * mensagem que chegava. Sem a migration rodada, cai para o caminho
+ * antigo (fetchChatConversationListFallback) sem quebrar a lista; o
+ * aviso de migration pendente fica no relatório da entrega.
+ */
+let summariesRpcUnavailable = false;
+
+interface SummaryRpcRow {
+  conversation_id: string;
+  kind: "equipe" | "direta";
+  other_person_id: string | null;
+  cleared_at: string | null;
+  unread_count: number | string;
+  participants_read_at: Record<string, string | null> | null;
+  last_message: {
+    id: string;
+    sender_id: string;
+    sender_name: string | null;
+    sender_role: Profile["role"] | null;
+    sender_avatar_path?: string | null;
+    kind: ChatMessage["kind"];
+    body: string | null;
+    deleted_at: string | null;
+    attachment_path: string | null;
+    file_name: string | null;
+    payload: Record<string, unknown> | null;
+    created_at: string;
+  } | null;
+}
+
+function isMissingRpc(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: unknown }).code;
+  const message = String((error as { message?: unknown }).message ?? "");
+  return (
+    code === "PGRST202" ||
+    code === "42883" ||
+    // 42703: função instalada com coluna que não existe (ex.: c.tipo
+    // em vez de c.kind) — trata como migration pendente e usa o
+    // caminho antigo em vez de quebrar a lista.
+    code === "42703" ||
+    message.includes("chat_conversation_summaries")
+  );
+}
+
+async function fetchChatConversationListRpc(): Promise<
+  ChatConversationSummary[] | null
+> {
+  if (summariesRpcUnavailable) return null;
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("chat_conversation_summaries");
+  if (error) {
+    if (isMissingRpc(error)) {
+      // Migration ainda não rodada: não tenta de novo nesta sessão.
+      summariesRpcUnavailable = true;
+      return null;
+    }
+    throw error;
+  }
+  return ((data as SummaryRpcRow[] | null) ?? []).map((row) => ({
+    conversationId: row.conversation_id,
+    kind: row.kind,
+    otherPersonId: row.other_person_id,
+    lastMessage: row.last_message
+      ? {
+          id: row.last_message.id,
+          sender_id: row.last_message.sender_id,
+          senderName: row.last_message.sender_name ?? "Profissional",
+          senderRole: row.last_message.sender_role ?? "profissional",
+          senderAvatarPath: row.last_message.sender_avatar_path ?? null,
+          kind: row.last_message.kind,
+          body: row.last_message.body,
+          deleted_at: row.last_message.deleted_at ?? null,
+          attachment_path: row.last_message.attachment_path ?? null,
+          file_name: row.last_message.file_name ?? null,
+          payload: row.last_message.payload ?? {},
+          created_at: row.last_message.created_at,
+        }
+      : null,
+    unreadCount: Number(row.unread_count) || 0,
+    clearedAt: row.cleared_at ?? null,
+    participantsReadAt: row.participants_read_at ?? {},
+  }));
+}
+
 export async function fetchChatConversationList(
+  myId: string,
+): Promise<ChatConversationSummary[]> {
+  const viaRpc = await fetchChatConversationListRpc();
+  if (viaRpc) return viaRpc;
+  return fetchChatConversationListFallback(myId);
+}
+
+async function fetchChatConversationListFallback(
   myId: string,
 ): Promise<ChatConversationSummary[]> {
   const client = requireSupabase();
@@ -1186,6 +1349,11 @@ export async function fetchChatConversationList(
 export async function countUnreadChatMessages(
   myId: string,
 ): Promise<number> {
+  // Mesmo caminho da lista: uma consulta só quando a RPC existe.
+  const viaRpc = await fetchChatConversationListRpc().catch(() => null);
+  if (viaRpc) {
+    return viaRpc.reduce((total, summary) => total + summary.unreadCount, 0);
+  }
   const mine = await fetchMyParticipations(myId);
   const counts = await Promise.all(
     mine.map((p) =>

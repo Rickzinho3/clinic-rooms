@@ -54,6 +54,15 @@ export interface ChatCacheStats {
   bytes: number;
 }
 
+/**
+ * Assinatura do último conteúdo gravado por chave (1.16.0): mudança
+ * que não altera o conteúdo guardado (tick de leitura já gravado,
+ * eco do realtime, reabrir a mesma conversa) não regrava as até 200
+ * mensagens no AsyncStorage de novo.
+ */
+const lastSavedSignature = new Map<string, string>();
+const knownConversationKeys = new Set<string>();
+
 function userPrefix(userId: string): string {
   return `${PREFIX}${userId}:`;
 }
@@ -136,12 +145,16 @@ export async function saveChatListCache(
   summaries: ChatConversationSummary[],
 ): Promise<void> {
   try {
+    const key = listKey(userId);
+    const signature = JSON.stringify([people, summaries]);
+    if (lastSavedSignature.get(key) === signature) return;
     const payload: ChatListCache = {
       people,
       summaries,
       savedAt: new Date().toISOString(),
     };
-    await AsyncStorage.setItem(listKey(userId), JSON.stringify(payload));
+    await AsyncStorage.setItem(key, JSON.stringify(payload));
+    lastSavedSignature.set(key, signature);
   } catch {
     // Cache é otimização: falhar ao gravar nunca quebra o chat.
   }
@@ -185,18 +198,38 @@ export async function saveChatConversationCache(
   hasOlder: boolean,
 ): Promise<void> {
   try {
+    const clean = sanitizeMessages(messages);
+    const key = conversationKey(userId, conversationId);
+    // Assinatura barata do conteúdo: id + estado que muda na tela.
+    // Igual à última gravada = nada novo para guardar.
+    const signature = [
+      hasOlder ? "1" : "0",
+      ...Object.entries(participantsReadAt)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([id, readAt]) => `${id}=${readAt ?? ""}`),
+      ...clean.map(
+        (m) =>
+          `${m.id}:${m.deleted_at ?? ""}:${m.body?.length ?? 0}:${
+            m.attachment_path ?? ""
+          }:${m.file_name ?? ""}`,
+      ),
+    ].join("|");
+    if (lastSavedSignature.get(key) === signature) return;
     const payload: ChatConversationCache = {
       conversationId,
-      messages: sanitizeMessages(messages),
+      messages: clean,
       participantsReadAt,
       hasOlder,
       savedAt: new Date().toISOString(),
     };
-    await AsyncStorage.setItem(
-      conversationKey(userId, conversationId),
-      JSON.stringify(payload),
-    );
-    await pruneConversations(userId);
+    await AsyncStorage.setItem(key, JSON.stringify(payload));
+    lastSavedSignature.set(key, signature);
+    // Poda (listar chaves + ler todas) só quando uma conversa nova
+    // entra no cache nesta sessão, não a cada gravação.
+    if (!knownConversationKeys.has(key)) {
+      knownConversationKeys.add(key);
+      await pruneConversations(userId);
+    }
   } catch {
     // Idem: gravar cache nunca pode derrubar a conversa aberta.
   }
@@ -269,6 +302,10 @@ export async function clearChatCache(userId?: string): Promise<void> {
     const keys = (await AsyncStorage.getAllKeys()).filter((key) =>
       key.startsWith(prefix),
     );
+    for (const key of keys) {
+      lastSavedSignature.delete(key);
+      knownConversationKeys.delete(key);
+    }
     if (keys.length > 0) await AsyncStorage.multiRemove(keys);
   } catch {
     // Limpar é best-effort: se o storage falhar, a próxima abertura
@@ -282,7 +319,10 @@ export async function clearChatConversationCache(
   conversationId: string,
 ): Promise<void> {
   try {
-    await AsyncStorage.removeItem(conversationKey(userId, conversationId));
+    const key = conversationKey(userId, conversationId);
+    lastSavedSignature.delete(key);
+    knownConversationKeys.delete(key);
+    await AsyncStorage.removeItem(key);
   } catch {
     // Best-effort, como o resto do cache.
   }

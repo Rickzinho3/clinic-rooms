@@ -4,6 +4,8 @@ export {
   type BottomSheetHeaderProps,
   type BottomSheetLabels,
   type BottomSheetProps,
+  BottomSheetFlatList,
+  type BottomSheetFlatListProps,
   BottomSheetScrollView,
   type BottomSheetScrollViewProps,
   type BottomSheetSnapPoint,

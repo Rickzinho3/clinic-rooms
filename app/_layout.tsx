@@ -15,6 +15,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -86,16 +87,20 @@ function RootContent() {
       style={{ flex: 1, backgroundColor: colors.background }}
     >
       <SafeAreaProvider>
+        {/* Progresso nativo do teclado (1.19.0): a folha do clip do
+            chat acompanha a animação do sistema quadro a quadro. */}
+        <KeyboardProvider>
         <AuthProvider>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           {ready ? (
             <ThemeProvider value={navigationTheme}>
               <Stack
-                // Nunca destacar/esconder a tela que está saindo: com o
-                // padrão, o conteúdo do perfil sumia antes do fim da
-                // animação de fechar (1.10.1). A tela sai inteira.
-                detachInactiveScreens={false}
-                activityEnabled={false}
+                // A tela que está saindo sai inteira: quem segura o
+                // conteúdo do perfil até o fim da animação de fechar é
+                // o snapshot em app/perfil/[id].tsx (1.10.1). As props
+                // detachInactiveScreens/activityEnabled eram do stack
+                // JS e nunca valeram neste Stack nativo — removidas na
+                // 1.15.3 pro typecheck (check.yaml) passar.
                 screenOptions={{
                   headerShown: false,
                   // Transição de página em todo o app: desliza da direita
@@ -116,6 +121,7 @@ function RootContent() {
           {ready ? <PushNotifications /> : null}
           <ToastsComSafeArea />
         </AuthProvider>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

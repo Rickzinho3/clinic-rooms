@@ -25,6 +25,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useResolveClassNames } from "uniwind";
+import { useKeyboardHeight } from "../../hooks/use-keyboard-height";
 import { usePresence } from "../../hooks/use-presence";
 import { useReducedMotionPreference } from "../../hooks/use-reduced-motion";
 import { ArrowGlyph, CrossGlyph } from "../../primitives/agent-icons";
@@ -60,7 +61,10 @@ const EDGE = 12;
 type ModalContextValue = {
   close: () => void;
   reduce: boolean;
+  /** Altura do teclado aberto (0 fechado), pra encolher a rolagem interna. */
+  keyboardHeight: number;
 };
+
 
 const ModalContext = createContext<ModalContextValue | null>(null);
 
@@ -146,6 +150,37 @@ export function MorphingModal({
   const [measured, setMeasured] = useState(false);
   const measuredRef = useRef(false);
 
+  // Teclado (1.15.5): o card acompanha o teclado subindo por cima
+  // dele, igual à folha de baixo — sem isto o teclado ficava por
+  // cima dos inputs dos cadastros em etapas (nova profissional
+  // etc.). A altura reportada já é ime − systemBars; o card parte
+  // de layerPadding acima da borda, então sobe o restante + folga,
+  // descontando o quanto a janela do Modal já encolheu sozinha
+  // (adjustResize), pra não contar duas vezes.
+  const keyboardHeight = useKeyboardHeight();
+  const [layerHeight, setLayerHeight] = useState(0);
+  const [layerBaseline, setLayerBaseline] = useState(0);
+  const layerPadding = Math.max(EDGE, bottomInset - 20);
+  const shrink = Math.max(0, layerBaseline - layerHeight);
+  const effectiveShrink =
+    keyboardHeight > 0 && shrink >= keyboardHeight * 0.5 ? shrink : 0;
+  const keyboardLift =
+    keyboardHeight > 0
+      ? Math.max(
+          0,
+          keyboardHeight + bottomInset - layerPadding + 8 - effectiveShrink,
+        )
+      : 0;
+  const lift = useSharedValue(0);
+  useEffect(() => {
+    lift.value = reduce
+      ? keyboardLift
+      : withTiming(keyboardLift, {
+          duration: 250,
+          easing: Easing.out(Easing.cubic),
+        });
+  }, [keyboardLift, lift, reduce]);
+
   const hide = useCallback(() => {
     latest.current.clear();
     setPresent(false);
@@ -215,15 +250,22 @@ export function MorphingModal({
 
   const panelStyle = useAnimatedStyle(() => {
     const p = progress.value;
-    if (reduce) return { opacity: p, transform: [{ translateY: drag.value }] };
+    if (reduce)
+      return {
+        opacity: p,
+        transform: [{ translateY: drag.value - lift.value }],
+      };
     return {
       opacity: Math.min(1, p * 2),
       transform: [
-        { translateY: (1 - p) * travel + Math.max(-40, drag.value) },
+        {
+          translateY:
+            (1 - p) * travel + Math.max(-40, drag.value) - lift.value,
+        },
         { scale: 0.96 + 0.04 * Math.min(1, p) },
       ],
     };
-  }, [reduce, travel]);
+  }, [lift, reduce, travel]);
   const sizeStyle = useAnimatedStyle(() => ({ height: height.value }));
   const scrimStyle = useAnimatedStyle(() => ({
     // The scrim lightens as the card is pulled away.
@@ -241,7 +283,7 @@ export function MorphingModal({
       style={[styles.card, panelStyle]}
       className={`border border-border bg-background ${className}`}
     >
-      <ModalContext.Provider value={{ close, reduce }}>
+      <ModalContext.Provider value={{ close, reduce, keyboardHeight }}>
         <Animated.View style={[styles.clip, sizeStyle]}>
           {items.map((item) => (
             <ViewLayer
@@ -285,10 +327,13 @@ export function MorphingModal({
       </Animated.View>
       <View
         pointerEvents="box-none"
-        style={[
-          styles.layer,
-          { paddingBottom: Math.max(EDGE, bottomInset - 20) },
-        ]}
+        onLayout={({ nativeEvent }) => {
+          setLayerHeight(nativeEvent.layout.height);
+          if (keyboardHeight <= 0) {
+            setLayerBaseline(nativeEvent.layout.height);
+          }
+        }}
+        style={[styles.layer, { paddingBottom: layerPadding }]}
       >
         {dragHandleOnly ? (
           card

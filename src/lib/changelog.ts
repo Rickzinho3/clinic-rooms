@@ -16,6 +16,121 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.19.3",
+    date: "2026-12-18",
+    items: [
+      "Cadastro de profissional: a conferência de permissão no servidor agora lê o próprio perfil com a sessão de quem chama e usa as chaves novas do Supabase, sem depender das chaves legadas desativadas. Sem rebuild: vale ao reimplantar a função criar-profissional.",
+    ],
+  },
+  {
+    version: "1.19.2",
+    date: "2026-12-18",
+    items: [
+      "Cadastro de profissional pela administração corrigido no servidor: a função criar-profissional usa só as colunas reais do perfil (sem a coluna cor, que não existe) e aceita admin ou desenvolvedor ativo. Sem rebuild: vale ao reimplantar a função no Supabase.",
+    ],
+  },
+  {
+    version: "1.19.1",
+    date: "2026-12-17",
+    items: [
+      "Chat sem vazio nem piscada ao fechar a folha de fotos ou o teclado: a conversa desce já com as mensagens antigas no lugar, sem aquele espaço vazio no topo.",
+    ],
+  },
+  {
+    version: "1.19.0",
+    date: "2026-12-17",
+    items: [
+      "Folha do clip colada no teclado: ao abrir o teclado ela sobe junto, atrás dele, sem aparecer antes; ao fechar, desce junto, sem ficar por último. O campo acompanha o teclado igual ao WhatsApp.",
+      "Fechar a folha de fotos não pesa mais no chat: a conversa se move por deslocamento, sem redesenhar a lista a cada instante, e a galeria fica pronta pra reabrir.",
+      "Aviso de nova versão mesmo com o app fechado: quando sair uma atualização do Superar, chega notificação (dá pra desligar em Configurações → Notificações → Atualizações do app).",
+    ],
+  },
+  {
+    version: "1.18.0",
+    date: "2026-12-17",
+    items: [
+      "Folha do clip igual ao WhatsApp: ela já fica montada atrás do teclado, no tamanho exato dele. Tocar no clip só baixa o teclado e revela as fotos, sem flash e sem o campo descer; tocar no campo ou no clip de novo traz o teclado cobrindo a folha, com o campo parado.",
+      "Galeria do clip leve ao rolar: só as fotos perto da tela ficam montadas e as miniaturas usam cache, então carregar muitas páginas não trava mais.",
+    ],
+  },
+  {
+    version: "1.17.1",
+    date: "2026-12-17",
+    items: [
+      "Correção urgente: abrir uma conversa não fecha mais o app. O espaçamento entre mensagens agora é calculado sem ler um dado que a lista não entrega.",
+    ],
+  },
+  {
+    version: "1.17.0",
+    date: "2026-12-17",
+    items: [
+      "Espaçamento das mensagens regular: sequência da mesma pessoa fica juntinha e a troca de pessoa ganha respiro, sem os buracos irregulares da lista nova.",
+      "Folha do clip sem flash ao abrir com o teclado aberto e, ao fechar, o teclado volta no lugar dela com o campo parado, sem descer e subir de novo.",
+      "Menu de ações do botão + abre acima do input sem fechar o teclado.",
+      "Mensagem da conversa que você já está vendo não vira notificação por cima dela; outra conversa continua avisando normal.",
+      "Nova versão do app avisa por notificação ao voltar ao app, uma vez por versão; tocar abre Configurações → Atualizações.",
+    ],
+  },
+  {
+    version: "1.16.4",
+    date: "2026-12-17",
+    items: [
+      "Correção da atualização do servidor da lista de conversas: ela agora apaga e recria a consulta do zero, para rodar de novo sem ficar presa numa versão antiga com coluna errada.",
+    ],
+  },
+  {
+    version: "1.16.3",
+    date: "2026-12-17",
+    items: [
+      "Correção da lista de conversas: se a consulta nova do servidor estiver com uma coluna errada, o app volta ao caminho antigo em vez de mostrar erro, e a atualização do servidor recria a consulta com as colunas certas (kind, não tipo).",
+    ],
+  },
+  {
+    version: "1.16.2",
+    date: "2026-12-17",
+    items: [
+      "Correção da atualização do servidor da lista de conversas: a foto da profissional é lida do caminho certo do perfil (avatar_path), com todas as colunas da consulta conferidas contra o banco real.",
+    ],
+  },
+  {
+    version: "1.16.1",
+    date: "2026-12-17",
+    items: [
+      "Correção da atualização do servidor da lista de conversas: o nome da profissional é lido da coluna certa do perfil, para a lista carregar numa consulta só.",
+    ],
+  },
+  {
+    version: "1.16.0",
+    date: "2026-12-17",
+    items: [
+      "Chat bem mais leve: digitar não redesenha mais a conversa inteira, só as mensagens visíveis são montadas e enviar aparece na hora, sem a animação que segurava a bolha.",
+      "Foto do chat reaproveita a imagem já baixada no aparelho, sem baixar de novo ao rolar ou reabrir a conversa.",
+      "Abrir conversa e carregar a lista fazem menos consultas ao servidor, e o cache local não regrava o histórico à toa.",
+    ],
+  },
+  {
+    version: "1.15.5",
+    date: "2026-12-17",
+    items: [
+      "Folha do clip abre já com as fotos no lugar, com skeletons no tamanho de cada foto enquanto carregam, em vez de esperar a galeria reler o aparelho a cada abertura.",
+      "Teclado não fica mais por cima dos campos nos cadastros em etapas (nova profissional, sala, modalidade, bloqueio e reserva) nem nas telas de formulário: o card e a tela acompanham o teclado.",
+    ],
+  },
+  {
+    version: "1.15.4",
+    date: "2026-12-17",
+    items: [
+      "Foto escolhida na galeria da folha do clip volta a abrir para envio no app instalado, em vez de mostrar erro ao ler a foto.",
+    ],
+  },
+  {
+    version: "1.15.3",
+    date: "2026-12-17",
+    items: [
+      "Correção interna para a verificação automática de código passar: nada muda no uso do app.",
+    ],
+  },
+  {
     version: "1.15.2",
     date: "2026-12-17",
     items: [

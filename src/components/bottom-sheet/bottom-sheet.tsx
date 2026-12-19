@@ -4,12 +4,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import {
   BackHandler,
+  FlatList,
+  type FlatListProps,
   Keyboard,
   type LayoutChangeEvent,
   Platform,
@@ -28,6 +31,7 @@ import Animated, {
   ReduceMotion,
   type SharedValue,
   scrollTo,
+  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -110,22 +114,52 @@ export type BottomSheetProps = {
   /** Opens, snaps and closes without movement, independently of the system preference. */
   disableAnimation?: boolean;
   /**
-   * In-flow instead of overlay: no scrim. Only the smallest snap point
-   * is reserved in the flow, pushing whatever sits above it up (the
-   * chat composer, taking the keyboard's place); expanding past that
-   * point paints over the content above, which stays where it was.
-   * Needs snapPoints.
+   * Absolute layer instead of overlay: no scrim and no space in the
+   * flow (constant geometry — opening/closing never relayouts what
+   * sits above, such as the chat list/composer, which follow the
+   * visible height by transform). Expanding paints over the content
+   * above, which stays where it was. Needs snapPoints.
    */
   embedded?: boolean;
-  /**
-   * Embedded only: space kept in the flow while the sheet is present,
-   * even as it slides below that height on the way out, so whatever
-   * sits above it (the chat composer) stops at its resting place
-   * instead of dipping into the bottom inset and jumping back.
-   */
+  /** @deprecated Embedded reserves no flow space anymore. */
   embeddedMinHeight?: number;
+  /**
+   * Embedded only: mounted and resting at its snap point, but covered
+   * by the keyboard (the chat clip sheet lives behind it, WhatsApp
+   * style). No touch, no screen reader, no back button, no drag —
+   * dismissing the keyboard simply reveals it, with no layout swap.
+   */
+  covered?: boolean;
+  /**
+   * Embedded only: after closing, stay mounted (hidden below the
+   * screen, no touch, no screen reader) instead of unmounting, so
+   * expensive content (the clip gallery) is reused on the next open
+   * instead of being rebuilt in the same frame the composer lands.
+   */
+  keepMounted?: boolean;
+  /**
+   * Embedded only: receives the visible height capped at the
+   * smallest snap point, frame by frame, so whatever sits above
+   * the sheet can follow it by transform instead of the sheet
+   * animating layout height (which relayouts the whole screen
+   * behind it on every frame).
+   */
+  visibleHeight?: SharedValue<number>;
+  /**
+   * Embedded only: extra downward offset while covered by the
+   * keyboard, so the sheet's top edge rides exactly on the
+   * keyboard's top edge as it rises/falls (native keyboard
+   * progress) and is never visible ahead of it or left behind.
+   */
+  coveredOffset?: SharedValue<number>;
   /** Called once the sheet has fully closed and unmounted. */
   onClosed?: () => void;
+  /**
+   * Called when a drag decides to dismiss, before the closing
+   * animation finishes — lets the parent start whatever takes the
+   * sheet's place (the chat keyboard) without waiting for it to land.
+   */
+  onDismissStart?: () => void;
   /** Extra style for the sheet's surface. */
   style?: ViewStyle;
   children: ReactNode;
@@ -145,6 +179,10 @@ type SheetContextValue = {
   expanded: () => boolean;
   scrollGesture: ReturnType<typeof Gesture.Native>;
   bodyPadding: number;
+  /** True while the inner list is a FlatList: it holds its own lock. */
+  scrollIsFlatList: SharedValue<boolean>;
+  /** JS-side expanded check for the FlatList scroll handler. */
+  expandedJS: () => boolean;
 };
 
 const SheetContext = createContext<SheetContextValue | null>(null);
@@ -199,7 +237,12 @@ export function BottomSheet({
   disableAnimation = false,
   embedded = false,
   embeddedMinHeight = 0,
+  covered = false,
+  keepMounted = false,
+  visibleHeight,
+  coveredOffset,
   onClosed,
+  onDismissStart,
   style,
   children,
 }: BottomSheetProps) {
@@ -220,6 +263,9 @@ export function BottomSheet({
   // Stay mounted through the close.
   const [present, setPresent] = useState(open);
   if (open && !present) setPresent(true);
+  // keepMounted: fully closed but still mounted, hidden below.
+  const [exited, setExited] = useState(false);
+  if (open && exited) setExited(false);
   const closing = present && !open;
 
   // Keep the last open content through the exit: parents often clear
@@ -248,6 +294,7 @@ export function BottomSheet({
   const closed = useSharedValue(0);
   const scrollOffset = useSharedValue(0);
   const hasScroll = useSharedValue(false);
+  const scrollIsFlatList = useSharedValue(false);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const current = useRef(-1);
 
@@ -271,7 +318,8 @@ export function BottomSheet({
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
   const hide = useCallback(() => {
-    setPresent(false);
+    if (keepMounted && embedded) setExited(true);
+    else setPresent(false);
     onClosedRef.current?.();
     setSheetHeight(0);
     setFooterHeight(0);
@@ -280,7 +328,7 @@ export function BottomSheet({
     resting.value = OFFSCREEN;
     shown.value = 0;
     scrollOffset.value = 0;
-  }, [scrollOffset, shown, y]);
+  }, [embedded, keepMounted, scrollOffset, shown, y]);
 
   const close = useCallback(() => {
     if (open) onClose();
@@ -293,15 +341,20 @@ export function BottomSheet({
   );
 
   // Open once measured; close on the way out.
-  // Runs on open and close, not on each resize.
-  useEffect(() => {
+  // Runs on open and close, not on each resize. Layout effect, não
+  // effect comum: posicionar depois da pintura deixava um frame com
+  // a folha no lugar errado (flash pra cima ao abrir a folha do
+  // clip com o teclado aberto, 1.17.0).
+  useLayoutEffect(() => {
     if (!ready) return;
     if (open) {
       const target = height - (snapHeights[openIndex] ?? height);
       if (reduce) {
         resting.value = target;
         y.value = target;
-        shown.value = withTiming(1, FADE);
+        // Embutida instantânea (clip no lugar do teclado): sem fade,
+        // senão a troca pisca o fundo antes da folha aparecer.
+        shown.value = embedded ? 1 : withTiming(1, FADE);
       } else {
         shown.value = 1;
         resting.value = target;
@@ -341,17 +394,35 @@ export function BottomSheet({
   // spring, making every sheet just appear.
   const openReadyRef = useRef(false);
   const windowHeightRef = useRef(window.height);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const wasOpenReady = openReadyRef.current;
     const windowResized = windowHeightRef.current !== window.height;
     openReadyRef.current = open && ready;
     windowHeightRef.current = window.height;
     if (!ready || !open || current.current < 0) return;
-    if (!wasOpenReady || !windowResized) return;
+    // Re-anchor when already open and the snap heights themselves
+    // moved (window resize, or the keyboard height behind the
+    // embedded clip sheet changing): y is measured from the tallest
+    // point, so without this the visible top stays at the old height
+    // while the reserved space changes under the composer.
+    if (!wasOpenReady) return;
+    void windowResized;
     const target = height - (snapHeights[current.current] ?? height);
     resting.value = target;
     y.value = target;
   }, [height, open, ready, snapSignature, window.height]);
+
+  // Covered by the keyboard: rest exactly at the current snap point,
+  // even if a drag-dismiss was mid-flight when the keyboard took over
+  // (closing the clip sheet by dragging it down brings the keyboard
+  // back over it instead of letting it slide away).
+  useLayoutEffect(() => {
+    if (!covered || !ready || current.current < 0) return;
+    const target = height - (snapHeights[current.current] ?? height);
+    resting.value = target;
+    y.value = target;
+    shown.value = 1;
+  }, [covered, height, ready, snapSignature]);
 
   const snapTo = useCallback(
     (index: number) => {
@@ -423,13 +494,13 @@ export function BottomSheet({
 
   // Embedded has no overlay to catch the back button.
   useEffect(() => {
-    if (!embedded || !open || !dismissible) return;
+    if (!embedded || !open || covered || !dismissible) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       close();
       return true;
     });
     return () => sub.remove();
-  }, [close, dismissible, embedded, open]);
+  }, [close, covered, dismissible, embedded, open]);
 
   const scrollGesture = useMemo(() => Gesture.Native(), []);
 
@@ -449,7 +520,7 @@ export function BottomSheet({
     );
   }, [offsets, resting]);
   const pan = Gesture.Pan()
-    .enabled(open)
+    .enabled(open && !covered)
     .activeOffsetY([-8, 8])
     .failOffsetX([-16, 16])
     .simultaneousWithExternalGesture(scrollGesture)
@@ -475,7 +546,10 @@ export function BottomSheet({
         moving.value = true;
         anchor.value = event.translationY;
       }
-      if (locked.value) scrollTo(scrollRef, 0, lockAt.value, false);
+      // A FlatList holds its own lock in its scroll handler (it has
+      // no scrollTo); only a ScrollView is held from here.
+      if (locked.value && !scrollIsFlatList.value)
+        scrollTo(scrollRef, 0, lockAt.value, false);
       const next = start.value + event.translationY - anchor.value;
       const floor = dismissible ? closed.value : (list[0] ?? 0);
       y.value =
@@ -493,6 +567,7 @@ export function BottomSheet({
       const projected = y.value + velocity * PROJECT;
       const lowest = list[0] ?? 0;
       if (dismissible && projected > lowest + (closed.value - lowest) / 2) {
+        if (onDismissStart) scheduleOnRN(onDismissStart);
         resting.value = closed.value;
         y.value = withSpring(
           closed.value,
@@ -531,23 +606,34 @@ export function BottomSheet({
   });
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: shown.value,
-    transform: [{ translateY: y.value - raise.value }],
+    transform: [
+      {
+        translateY:
+          y.value - raise.value + (embedded ? (coveredOffset?.value ?? 0) : 0),
+      },
+    ],
   }));
-  // Embedded: the in-flow space is the visible part of the sheet capped
-  // at the smallest snap point, so opening pushes the content above it
-  // up to that point and closing lets it back down, following the drag.
-  // Past that point the sheet expands over the content above instead of
-  // pushing it further: the composer stays put, sheet passing over it.
   const embeddedReserved = snapHeights[0] ?? height;
+  // Embedded reserves NO flow space (1.19.1, constant geometry):
+  // the container is a zero-height absolute layer and only
+  // transforms move — the sheet itself, and whatever sits above it
+  // following `visibleHeight`. Nothing grows/shrinks at the start
+  // or end, so the content above never jumps or flashes.
+  void embeddedMinHeight;
   const embeddedStyle = useAnimatedStyle(() => ({
-    height: Math.max(
-      embeddedMinHeight,
-      y.value >= OFFSCREEN
-        ? 0
-        : Math.min(embeddedReserved, Math.max(0, height - y.value)),
-    ),
+    height: 0,
     opacity: shown.value,
   }));
+  useAnimatedReaction(
+    () =>
+      embedded && !exited && y.value < OFFSCREEN
+        ? Math.min(embeddedReserved, Math.max(0, height - y.value))
+        : 0,
+    (visible) => {
+      if (visibleHeight) visibleHeight.value = visible;
+    },
+    [embedded, embeddedReserved, exited, height],
+  );
   // The footer stays on the visible bottom edge, and takes whatever lift the
   // sheet couldn't, overlapping the content above it to stay over the keyboard.
   const footerStyle = useAnimatedStyle(() => ({
@@ -557,6 +643,12 @@ export function BottomSheet({
   }));
 
   const bodyPadding = shownFooter ? footerHeight : bottomInset;
+  const expandedJS = useCallback(() => {
+    const list = offsets.value;
+    return (
+      list.length > 0 && resting.value <= (list[list.length - 1] ?? 0) + 0.5
+    );
+  }, [offsets, resting]);
   const context = useMemo<SheetContextValue>(
     () => ({
       close,
@@ -570,6 +662,8 @@ export function BottomSheet({
       expanded,
       scrollGesture,
       bodyPadding,
+      scrollIsFlatList,
+      expandedJS,
     }),
     [
       bodyPadding,
@@ -579,10 +673,12 @@ export function BottomSheet({
       locked,
       lockAt,
       scrollGesture,
+      scrollIsFlatList,
       scrollOffset,
       scrollRef,
       snapTo,
       text.close,
+      expandedJS,
     ],
   );
 
@@ -594,9 +690,11 @@ export function BottomSheet({
     return (
       <Animated.View
         style={[styles.embedded, embeddedStyle]}
-        pointerEvents={closing ? "none" : "auto"}
-        accessibilityElementsHidden={closing}
-        importantForAccessibility={closing ? "no-hide-descendants" : "auto"}
+        pointerEvents={closing || covered || exited ? "none" : "auto"}
+        accessibilityElementsHidden={closing || covered || exited}
+        importantForAccessibility={
+          closing || covered || exited ? "no-hide-descendants" : "auto"
+        }
       >
         <GestureDetector gesture={pan}>
         <Animated.View
@@ -820,6 +918,73 @@ export function BottomSheetScrollView({
   );
 }
 
+export type BottomSheetFlatListProps<ItemT> = FlatListProps<ItemT>;
+
+/**
+ * Virtualized sibling of BottomSheetScrollView, same drag contract:
+ * it scrolls once the sheet is at its tallest point, and a pull down
+ * from the top moves the sheet. For long grids (the clip gallery)
+ * where mounting every cell makes scrolling heavier the further you
+ * go. Pagination is the list's own onEndReached.
+ */
+export function BottomSheetFlatList<ItemT>(
+  props: BottomSheetFlatListProps<ItemT>,
+) {
+  const {
+    scrollOffset,
+    hasScroll,
+    locked,
+    lockAt,
+    expandedJS,
+    scrollGesture,
+    scrollIsFlatList,
+  } = useSheetContext("BottomSheetFlatList");
+  const listRef = useRef<FlatList<ItemT>>(null);
+
+  useEffect(() => {
+    hasScroll.value = true;
+    scrollIsFlatList.value = true;
+    return () => {
+      hasScroll.value = false;
+      scrollIsFlatList.value = false;
+    };
+  }, [hasScroll, scrollIsFlatList]);
+
+  return (
+    <GestureDetector gesture={scrollGesture}>
+      <FlatList
+        ref={listRef}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        {...props}
+        onScrollBeginDrag={(event) => {
+          locked.value = !expandedJS();
+          lockAt.value = event.nativeEvent.contentOffset.y;
+          props.onScrollBeginDrag?.(event);
+        }}
+        onScroll={(event) => {
+          const offset = event.nativeEvent.contentOffset.y;
+          if (locked.value) {
+            // Below the tallest point the sheet owns the drag: hold
+            // the list where it was, through momentum too.
+            if (Math.abs(offset - lockAt.value) > 0.5) {
+              listRef.current?.scrollToOffset({
+                offset: lockAt.value,
+                animated: false,
+              });
+            }
+            scrollOffset.value = lockAt.value;
+          } else {
+            scrollOffset.value = offset;
+          }
+          props.onScroll?.(event);
+        }}
+      />
+    </GestureDetector>
+  );
+}
+
 export type BottomSheetHeaderProps = {
   /** The sheet's title. */
   title: string;
@@ -870,7 +1035,16 @@ export function BottomSheetHeader({
 }
 
 const styles = StyleSheet.create({
-  embedded: { overflow: "visible", position: "relative", zIndex: 20, elevation: 20 },
+  embedded: {
+    overflow: "visible",
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 0,
+    zIndex: 20,
+    elevation: 20,
+  },
   sheet: {
     position: "absolute",
     left: 0,

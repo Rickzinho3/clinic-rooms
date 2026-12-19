@@ -1,0 +1,44 @@
+name: Verificação de código
+
+on:
+  workflow_dispatch:
+    inputs:
+      dispatch_type:
+        description: "Tipo de execução"
+        default: Automatic dispatch
+        type: choice
+        options:
+          - Automatic dispatch
+          - Manual dispatch
+        required: false
+        
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Informações da execução
+        run: | 
+          echo "Evento: ${{ github.event_name }}"
+          echo "Tipo: ${{ inputs.dispatch_type || 'Automatic dispatch' }}"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Autor: ${{ github.actor }}"
+    
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+  
+      - name: Node LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+  
+      - name: Instalar dependências
+        run: npm ci
+  
+      - name: Verificando código
+        run: npm run typecheck

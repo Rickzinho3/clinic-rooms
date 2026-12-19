@@ -92,8 +92,6 @@ export const MATERIAL_SYMBOL_NAMES = [
   "question_mark",
   "history",
   "open_in_full",
-  "error",
-  "schedule"
 ] as const;
 
 export type MaterialSymbolName = (typeof MATERIAL_SYMBOL_NAMES)[number];

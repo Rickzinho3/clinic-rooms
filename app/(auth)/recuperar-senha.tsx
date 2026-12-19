@@ -7,6 +7,7 @@ import { Button } from "../../src/components/button";
 import { Input } from "../../src/components/input";
 import { MaterialSymbol } from "../../src/components/MaterialSymbol";
 import { toast } from "../../src/components/toast";
+import { useKeyboardHeight } from "../../src/hooks/use-keyboard-height";
 import { useAuth } from "../../src/lib/auth";
 import { useAppTheme } from "../../src/lib/theme-provider";
 import { Divider } from "../../src/components/divider/Divider";
@@ -17,6 +18,7 @@ export default function RecuperarSenha() {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  const keyboardHeight = useKeyboardHeight();
 
   async function onSubmit() {
     if (!email.trim()) return;
@@ -31,7 +33,10 @@ export default function RecuperarSenha() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView
+      className="flex-1 bg-background"
+      style={{ paddingBottom: keyboardHeight }}
+    >
       <ScrollView contentContainerClassName="flex-grow px-6 pb-10 pt-[116px]">
         <Text
           className="text-center text-[48px] font-bold text-foreground"

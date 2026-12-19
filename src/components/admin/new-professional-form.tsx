@@ -4,6 +4,7 @@ import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { invalidateAgendaCache } from "../../hooks/use-agenda-data";
+import { useKeyboardHeight } from "../../hooks/use-keyboard-height";
 import { createProfessional, traduzErroAdmin } from "../../lib/admin";
 import { roleLabel, type UserRole } from "../../lib/types";
 import { Button } from "../button";
@@ -51,6 +52,7 @@ export function NewProfessionalForm({
   const [step, setStep] = useState<ProfessionalStep>("dados");
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
   const router = useRouter();
   const focusedRef = useFocusedRef();
 
@@ -235,7 +237,15 @@ export function NewProfessionalForm({
             Etapa {stepIndex + 1} de {STEP_ORDER.length} · {STEP_TITLES[step]}
           </Text>
           <ScrollView
-            style={{ maxHeight: Math.round(windowHeight * 0.62) }}
+            style={{
+                maxHeight: Math.max(
+                  160,
+                  Math.min(
+                    Math.round(windowHeight * 0.62),
+                    windowHeight - keyboardHeight - 280,
+                  ),
+                ),
+              }}
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}

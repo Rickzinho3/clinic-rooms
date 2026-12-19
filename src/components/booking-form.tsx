@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAgendaData, invalidateAgendaCache } from "../hooks/use-agenda-data";
+import { useKeyboardHeight } from "../hooks/use-keyboard-height";
 import type { AgendaData } from "../lib/agenda-data";
 import { findLocalConflicts } from "../lib/availability";
 import { useAuth } from "../lib/auth";
@@ -195,6 +196,7 @@ export function BookingForm({
   const [step, setStep] = useState<BookingStep>("sala");
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
 
   // Dados da semana do dia escolhido (salas, modalidades, profissionais,
   // reservas e bloqueios para o aviso de conflito local).
@@ -1021,7 +1023,15 @@ export function BookingForm({
               {STEP_TITLES[step]}
             </Text>
             <ScrollView
-              style={{ maxHeight: Math.round(windowHeight * 0.62) }}
+              style={{
+                maxHeight: Math.max(
+                  160,
+                  Math.min(
+                    Math.round(windowHeight * 0.62),
+                    windowHeight - keyboardHeight - 280,
+                  ),
+                ),
+              }}
               nestedScrollEnabled
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}

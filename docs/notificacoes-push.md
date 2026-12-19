@@ -6,7 +6,9 @@ Eventos que notificam (decisão do Henrique, 2026-12-15):
 - reserva criada para outra profissional (série recorrente avisa uma vez);
 - mensagem nova no chat, com campo para responder pela própria notificação;
 - lembrete antes da sessão (padrão 30 minutos; cada uma escolhe 15/30/60
-  em Configurações → Notificações).
+  em Configurações → Notificações);
+- nova versão do app disponível, mesmo com o app fechado (1.19.0;
+  preferência "Atualizações do app").
 
 Preferências (geral + por tipo) ficam em Configurações → Notificações e
 valem em todos os aparelhos da usuária.
@@ -21,6 +23,11 @@ valem em todos os aparelhos da usuária.
    envia pela API da Expo, que entrega via FCM no Android.
 4. Tocar na notificação abre a tela certa; responder no chat envia a
    mensagem com a sessão da usuária (RLS do chat valendo).
+5. Nova versão (1.19.0): o pg_cron chama a mesma função a cada 15 min
+   com `{"type":"app_update_check"}`; ela confere a release mais recente
+   no GitHub e avisa quem está numa versão anterior (a versão de cada
+   aparelho fica em `push_tokens.app_version`), uma vez por aparelho e
+   versão, com throttle de 10 min entre checagens.
 
 Limites honestos: push remoto não funciona no Expo Go no Android; só no
 APK instalado. Responder pela notificação acorda o app em segundo plano;
@@ -65,3 +72,13 @@ Com duas contas em aparelhos (ou um aparelho + outra conta): pedir uma
 troca, criar reserva para a outra, mandar mensagem no chat com o app
 fechado e responder pela notificação, e criar uma reserva começando em
 ~35 minutos para ver o lembrete dos 30.
+
+## Atualização do app (1.19.0) — passos uma vez
+
+1. Rodar `supabase/migrations/20261217193000_push_atualizacao_app.sql`
+   no SQL Editor (preferência, versão do aparelho, dedupe e o cron).
+2. Reimplantar a Edge Function `enviar-push` com o código novo
+   (Verify JWT continua desligado).
+3. Build nova: só ela registra a versão do aparelho e mostra a
+   preferência. Quem está em versão anterior recebe o aviso mesmo
+   assim (sem versão registrada, o servidor avisa).
