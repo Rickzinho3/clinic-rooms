@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.20.0",
+    date: "2026-12-23",
+    items: [
+      "Tela principal nova: card com a sua próxima reserva (ou quantas salas estão livres, com botão de nova reserva), kanban de salas agora em colunas Livres, Ocupadas e Bloqueadas para arrastar para o lado, e lista de hoje e amanhã em cards com horário em destaque, foto de quem reservou e selo de agora ou em quanto tempo começa.",
+    ],
+  },
+  {
     version: "1.19.4",
     date: "2026-12-19",
     items: [
