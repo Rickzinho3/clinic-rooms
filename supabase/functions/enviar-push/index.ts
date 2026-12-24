@@ -36,6 +36,7 @@ interface Preferences {
   chat: boolean;
   reminders: boolean;
   updates: boolean;
+  renewals: boolean;
 }
 
 const DEFAULT_PREFS: Preferences = {
@@ -45,6 +46,7 @@ const DEFAULT_PREFS: Preferences = {
   chat: true,
   reminders: true,
   updates: true,
+  renewals: true,
 };
 
 function json(body: unknown, status = 200): Response {
@@ -68,17 +70,33 @@ function categoryForNotificationType(type: string): {
   if (type === "session_reminder") {
     return { pref: "reminders", route: "/agenda" };
   }
+  if (type === "series_renewal") {
+    // A rota de verdade leva o series_id (montada no handler, a
+    // partir do reference) e abre o formulário de renovação já
+    // preenchido; sem series_id cai em Avisos.
+    return { pref: "renewals", route: "/avisos" };
+  }
   return null;
 }
 
 type Admin = ReturnType<typeof createClient>;
 
 async function prefsFor(admin: Admin, userId: string): Promise<Preferences> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("notification_preferences")
-    .select("enabled, exchanges, bookings, chat, reminders, updates")
+    .select("enabled, exchanges, bookings, chat, reminders, updates, renewals")
     .eq("user_id", userId)
     .maybeSingle();
+  if (error) {
+    // Migration da renovação ainda não rodou: lê sem a coluna nova
+    // em vez de perder as preferências que a usuária já escolheu.
+    const { data: legacy } = await admin
+      .from("notification_preferences")
+      .select("enabled, exchanges, bookings, chat, reminders, updates")
+      .eq("user_id", userId)
+      .maybeSingle();
+    return { ...DEFAULT_PREFS, ...((legacy as Preferences | null) ?? {}) };
+  }
   return { ...DEFAULT_PREFS, ...((data as Preferences | null) ?? {}) };
 }
 
@@ -361,6 +379,13 @@ Deno.serve(async (req: Request) => {
     const category = categoryForNotificationType(type);
     if (!category) return json({ sent: 0, skipped: type });
 
+    // Renovação: o toque abre o formulário pré-preenchido da série.
+    const reference = (record.reference ?? {}) as Record<string, unknown>;
+    const route =
+      type === "series_renewal" && reference.series_id
+        ? `/reserva/nova?renovar=${String(reference.series_id)}`
+        : category.route;
+
     const sent = await sendToUsers(
       admin,
       [String(record.user_id)],
@@ -370,7 +395,7 @@ Deno.serve(async (req: Request) => {
         body: String(record.body ?? ""),
         sound: "default",
         channelId: "default",
-        data: { route: category.route, type },
+        data: { route, type },
       }),
     );
     return json({ sent });

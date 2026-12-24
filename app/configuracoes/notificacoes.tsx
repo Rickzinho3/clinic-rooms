@@ -20,6 +20,12 @@ import { useAppTheme } from "../../src/lib/theme-provider";
 
 const REMINDER_OPTIONS = [15, 30, 60];
 
+const RENEWAL_OPTIONS: { days: number; label: string }[] = [
+  { days: 7, label: "1 semana antes" },
+  { days: 1, label: "1 dia antes" },
+  { days: 0, label: "No dia da última reserva" },
+];
+
 /**
  * Configurações → Notificações (1.3.0): liga/desliga geral e por
  * tipo, guardado no banco (vale em todos os aparelhos da usuária).
@@ -70,7 +76,9 @@ export default function Notificacoes() {
       >
         <View className="flex-1">
           <Text className="text-base text-foreground">{label}</Text>
-          <Text className="mt-0.5 text-sm leading-5 text-muted">{detail}</Text>
+          {detail ? (
+            <Text className="mt-0.5 text-sm leading-5 text-muted">{detail}</Text>
+          ) : null}
         </View>
         <Switch
           checked={value}
@@ -140,12 +148,46 @@ export default function Notificacoes() {
           typesDisabled,
         )}
         {row(
+          "Renovação de recorrência",
+          "",
+          prefs.renewals,
+          (renewals) => void update({ ...prefs, renewals }),
+          typesDisabled,
+        )}
+        {row(
           "Lembrete de sessão",
           "Antes do horário da sua reserva",
           prefs.reminders,
           (reminders) => void update({ ...prefs, reminders }),
           typesDisabled,
         )}
+      </GroupedSection>
+
+      <GroupedSection label="Renovação">
+        {RENEWAL_OPTIONS.map(({ days, label }) => {
+          const selected = prefs.renewal_days === days;
+          const disabled = typesDisabled || !prefs.renewals;
+          return (
+            <View
+              key={days}
+              className="min-h-[56px] flex-row items-center gap-3.5 px-5 py-3"
+              style={{ opacity: disabled ? 0.5 : 1 }}
+            >
+              <Text
+                className="flex-1 text-base text-foreground"
+                onPress={() =>
+                  !disabled &&
+                  void update({ ...prefs, renewal_days: days })
+                }
+              >
+                {label}
+              </Text>
+              {selected ? (
+                <MaterialSymbol name="check" color={colors.primary} />
+              ) : null}
+            </View>
+          );
+        })}
       </GroupedSection>
 
       <GroupedSection label="Lembrete">

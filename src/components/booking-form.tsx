@@ -132,10 +132,29 @@ const STEP_TITLES: Record<BookingStep, string> = {
   confirmar: "Repetição e resumo",
 };
 
+/**
+ * Renovação de recorrência (1.21.0): valores iniciais vindos da
+ * série que está acabando — sala, modalidade, profissional,
+ * horário e frequência iguais; dia = próxima ocorrência depois da
+ * última; fim = dia + 49 (mais 8 semanas). A profissional confere
+ * e confirma pelo fluxo normal, conflitos incluídos.
+ */
+export interface BookingRenewalInitial {
+  roomId: string;
+  roomTypeId: string;
+  professionalId: string;
+  day: DayKey;
+  startMin: number;
+  endMin: number;
+  frequency: SeriesFrequency;
+  endsOn: DayKey;
+}
+
 export function BookingForm({
   booking,
   initialDay,
   initialRoomId,
+  renewal,
   presentation = "page",
   onClose,
   onCreated,
@@ -144,6 +163,8 @@ export function BookingForm({
   booking?: Booking;
   initialDay?: DayKey;
   initialRoomId?: string;
+  /** Presente = renovação pré-preenchida (ver BookingRenewalInitial). */
+  renewal?: BookingRenewalInitial;
   /**
    * "modal" (1.4.0): Nova reserva em etapas dentro do MorphingModal do
    * BeUI — cada etapa é uma view e o card morfa a altura entre elas.
@@ -163,15 +184,21 @@ export function BookingForm({
 
   const [day, setDay] = useState<DayKey>(() => {
     if (booking) return dayKeyOf(new Date(booking.starts_at));
+    if (renewal) return renewal.day >= today ? renewal.day : today;
     return initialDay && initialDay >= today ? initialDay : today;
   });
-  const [typeId, setTypeId] = useState(booking?.room_type_id ?? "");
-  const [roomId, setRoomId] = useState(booking?.room_id ?? initialRoomId ?? "");
+  const [typeId, setTypeId] = useState(
+    booking?.room_type_id ?? renewal?.roomTypeId ?? "",
+  );
+  const [roomId, setRoomId] = useState(
+    booking?.room_id ?? renewal?.roomId ?? initialRoomId ?? "",
+  );
   const [professionalId, setProfessionalId] = useState(
-    booking?.professional_id ?? profile?.id ?? "",
+    booking?.professional_id ?? renewal?.professionalId ?? profile?.id ?? "",
   );
   const [startMin, setStartMin] = useState(() => {
     if (booking) return minutesOfDay(new Date(booking.starts_at));
+    if (renewal) return renewal.startMin;
     if (day === today) {
       const next =
         Math.ceil((minutesOfDay(new Date()) + 30) / STEP_MINUTES) * STEP_MINUTES;
@@ -182,11 +209,17 @@ export function BookingForm({
   const [endMin, setEndMin] = useState(() =>
     booking
       ? minutesOfDay(new Date(booking.ends_at))
-      : Math.min(startMin + DEFAULT_SESSION_MINUTES, LAST_MINUTE),
+      : renewal
+        ? renewal.endMin
+        : Math.min(startMin + DEFAULT_SESSION_MINUTES, LAST_MINUTE),
   );
-  const [repeat, setRepeat] = useState(false);
-  const [frequency, setFrequency] = useState<SeriesFrequency>("semanal");
-  const [endsOn, setEndsOn] = useState<DayKey>(() => addDays(day, 49));
+  const [repeat, setRepeat] = useState(Boolean(renewal));
+  const [frequency, setFrequency] = useState<SeriesFrequency>(
+    renewal?.frequency ?? "semanal",
+  );
+  const [endsOn, setEndsOn] = useState<DayKey>(() =>
+    renewal ? renewal.endsOn : addDays(day, 49),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [slideState, setSlideState] = useState<SlideButtonState>("idle");
   const [formError, setFormError] = useState<string | null>(null);

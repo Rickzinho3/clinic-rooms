@@ -39,6 +39,19 @@ export default function Avisos() {
   const unreadCount = notifications.filter((n) => n.read_at === null).length;
 
   async function handleNotificationPress(notification: AppNotification) {
+    // Renovação de recorrência (1.21.0): tocar abre o formulário
+    // pré-preenchido da série (e marca como lido no caminho).
+    const seriesId =
+      notification.type === "series_renewal"
+        ? notification.reference?.series_id
+        : null;
+    if (typeof seriesId === "string" && seriesId) {
+      if (notification.read_at === null) {
+        void markNotificationRead(notification.id).catch(() => undefined);
+      }
+      router.push(`/reserva/nova?renovar=${seriesId}` as never);
+      return;
+    }
     if (notification.read_at !== null) return;
     try {
       await markNotificationRead(notification.id);

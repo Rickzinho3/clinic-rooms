@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.21.0",
+    date: "2026-12-24",
+    items: [
+      "Aviso de renovação de reserva recorrente: quando a série de 8 semanas está acabando, chega uma notificação às 8h da manhã perguntando se quer renovar por mais 8 semanas — tocar abre a nova reserva já preenchida com sala, modalidade, horário e frequência. Dá pra desligar e escolher a antecedência (1 semana antes, 1 dia antes ou no dia da última reserva) em Configurações → Notificações.",
+    ],
+  },
+  {
     version: "1.20.0",
     date: "2026-12-23",
     items: [

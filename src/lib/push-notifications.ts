@@ -28,6 +28,10 @@ export interface NotificationPreferences {
   chat: boolean;
   reminders: boolean;
   updates: boolean;
+  /** Aviso de renovação de reserva recorrente (1.21.0). */
+  renewals: boolean;
+  /** Antecedência do aviso de renovação, em dias: 7, 1 ou 0. */
+  renewal_days: number;
   reminder_minutes: number;
 }
 
@@ -38,6 +42,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   chat: true,
   reminders: true,
   updates: true,
+  renewals: true,
+  renewal_days: 7,
   reminder_minutes: 30,
 };
 
@@ -230,29 +236,28 @@ export async function loadNotificationPreferences(
   userId: string,
 ): Promise<NotificationPreferences> {
   if (!supabase) return DEFAULT_NOTIFICATION_PREFERENCES;
-  const { data, error } = await supabase
-    .from("notification_preferences")
-    .select(
-      "enabled, exchanges, bookings, chat, reminders, updates, reminder_minutes",
-    )
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) {
-    // Migration da preferência de atualizações ainda não rodou:
-    // lê as colunas antigas em vez de voltar tudo ao padrão.
-    const { data: legacy } = await supabase
+  // Colunas por geração de migration, da mais nova pra mais antiga:
+  // antes de uma migration rodar, lê as colunas que já existem em
+  // vez de voltar tudo ao padrão.
+  const columnSets = [
+    "enabled, exchanges, bookings, chat, reminders, updates, renewals, renewal_days, reminder_minutes",
+    "enabled, exchanges, bookings, chat, reminders, updates, reminder_minutes",
+    "enabled, exchanges, bookings, chat, reminders, reminder_minutes",
+  ];
+  for (const columns of columnSets) {
+    const { data, error } = await supabase
       .from("notification_preferences")
-      .select("enabled, exchanges, bookings, chat, reminders, reminder_minutes")
+      .select(columns)
       .eq("user_id", userId)
       .maybeSingle();
-    if (!legacy) return DEFAULT_NOTIFICATION_PREFERENCES;
+    if (error) continue;
+    if (!data) return DEFAULT_NOTIFICATION_PREFERENCES;
     return {
       ...DEFAULT_NOTIFICATION_PREFERENCES,
-      ...(legacy as NotificationPreferences),
+      ...(data as Partial<NotificationPreferences>),
     };
   }
-  if (!data) return DEFAULT_NOTIFICATION_PREFERENCES;
-  return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(data as NotificationPreferences) };
+  return DEFAULT_NOTIFICATION_PREFERENCES;
 }
 
 export async function saveNotificationPreferences(
@@ -265,8 +270,23 @@ export async function saveNotificationPreferences(
     { onConflict: "user_id" },
   );
   if (!error) return null;
-  // Sem a coluna updates (migration pendente), salva o resto.
-  const { updates: _updates, ...legacyPrefs } = prefs;
+  // Migration pendente: tira as colunas novas (renovação, depois
+  // atualizações) e salva o resto — preferência antiga nunca deixa
+  // de salvar por causa de coluna que ainda não existe.
+  const { renewals: _renewals, renewal_days: _renewalDays, ...withoutRenewal } =
+    prefs;
+  const { error: withoutRenewalError } = await supabase
+    .from("notification_preferences")
+    .upsert(
+      {
+        user_id: userId,
+        ...withoutRenewal,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+  if (!withoutRenewalError) return null;
+  const { updates: _updates, ...legacyPrefs } = withoutRenewal;
   const { error: legacyError } = await supabase
     .from("notification_preferences")
     .upsert(
