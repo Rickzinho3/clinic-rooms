@@ -48,8 +48,8 @@ import {
 
 // Arriving runs linearly; each phase eases on its own slice of it, so
 // later phases are not crushed into the first frames of one ease-out.
-const ENTER = { duration: 560, easing: Easing.linear } as const;
-const EXIT = { duration: 420, easing: Easing.linear } as const;
+const ENTER = { duration: 320, easing: Easing.linear } as const;
+const EXIT = { duration: 240, easing: Easing.linear } as const;
 
 /** Ease-out over one phase's slice of a linear progress, clamped to 0..1. */
 function phase(progress: number, from: number, to: number) {

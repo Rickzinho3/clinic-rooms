@@ -81,6 +81,7 @@ import {
 } from "../src/components/MaterialSymbol";
 import { Menu, MenuContent, MenuItem } from "../src/components/menu";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
+import { PressableScale } from "../src/primitives/pressable-scale";
 import { toast } from "../src/components/toast";
 import { useReducedMotionPreference } from "../src/hooks/use-reduced-motion";
 import { useAuth } from "../src/lib/auth";
@@ -3299,6 +3300,7 @@ export default function Chat() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Voltar para a lista de conversas"
+              hitSlop={6}
               onPress={backToList}
               android_ripple={{ color: "transparent" }}
               style={{
@@ -3401,6 +3403,7 @@ export default function Chat() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Opções da conversa"
+                  hitSlop={6}
                   onPress={() => setConversationMenuOpen(true)}
                   android_ripple={{ color: "transparent" }}
                   style={{
@@ -3945,6 +3948,7 @@ export default function Chat() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cancelar citação"
+                hitSlop={8}
                 onPress={() => setReplyingTo(null)}
                 android_ripple={{ color: "transparent" }}
                 style={{
@@ -4682,7 +4686,8 @@ function ConversationListRow({
       ? typingLabel(typingNames, entry.target.kind === "equipe")
       : null;
   return (
-    <Pressable
+    <PressableScale
+      scaleTo={0.985}
       accessibilityRole="button"
       accessibilityLabel={
         `${entry.title}. ${typing ?? `${preview.prefix}${preview.text}`}` +
@@ -4692,16 +4697,15 @@ function ConversationListRow({
       }
       onPress={onPress}
       android_ripple={{ color: "transparent" }}
-      style={({ pressed }) => ({
+      style={{
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
         paddingHorizontal: 20,
         paddingVertical: 12,
-        opacity: pressed ? 0.7 : 1,
-      })}
+      }}
     >
-      <Pressable
+      <PressableScale
         accessibilityRole="button"
         accessibilityLabel={
           entry.target.kind === "equipe"
@@ -4711,7 +4715,7 @@ function ConversationListRow({
         onPress={onAvatarPress}
         android_ripple={{ color: "transparent" }}
         hitSlop={6}
-        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+
       >
         {entry.target.kind === "equipe" && groupAvatarPath ? (
           <ProfileAvatar
@@ -4744,7 +4748,7 @@ function ConversationListRow({
             size={52}
           />
         )}
-      </Pressable>
+      </PressableScale>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View
           style={{
@@ -4874,7 +4878,7 @@ function ConversationListRow({
           backgroundColor: colors.border,
         }}
       />
-    </Pressable>
+    </PressableScale>
   );
 }
 

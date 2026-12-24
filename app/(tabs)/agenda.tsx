@@ -413,13 +413,13 @@ export default function Agenda() {
   const periodEntering = reducedMotion
     ? FadeIn.duration(120)
     : direction === 1
-      ? FadeInRight.duration(280)
-      : FadeInLeft.duration(280);
+      ? FadeInRight.duration(210)
+      : FadeInLeft.duration(210);
   const periodExiting = reducedMotion
     ? FadeOut.duration(100)
     : direction === 1
-      ? FadeOutLeft.duration(200)
-      : FadeOutRight.duration(200);
+      ? FadeOutLeft.duration(160)
+      : FadeOutRight.duration(160);
 
   return (
     <Screen

@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -428,6 +429,9 @@ export function BookingForm({
         invalidateAgendaCache();
         if (result.conflictCount === 0) {
           setSlideState("success");
+          void Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          );
           toast("Série de reservas criada", {
             status: "success",
             description: `${result.createdCount} ${result.createdCount === 1 ? "ocorrência reservada" : "ocorrências reservadas"}, ${frequency === "semanal" ? "toda semana" : "a cada duas semanas"}.`,
@@ -452,6 +456,9 @@ export function BookingForm({
       );
       invalidateAgendaCache();
       setSlideState("success");
+      void Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      );
       toast("Reserva criada", {
         status: "success",
         description: `${selectedRoom?.name ?? "Sala"} · ${formatDayMonth(day)} · ${minutesToLabel(startMin)}–${minutesToLabel(endMin)}`,

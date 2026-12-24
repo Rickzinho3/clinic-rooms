@@ -535,13 +535,9 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        // Transição suave entre abas (desliza na direção da aba) com o
-        // fundo sempre na cor do tema — sem flash branco.
-        animation: "shift",
-        transitionSpec: {
-          animation: "timing",
-          config: { duration: 260 },
-        },
+        // Aba é par, não hierarquia: troca instantânea, sem deslize
+        // (1.22.0). O fundo na cor do tema evita flash branco.
+        animation: "none",
         sceneStyle: { backgroundColor: colors.background },
       }}
       tabBar={({ state, emitter, navigateToTab }) => (

@@ -4,6 +4,7 @@ import Animated, {
   LinearTransition,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
@@ -44,10 +45,17 @@ const GLIDE = LinearTransition.springify()
 export function RiseIn({
   reduce,
   appear = true,
+  delay = 0,
   children,
   style,
   ...props
-}: ViewProps & { reduce: boolean; appear?: boolean; children: ReactNode }) {
+}: ViewProps & {
+  reduce: boolean;
+  appear?: boolean;
+  /** Atraso da entrada, pra cascata entre blocos (1.22.0). */
+  delay?: number;
+  children: ReactNode;
+}) {
   const animate = appear && !reduce;
   const opacity = useSharedValue(animate ? 0 : 1);
   const lift = useSharedValue(animate ? RISE : 0);
@@ -55,8 +63,8 @@ export function RiseIn({
   // Plays once, on mount.
   useEffect(() => {
     if (!animate) return;
-    opacity.value = withTiming(1, FADE);
-    lift.value = withSpring(0, SPRING_LAYOUT);
+    opacity.value = withDelay(delay, withTiming(1, FADE));
+    lift.value = withDelay(delay, withSpring(0, SPRING_LAYOUT));
   }, []);
 
   const rise = useAnimatedStyle(() => ({

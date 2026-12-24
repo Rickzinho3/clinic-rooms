@@ -41,6 +41,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import * as Haptics from "expo-haptics";
 import { useResolveClassNames } from "uniwind";
 import { useReducedMotionPreference } from "../../hooks/use-reduced-motion";
 import { CrossGlyph } from "../../primitives/agent-icons";
@@ -309,7 +310,11 @@ export function BottomSheet({
 
   const onSnapChangeRef = useRef(onSnapChange);
   onSnapChangeRef.current = onSnapChange;
-  const settle = useCallback((index: number) => {
+  const settle = useCallback((index: number, fromGesture = false) => {
+    // Impacto leve quando o arrasto encaixa num snap novo (1.22.0);
+    // abertura programática não vibra.
+    if (fromGesture && index !== current.current)
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (index === current.current) return;
     current.current = index;
     onSnapChangeRef.current?.(index);
@@ -588,7 +593,7 @@ export function BottomSheet({
       }
       resting.value = list[index] ?? 0;
       y.value = withSpring(list[index] ?? 0, { ...SPRING_SHEET, velocity });
-      scheduleOnRN(settle, index);
+      scheduleOnRN(settle, index, true);
     });
 
   const scrimStyle = useAnimatedStyle(() => {

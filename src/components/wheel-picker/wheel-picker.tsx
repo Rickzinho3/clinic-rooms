@@ -25,6 +25,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import * as Haptics from "expo-haptics";
 import { useReducedMotionPreference } from "../../hooks/use-reduced-motion";
 import { EASE_OUT } from "../../styles/motion";
 
@@ -202,6 +203,9 @@ export function WheelPicker({
         { index, at: now },
       ];
       setCenter(index);
+      // Tick por item cruzado pelo dedo (report só roda em gesto,
+      // nunca em movimento programático) — 1.22.0.
+      void Haptics.selectionAsync();
       const option = options[clamp(index, 0, last)];
       if (option === undefined) return;
       const next = wheelOptionValue(option);

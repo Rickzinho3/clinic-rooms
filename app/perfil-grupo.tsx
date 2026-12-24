@@ -23,6 +23,7 @@ import {
   MorphingModalHeader,
 } from "../src/components/morphing-modal";
 import { ProfileAvatar } from "../src/components/ProfileAvatar";
+import { PressableScale } from "../src/primitives/pressable-scale";
 import { toast } from "../src/components/toast";
 import { traduzErroDados } from "../src/lib/agenda-data";
 import { AVATARS_BUCKET, signedAvatarUrl } from "../src/lib/avatar";
@@ -403,20 +404,20 @@ export default function PerfilGrupo() {
             label={`${participants.length} ${participants.length === 1 ? "participante" : "participantes"}`}
           >
             {participants.map((person) => (
-              <Pressable
+              <PressableScale
+                scaleTo={0.985}
                 key={person.id}
                 accessibilityRole="button"
                 accessibilityLabel={`Ver perfil de ${person.display_name}`}
                 onPress={() => router.push(`/perfil/${person.id}`)}
                 android_ripple={{ color: "transparent" }}
-                style={({ pressed }) => ({
+                style={{
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 12,
                   paddingHorizontal: 20,
                   paddingVertical: 10,
-                  opacity: pressed ? 0.7 : 1,
-                })}
+                }}
               >
                 <ProfileAvatar
                   name={person.display_name}
@@ -450,7 +451,7 @@ export default function PerfilGrupo() {
                   size={20}
                   color={colors.muted}
                 />
-              </Pressable>
+              </PressableScale>
             ))}
           </GroupedSection>
         </View>
@@ -472,19 +473,19 @@ export default function PerfilGrupo() {
               <MorphingModalHeader title="Foto do grupo" />
               <View className="mt-2">
                 {group?.avatar_path ? (
-                  <Pressable
+                  <PressableScale
+                    scaleTo={0.985}
                     accessibilityRole="button"
                     accessibilityLabel="Ver foto completa"
                     android_ripple={{ color: "transparent" }}
                     onPress={() => void onViewFullPhoto()}
-                    style={({ pressed }) => ({
+                    style={{
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 14,
                       paddingHorizontal: 8,
                       paddingVertical: 14,
-                      opacity: pressed ? 0.7 : 1,
-                    })}
+                    }}
                   >
                     <MaterialSymbol
                       name="open_in_full"
@@ -494,10 +495,11 @@ export default function PerfilGrupo() {
                     <Text className="text-base text-foreground">
                       Ver foto completa
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 ) : null}
                 {canEdit ? (
-                <Pressable
+                <PressableScale
+                  scaleTo={0.985}
                   accessibilityRole="button"
                   accessibilityLabel={
                     group?.avatar_path ? "Trocar foto" : "Adicionar foto"
@@ -507,14 +509,13 @@ export default function PerfilGrupo() {
                     setPhotoMenu(null);
                     setTimeout(() => void onPickPhoto(), 350);
                   }}
-                  style={({ pressed }) => ({
+                  style={{
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 14,
                     paddingHorizontal: 8,
                     paddingVertical: 14,
-                    opacity: pressed ? 0.7 : 1,
-                  })}
+                  }}
                 >
                   <MaterialSymbol
                     name="photo_library"
@@ -524,22 +525,22 @@ export default function PerfilGrupo() {
                   <Text className="text-base text-foreground">
                     {group?.avatar_path ? "Trocar foto" : "Adicionar foto"}
                   </Text>
-                </Pressable>
+                </PressableScale>
                 ) : null}
                 {canEdit && group?.avatar_path ? (
-                  <Pressable
+                  <PressableScale
+                    scaleTo={0.985}
                     accessibilityRole="button"
                     accessibilityLabel="Excluir foto"
                     android_ripple={{ color: "transparent" }}
                     onPress={() => setPhotoMenu("excluir")}
-                    style={({ pressed }) => ({
+                    style={{
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 14,
                       paddingHorizontal: 8,
                       paddingVertical: 14,
-                      opacity: pressed ? 0.7 : 1,
-                    })}
+                    }}
                   >
                     <MaterialSymbol
                       name="delete"
@@ -552,7 +553,7 @@ export default function PerfilGrupo() {
                     >
                       Excluir foto
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 ) : null}
               </View>
             </View>

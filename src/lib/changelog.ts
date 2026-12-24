@@ -16,6 +16,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.22.0",
+    date: "2026-12-24",
+    items: [
+      "Polimento de movimento: trocar de aba agora é instantâneo, avisos e agenda respondem mais rápido, a tela principal entra em cascata suave, botões e linhas afundam de leve ao tocar e o aparelho vibra de leve ao girar o seletor de horário, encaixar uma folha e confirmar uma reserva. Áreas de toque pequenas do chat ficaram maiores sem mudar o visual.",
+    ],
+  },
+  {
     version: "1.21.0",
     date: "2026-12-24",
     items: [

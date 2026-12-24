@@ -24,6 +24,8 @@ import {
 } from "../../src/components/menu";
 import { ProfileAvatar } from "../../src/components/ProfileAvatar";
 import { Screen } from "../../src/components/Screen";
+import { useReducedMotionPreference } from "../../src/hooks/use-reduced-motion";
+import { RiseIn } from "../../src/primitives/rise-in";
 import { toast } from "../../src/components/toast";
 import { useAgendaData } from "../../src/hooks/use-agenda-data";
 import { useUnreadNotifications } from "../../src/hooks/use-unread-notifications";
@@ -57,6 +59,7 @@ export default function Dashboard() {
   const { profile, session, signOut } = useAuth();
   const router = useRouter();
   const { colors } = useAppTheme();
+  const reduceMotion = useReducedMotionPreference();
   const [selectedBooking, setSelectedBooking] =
     useState<BookingDetailed | null>(null);
   // Menu do perfil no canto superior esquerdo (1.1.0), oposto aos avisos.
@@ -237,6 +240,10 @@ export default function Dashboard() {
         <NoRoomsState />
       ) : (
         <>
+          {/* Cascata de entrada (1.22.0): só na montagem dos blocos,
+              50ms entre eles; aba fica montada, então trocar de aba
+              não repete. Reduced motion entra direto. */}
+          <RiseIn reduce={reduceMotion}>
           {myNextBooking ? (
             <NextBookingCard
               booking={myNextBooking}
@@ -250,7 +257,9 @@ export default function Dashboard() {
               onNewBooking={() => setNewBookingOpen(true)}
             />
           )}
+          </RiseIn>
 
+          <RiseIn reduce={reduceMotion} delay={50}>
           <View>
             <SectionLabel>Salas agora</SectionLabel>
             <RoomsKanban
@@ -258,7 +267,9 @@ export default function Dashboard() {
               onRoomPress={() => router.push("/salas")}
             />
           </View>
+          </RiseIn>
 
+          <RiseIn reduce={reduceMotion} delay={100}>
           <UpcomingSection
             title="Ainda hoje"
             bookings={upcomingToday.slice(0, 5)}
@@ -267,6 +278,8 @@ export default function Dashboard() {
             showRelative
             onBookingPress={setSelectedBooking}
           />
+          </RiseIn>
+          <RiseIn reduce={reduceMotion} delay={150}>
           <UpcomingSection
             title="Amanhã"
             bookings={upcomingTomorrow.slice(0, 5)}
@@ -274,6 +287,7 @@ export default function Dashboard() {
             nowMs={nowMs}
             onBookingPress={setSelectedBooking}
           />
+          </RiseIn>
         </>
       )}
 
